@@ -6,7 +6,7 @@ const { spawnSync } = require('node:child_process')
 
 const [action, folderArg, database, uploadArg] = process.argv.slice(2)
 const loginPath = process.env.CRAMSCHOOL_MYSQL_LOGIN_PATH || 'cramschool'
-const uploadRoot = path.resolve(__dirname, '../upload')
+const { uploadDir: uploadRoot } = require('../config/runtime').getStorageConfig()
 
 function mysql(tool, args, input) {
   const command = tool === 'mysql' ? process.env.MYSQL_BIN || tool : process.env.MYSQLDUMP_BIN || tool

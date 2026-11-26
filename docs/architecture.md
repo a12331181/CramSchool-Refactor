@@ -2,7 +2,7 @@
 
 ## 現況（ZIP 靜態查閱）
 
-`app.js` 建立 Express App，配置 Handlebars workspace、URL encoded 表單、Sequelize Session Store (`SchoolSessions`)、Passport、flash、method-override、上傳靜態路徑及表單防護，最後掛載 `routes/index.js`。直接執行時 listen 3000；require 時匯出 app。`models/index.js` 依環境載入未隨 ZIP 提供的 `config/config.json`，載入各 Model 並建立 association。Association 不等同實際 FK。
+`app.js` 建立 Express App，配置 Handlebars workspace、URL encoded 表單、Sequelize Session Store (`SchoolSessions`)、Passport、flash、method-override、上傳靜態路徑及表單防護，最後掛載 `routes/index.js`。直接執行時 listen 3000；require 時匯出 app。`models/index.js` 依 `config/runtime.js` 載入明確環境變數（CLI 共用），載入各 Model 並建立 association。Association 不等同實際 FK。
 
 | 目錄 | 目前職責 |
 |---|---|

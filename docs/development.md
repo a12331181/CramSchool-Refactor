@@ -9,13 +9,13 @@ CommonJS、英文識別與 Conventional Commits，繁體中文工程文件/必�
 - 結構化 stdout 日誌與業務 AuditLog 分開，必要時評估 Pino，不記密碼、Token、學生個資或附件內容；稽核前後值最小化。操作權限由後端驗證，不信任 hidden field。
 - 前端維持 HBS/原生 JS/既有 CSS，使用 workspace layout、SVG、文字加圖示、鍵盤/aria、角色導覽；返回保留允許的搜尋、月份、分頁，禁止外部 returnTo。不重複返回連結，但保留取消。列印獨立 CSS、無必要不加 PDF 套件。
 
-## 每次只交付一個 Commit
+## 連續施工、獨立 Commit、分批交付
 
-1. 人工確認前次結果，核對分支、乾淨工作樹、SHA、資料庫及本次範圍。
+1. 核對前次已執行測試、分支、乾淨工作樹、SHA、資料庫及本次範圍。人工驗收可延後逐項補做；失敗的必要測試、未確認商業規則或高風險操作不得略過。
 2. 如有 Migration，先備份與檢查資料；完成相依 Model、Service、Controller、Route、View 及測試，不留不安全中間狀態。
 3. 執行針對性測試、記錄實際命令、結果與未測限制。更新文件及需求追蹤。
 4. 英文 Conventional Commit（如 `docs(project): establish development standards`）；不使用人工 Patch 流水編號。
-5. 提供 diff/檔案、Migration、套件/設定異動、人工操作與預期、回復方式。使用者驗收後才進行下一次。
+5. 提供 diff/檔案、Migration、套件/設定異動、人工操作與預期、回復方式。每個 Commit 保留獨立人工驗收紀錄，可連續施工並依序分批交付；尚未人工驗收不等於通過。正式部署、破壞性操作及第13/14階段親自實驗仍需使用者參與。
 
 ZIP 無 Git 歷史，只能先建立本地合成基準及 format-patch；本地 SHA 不等同遠端 SHA。使用者在實際分支檢查後套用。不要直接 push、merge、force push 或 reset --hard。共享歷史用 revert 或明確修正 Commit；未進共享分支可重新交付修正版。DB 回復獨立於 Git。
 

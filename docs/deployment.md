@@ -2,7 +2,7 @@
 
 ## 現況及安全操作
 
-尚未提供 Dockerfile、Compose、CI 或 GCP 資源。現有 `app.js` 固定3000、SchoolSessions、正式 secure cookie、可設定 TRUST_PROXY_HOPS=1；`utils/sessionConfig.js` 正式 SESSION_SECRET 至少32 bytes，開發可隨機。DB設定見README。不要將下列目標設定誤認為現有環境變數。
+尚未提供 Dockerfile、Compose、CI 或 GCP 資源。現有 `app.js` 固定3000、SchoolSessions、正式 secure cookie、可設定 TRUST_PROXY_HOPS=1；`utils/sessionConfig.js` 正式及測試 SESSION_SECRET 至少32 bytes，開發可隨機。DB、照片及暫存目錄改由 config/runtime.js 統一設定，見 README 及 .env.example。test/prod 需獨立路徑、Session Secret；日曆預設停用。不要將下列目標設定誤認為現有環境變數。
 
 既有 `scripts/school-backup.js` 使用 MySQL CLI login-path（`CRAMSCHOOL_MYSQL_LOGIN_PATH` 預設 cramschool，`MYSQL_BIN`/`MYSQLDUMP_BIN` 可指定程式），mysqldump single-transaction/quick/hex-blob/no-tablespaces/set-gtid-purged=OFF、上傳目錄及 SHA-256 manifest。DB dump 包含 BLOB 附件，檔案另含頭像。以下只在隔離環境、確認資料庫/帳號且停止相互衝突寫入後執行，目錄須不存在且在 upload 以外：
 

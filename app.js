@@ -1,3 +1,5 @@
+const { getAppConfig } = require('./config/runtime')
+const runtime = getAppConfig()
 const express = require('express')
 const { engine } = require('express-handlebars')
 const flash = require('connect-flash')
@@ -9,12 +11,11 @@ const passport = require('./config/passport')
 const methodOverride = require('method-override')
 const fs = require('node:fs')
 const path = require('node:path')
-const { getSessionSecret } = require('./utils/sessionConfig')
 const { IMAGE_ACCEPT } = require('./constants/imageUpload')
 const handleImageUploadError = require('./middlewares/imageUploadError')
 const { authenticated } = require('./middlewares/auth')
 const { sendPageError, wantsHtmlPage } = require('./utils/pageError')
-const uploadDir = path.join(__dirname, 'upload')
+const { uploadDir } = runtime
 const app = express()
 app.locals.maxMoneyAmount = require('./constants/money').MAX_MONEY_AMOUNT
 app.locals.imageAccept = IMAGE_ACCEPT
@@ -30,11 +31,11 @@ app.set('view engine', 'handlebars')
 // setup bodyParser
 app.use(express.urlencoded({ extended: true }))
 // setup session and flash
-if (process.env.TRUST_PROXY_HOPS === '1') app.set('trust proxy', 1)
+if (runtime.trustProxy === 1) app.set('trust proxy', 1)
 const sessionStore = new SequelizeStore({ db: sequelize, tableName: 'SchoolSessions' })
 app.use(session({
-  store: sessionStore, secret: getSessionSecret(), resave: false, saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' }
+  store: sessionStore, secret: runtime.sessionSecret, resave: false, saveUninitialized: false,
+  cookie: { httpOnly: true, sameSite: 'lax', secure: runtime.secureCookie }
 }))
 // setup passport
 app.use(passport.initialize())
