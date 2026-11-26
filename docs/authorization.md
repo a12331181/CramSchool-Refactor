@@ -52,3 +52,7 @@ Migration 20261126010100 新增 SessionLeases；down 會清空 SchoolSessions �
 管理員為有效帳號產生 30 分鐘一次性重設連結（本次實作選擇），可重發或撤銷，必填原因；須由管理員核對收件人身分後私下傳送，不寄送郵件。重設連結綁定發行時的 sessionVersion，停用、角色/人事異動或再次重設使舊連結失效；消耗在同一交易更新 bcrypt hash、版本、usedAt 及稽核，不自動啟用帳號、不自動登入。新增密碼與初始化政策一致（至少 12 Unicode 字元、最多 72 UTF-8 bytes、基本弱密碼檢查，不強制舊密碼輪替）；尚非完整外洩密碼字典。連結頁 no-store/no-referrer，正式反向代理不得記錄敏感 query string。密碼、token、hash 不寫入 AuditLog。全站限流在下一 Commit 處理。
 
 Migration 20261126010200 新增邀請狀態欄位及 PasswordResetTokens；有撤銷/使用或重設紀錄時 down 拒絕，禁止回退至會接受已撤銷邀請的舊程式。
+
+## 已導入：登入嘗試限制（待 HTTP/負載驗收）
+
+單 App process 固定 15 分鐘窗口：登入每來源 IP 60 次、實際匹配帳號 5 次，註冊/重設 POST 共用每 IP 20 次；成功及失敗均計數，避免並行 bcrypt 繞過，超限 429 及 Retry-After。實際匹配帳號以 DB id 計數，不依輸入的大小寫/別名；未知帳號使用正規化輸入。來源採 Express req.ip，正式代理需確實覆寫 X-Forwarded-For，不可直接對外暴露 App。每組最多 10000 個有效 key，HMAC 記憶體暫存，不保存明文 IP 或帳號；容量滿拒絕新 key，不淘汰有效限制。重啟會清空限制，多 App process 不共享；目前單 App 部署適用，未來水平擴展需改共享限制。IP 限制可能影響共用 NAT、帳號限制可能遭惡意觸發短暫鎖定，實際門檻須負載驗證。未知/停用帳號使用 dummy bcrypt hash，失敗訊息一致；不宣稱完全消除時間側通道。安全事件僅 scope/Request ID，無密碼、token、email 或 IP。無新增依賴。
