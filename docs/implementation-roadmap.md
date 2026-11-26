@@ -284,3 +284,7 @@
 | 本地備份還原 | 模擬 CLI 測試 4 項通過 | 真實 MySQL、BLOB、照片及獨立空庫還原 |
 
 本輪環境為 Node22.16.0，npm ci 離線快取缺少相依套件；上述不等同完整應用程式驗收。
+
+### 第 2 階段交付紀錄（持續追加）
+
+- `feat(auth): enforce account lifecycle controls`：已實作，待人工/真實 DB 及 HTTP 驗收；健檢 01、10，02 的版本撤銷基礎。Migration 20261126010000，針對性測試 `node --test tests/account-lifecycle.test.js`。閒置逾期及密碼重設仍由後續 Commit 處理。

@@ -18,6 +18,7 @@
       <th scope="col">信箱</th>
       <th scope="col">使用者身分</th>
       <th scope="col">權限操作</th>
+      <th scope="col">帳號狀態及操作</th>
     </tr>
   </thead>
   <tbody>
@@ -35,6 +36,7 @@
         <form action="/admin/users/{{this.id}}/toggleAdmin?_method=PUT" method="POST" class="ws-inline">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
           <input type="hidden" name="isAdmin" value="false">
+          <input name="reason" aria-label="權限變更原因" placeholder="變更原因" maxlength="255" required>
           <button type="submit" class="btn btn-link">
             切換為使用者
           </button>
@@ -47,12 +49,26 @@
         <form action="/admin/users/{{this.id}}/toggleAdmin?_method=PUT" method="POST" class="ws-inline">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
           <input type="hidden" name="isAdmin" value="true">
+          <input name="reason" aria-label="權限變更原因" placeholder="變更原因" maxlength="255" required>
           <button type="submit" class="btn btn-link">
             切換為管理員
           </button>
         </form>
       </td>
       {{/if}}
+      <td class="ws-cell-actions" data-label="帳號狀態及操作">
+        {{#if isActive}}啟用{{else}}停用{{/if}}
+        {{#ifCond this.id ../lastAdminId}}
+          最後一位有效管理員
+        {{else}}
+          <form action="/admin/users/{{this.id}}/activation?_method=PUT" method="POST" class="ws-inline">
+            <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+            <input type="hidden" name="isActive" value="{{#if isActive}}false{{else}}true{{/if}}">
+            <input name="reason" aria-label="帳號啟停原因" placeholder="變更原因" maxlength="255" required>
+            <button type="submit" class="btn btn-link">{{#if isActive}}停用{{else}}啟用{{/if}}帳號</button>
+          </form>
+        {{/ifCond}}
+      </td>
     </tr>
     {{/each}}
   </tbody>

@@ -3,7 +3,7 @@
 const bcrypt = require('bcryptjs')
 const { Op, Transaction, Validator, UniqueConstraintError } = require('sequelize')
 
-const { User, UserNoCounter, Teacher, Course, sequelize } = require('../models')
+const { User, UserNoCounter, Teacher, Course, AuditLog, sequelize } = require('../models')
 
 const { TEACHER_PROFILE_FIELDS } = require('../constants/profileOptions')
 const SCHOOL_CODE = require('../constants/schoolCode')
@@ -13,6 +13,8 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { getActiveInvitation } = require('./teacherInvitationService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { createAccountLifecycleService } = require('./accountLifecycleService')
+const lifecycle = createAccountLifecycleService({ User, Teacher, AuditLog, sequelize, Op, Transaction })
 
 async function signUp({ name, email, password, realName, phone, inviteToken } = {}) {
   const requiredText = [name, email, realName]
@@ -233,39 +235,24 @@ async function updateTeacherProfile(userId, body, imageUrl) {
 
 function getAdminUserList() {
   return User.findAll({
-    attributes: ['id', 'name', 'email', 'isAdmin'],
+    attributes: ['id', 'name', 'email', 'isAdmin', 'isActive'],
     order: [['id', 'ASC']],
     raw: true
   })
 }
 
-async function setUserAdmin({ userId, actorId, isAdmin }) {
-  return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async transaction => {
-    // Use the same lock order for promotions and demotions, including simultaneous requests.
-    const users = await User.findAll({
-      attributes: ['id', 'isAdmin'],
-      where: { [Op.or]: [{ isAdmin: true }, { id: { [Op.in]: [actorId, userId] } }] },
-      order: [['id', 'ASC']],
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
+function setUserAdmin({ userId, actorId, isAdmin, reason }) {
+  return lifecycle.changeAccount({ userId, actorId, field: 'isAdmin', value: isAdmin, reason })
+}
 
-    if (!users.some(user => user.id === actorId && user.isAdmin)) return { ok: false, code: 'FORBIDDEN' }
-    const target = users.find(user => user.id === userId)
-    if (!target) return { ok: false, code: 'USER_NOT_FOUND' }
-
-    if (target.isAdmin === isAdmin) return { ok: true }
-    if (!isAdmin && !users.some(user => user.id !== userId && user.isAdmin)) {
-      return { ok: false, code: 'LAST_ADMIN' }
-    }
-    await target.update({ isAdmin }, { transaction })
-    return { ok: true }
-  })
+function setUserActive({ userId, actorId, isActive, reason }) {
+  return lifecycle.changeAccount({ userId, actorId, field: 'isActive', value: isActive, reason })
 }
 
 module.exports = {
   getAdminUserList,
   setUserAdmin,
+  setUserActive,
   getTeacherProfile,
   getEditableTeacherProfile,
   updateTeacherProfile,

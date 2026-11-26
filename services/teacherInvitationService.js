@@ -20,7 +20,7 @@ async function createTeacherInvitation({ email, actorId }) {
 
   return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async transaction => {
     const admin = await User.findOne({
-      where: { id: actorId, isAdmin: true }, attributes: ['id'], transaction, lock: transaction.LOCK.SHARE
+      where: { id: actorId, isAdmin: true, isActive: true }, attributes: ['id'], transaction, lock: transaction.LOCK.SHARE
     })
     if (!admin) return { ok: false, code: 'FORBIDDEN' }
 

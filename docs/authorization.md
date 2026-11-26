@@ -32,3 +32,9 @@
 ## HTTP 防護
 
 CSRF token（含 multipart parser 後驗證）、Origin 輔助驗證、method override 限制、session secure cookie、可信代理；Helmet/CSP 漸進移除 inline script，禁止不必要快取（敏感頁 `private, no-store`），附件 nosniff/sandbox/安全 Content-Disposition。圖片與附件限格式、實際 magic、大小/數量；DOCX ZIP 解壓限制保留。權限驗證在讀取大檔/BLOB 前。CSV 公式注入防護，請假原因/健康資料不得出現在普通課表與預設匯出。稽核事件保存 actor、實際時間、原因、必要 before/after、Request ID；禁止記錄敏感秘密。資料保存期限依實際營運及法定義務確認。
+
+## 已導入：帳號生命週期（待真實 DB/HTTP 驗收）
+
+新增 Users.isActive、sessionVersion 及 AccountWrites 單列鎖；帳號啟停、角色、人事狀態異動共用交易，異動原因必填並保存最小稽核資料。離職停用；回任不自動啟用，留停可由管理員決定。重新啟用前拒絕仍關聯離職教師的帳號；停用帳號不可提升權限。最後有效管理員不可停用、降權或藉離職繞過。Passport 每次反序列化核對啟用及版本；舊 numeric Session 一律失效，停用/重新啟用或角色變更後舊 Session 不會恢復。登入已核對啟用狀態；閒置期限另於下一 Commit 實作。已進行的 HTTP 請求不保證被即時中止。其他模組的寫入交易授權依各功能逐步收斂。
+
+Migration 20261126010000 須停寫、備份及確認有效管理員，所有既有管理員均關聯離職教師時停止。沒有管理員的全新 DB 允許初始化。若已有停用或版本變更，down 拒絕移除保護欄位。MySQL DDL 非原子；部分失敗需核對實際 Schema，不可直接重跑。部署舊版本會失去帳號防護，應停機前向修復。admin:init 仍不自動復權；異常鎖死需人工受控恢復。

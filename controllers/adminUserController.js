@@ -13,7 +13,7 @@ const { createSessionFormToken, isValidSessionFormToken } = require('../utils/se
 const adminUserController = {
   getUserListPage: async (req, res) => {
     const users = await userService.getAdminUserList()
-    const admins = users.filter(user => user.isAdmin)
+    const admins = users.filter(user => user.isAdmin && user.isActive)
     const lastAdminId = admins.length === 1 ? admins[0].id : null
     const inviteFormToken = req.session.inviteFormToken ??= createSessionFormToken()
     return res.render('admin/users/index', { users, lastAdminId, inviteFormToken })
@@ -46,11 +46,21 @@ const adminUserController = {
       return res.redirect(303, '/admin/users')
     }
     const result = await userService.setUserAdmin({
-      userId, actorId: req.user.id, isAdmin: requestedRole === 'true'
+      userId, actorId: req.user.id, isAdmin: requestedRole === 'true', reason: req.body.reason
     })
     if (result.code === 'FORBIDDEN') return sendPageError(res, 403)
     const errors = responses.toggleUserAdminErrors
-    req.flash(result.ok ? 'success_messages' : 'error_messages', result.ok ? responses.toggleUserAdminSaved : errors[result.code])
+    req.flash(result.ok ? 'success_messages' : 'error_messages', result.ok ? responses.toggleUserAdminSaved : (errors[result.code] ?? '無法更新帳號。'))
+    return res.redirect(303, '/admin/users')
+  },
+
+  setUserActive: async (req, res) => {
+    const userId = readPositiveId(req.params.userId)
+    const value = req.body?.isActive
+    if (!userId || !['true', 'false'].includes(value)) return sendPageError(res, 400)
+    const result = await userService.setUserActive({ userId, actorId: req.user.id, isActive: value === 'true', reason: req.body.reason })
+    if (result.code === 'FORBIDDEN') return sendPageError(res, 403)
+    req.flash(result.ok ? 'success_messages' : 'error_messages', result.ok ? '帳號啟用狀態已更新。' : (responses.toggleUserAdminErrors[result.code] ?? '無法更新帳號。'))
     return res.redirect(303, '/admin/users')
   }
 }

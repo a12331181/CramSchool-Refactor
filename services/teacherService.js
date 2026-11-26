@@ -1,6 +1,9 @@
 // 讀寫教師資料，查詢授課清單及尚待補填的個人欄位。
 
-const { Teacher, User } = require('../models')
+const { Teacher, User, AuditLog, sequelize } = require('../models')
+const { Op, Transaction } = require('sequelize')
+const { createAccountLifecycleService } = require('./accountLifecycleService')
+const lifecycle = createAccountLifecycleService({ Teacher, User, AuditLog, sequelize, Op, Transaction })
 
 const { TEACHER_PROFILE_FIELDS } = require('../constants/profileOptions')
 const TEACHER_STATUS = require('../constants/teacherStatus')
@@ -79,20 +82,11 @@ async function getTeacherDetails(teacherId) {
   return teacher.toJSON()
 }
 
-async function updateTeacher(teacherId, teacherData) {
+async function updateTeacher(teacherId, teacherData, { actorId, reason } = {}) {
   if (!Object.values(TEACHER_STATUS).includes(teacherData.status)) {
     return {
       updated: false,
       reason: 'INVALID_STATUS'
-    }
-  }
-
-  const teacher = await Teacher.findByPk(teacherId)
-
-  if (!teacher) {
-    return {
-      updated: false,
-      reason: 'TEACHER_NOT_FOUND'
     }
   }
 
@@ -106,11 +100,8 @@ async function updateTeacher(teacherId, teacherData) {
     }
   }
 
-  await teacher.update(updates)
-
-  return {
-    updated: true
-  }
+  const result = await lifecycle.updateTeacher({ actorId, teacherId, updates, reason })
+  return { updated: result.ok, reason: result.code }
 }
 
 async function getIncompleteProfileFields(userId) {

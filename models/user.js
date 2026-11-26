@@ -32,7 +32,9 @@ module.exports = (sequelize, DataTypes) => {
       unique: 'uq_users_email'
     },
     password: DataTypes.STRING,
-    isAdmin: DataTypes.BOOLEAN
+    isAdmin: DataTypes.BOOLEAN,
+    isActive: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    sessionVersion: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1, validate: { isInt: true, min: 1 } }
   }, {
     sequelize,
     modelName: 'User',

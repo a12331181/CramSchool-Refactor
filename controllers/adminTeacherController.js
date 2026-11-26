@@ -114,9 +114,12 @@ const adminTeacherController = {
       education: body.education,
       school: body.school,
       status: Number(body.status)
-    })
+    }, { actorId: req.user.id, reason: body.reason })
 
     if (!result.updated) {
+      if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
+      if (result.reason === 'LAST_ADMIN') return sendPageError(res, 409, '不可停用最後一位有效管理員。')
+      if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '變更教師人事狀態須填寫原因（最多255字）。')
       if (result.reason === 'INVALID_STATUS') {
         return sendPageError(res, 400, responses.updateTeacherInvalidTeacherStatus)
       }

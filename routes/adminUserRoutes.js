@@ -10,4 +10,6 @@ router.get('/', authenticatedAdmin, adminUserController.getUserListPage)
 router.post('/invitations', authenticatedAdmin, adminUserController.createTeacherInvitation)
 router.put('/:userId/toggleAdmin', authenticatedAdmin, adminUserController.toggleUserAdmin)
 
+router.put('/:userId/activation', authenticatedAdmin, adminUserController.setUserActive)
+
 module.exports = router
