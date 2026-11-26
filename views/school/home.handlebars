@@ -24,7 +24,7 @@
     {{#if diaries}}
     <div class="ws-scroll"><table class="ws-table">
       <thead><tr><th scope="col">日期</th><th scope="col">日誌主題</th><th scope="col">課程</th></tr></thead>
-      <tbody>{{#each diaries}}<tr><td class="ws-num">{{date}}</td><td><a class="ws-record-link" href="/cramschool/courses/{{Course.id}}/diaries/{{id}}">{{subject}}</a></td><td class="ws-muted">{{referenceLabel Course.courseNo Course.name}}</td></tr>{{/each}}</tbody>
+      <tbody>{{#each diaries}}<tr><td class="ws-num">{{date}}</td><td>{{#if CourseId}}<a class="ws-record-link" href="/cramschool/courses/{{CourseId}}/diaries/{{id}}">{{subject}}</a>{{else}}{{subject}}（課程待核對）{{/if}}</td><td class="ws-muted">{{referenceLabel Course.courseNo Course.name}}</td></tr>{{/each}}</tbody>
     </table></div>
     {{else}}<p class="ws-empty">目前沒有教師日誌。</p>{{/if}}
   </section>

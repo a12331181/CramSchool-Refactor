@@ -4,7 +4,7 @@ const path = require('node:path')
 
 const yauzl = require('yauzl')
 
-const { Diary, Meeting, RecordAttachment, sequelize } = require('../models')
+const { Diary, RecordAttachment, sequelize } = require('../models')
 
 const allowed = {
   '.jpg': 'image/jpeg',
@@ -69,20 +69,21 @@ async function validateUploads(files = []) {
   return result
 }
 
-async function createSchoolRecord(model, values, files) {
+async function createSchoolRecord(model, values, files, transaction) {
   const owner = model === Diary ? 'DiaryId' : 'MeetingId'
-  return sequelize.transaction(async transaction => {
-    const record = await model.create(values, { transaction })
-    for (const file of files) await RecordAttachment.create({ ...file, [owner]: record.id }, { transaction })
+  const save = async tx => {
+    const record = await model.create(values, { transaction: tx })
+    for (const file of files) await RecordAttachment.create({ ...file, [owner]: record.id }, { transaction: tx })
     return record
-  })
+  }
+  return transaction ? save(transaction) : sequelize.transaction(save)
 }
 
 async function recordContents(record, kind, baseUrl) {
   const owner = kind === 'diary' ? 'DiaryId' : 'MeetingId'
   const rows = await RecordAttachment.findAll({
     attributes: ['id', 'name', 'mime'],
-    where: { [owner]: record.id },
+    where: { [owner]: record.id, [owner === 'DiaryId' ? 'MeetingId' : 'DiaryId']: null },
     order: [['id', 'ASC']],
     raw: true
   })
@@ -107,12 +108,9 @@ async function recordContents(record, kind, baseUrl) {
   return { attachments, blocks }
 }
 
-async function getRecordFile({ courseId, diaryId, meetingId, fileId }) {
-  if (diaryId && !(await Diary.count({ where: { id: diaryId, CourseId: courseId } }))) return null
-  if (meetingId && !(await Meeting.count({ where: { id: meetingId } }))) return null
-  return RecordAttachment.unscoped().findOne({
-    where: { id: fileId, ...(diaryId ? { DiaryId: diaryId } : { MeetingId: meetingId }) },
-    raw: true
-  })
+async function getRecordFile(ids, viewer) {
+  const file = await require('../policies/recordAccess').getAuthorizedRecordFile(ids, viewer)
+  if (!file || !Object.values(allowed).includes(file.mime) || !Buffer.isBuffer(file.data)) return null
+  return file
 }
 module.exports = { validateUploads, createSchoolRecord, recordContents, getRecordFile }

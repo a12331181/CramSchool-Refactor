@@ -20,7 +20,7 @@ function eligiblePairs(rows, day) {
 function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Attend, MakeupLesson, Student }) {
   return async function resourceScope(viewer, now = new Date()) {
     const scope = { admin: isEffectiveAdmin(viewer), teacherId: null, ownedCourseIds: [], pairs: [], substituteCourseIds: [] }
-    if (scope.admin || !isEnabled(viewer)) return scope
+    if (scope.admin || !isEnabled(viewer) || !Number.isSafeInteger(viewer.id) || viewer.id < 1) return scope
     const teachers = await Teacher.findAll({ attributes: ['id'], where: { UserId: viewer.id }, raw: true, limit: 2 })
     if (teachers.length !== 1) return scope
     scope.teacherId = teachers[0].id

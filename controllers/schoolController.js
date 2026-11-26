@@ -10,8 +10,8 @@ const { getTaipeiDate } = require('../utils/date')
 const schoolController = {
   getHomePage: async (req, res) => {
     const [meetings, diaries, missingFields, sessions] = await Promise.all([
-      meetingService.getRecentMeetings(5),
-      diaryService.getRecentDiaries(4),
+      meetingService.getRecentMeetings(5, req.user),
+      diaryService.getRecentDiaries(4, req.user),
       getIncompleteProfileFields(req.user.id),
       getTodaySessions(req.user)
     ])

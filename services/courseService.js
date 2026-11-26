@@ -23,10 +23,18 @@ async function getCourseDirectoryPage({ limit, offset, scope }) {
     nest: true
   })
 
+  const assigned = scope?.teacherId && rows.length ? await Calendar.findAll({
+    attributes: ['CourseId'], where: { CourseId: rows.map(course => course.id), TeacherId: scope.teacherId,
+      status: { [Op.in]: ['scheduled', 'completed', 'cancelled'] }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } },
+    group: ['CourseId'], raw: true
+  }) : []
+  const assignedIds = new Set(assigned.map(row => row.CourseId))
+  const canReadCourse = course => Boolean(scope?.admin || scope?.ownedCourseIds.includes(course.id) || assignedIds.has(course.id))
   return {
     courses: rows.map(course => ({
       ...course,
-      canViewDiaries: Boolean(scope?.admin || scope?.ownedCourseIds.includes(course.id)),
+      canViewCalendar: canReadCourse(course),
+      canViewDiaries: canReadCourse(course),
       canViewRoster: Boolean(scope && require('../policies/resourceScope').canReadCourseRoster(scope, course.id))
     })),
     count

@@ -3,6 +3,7 @@
 {{/workspace/page-heading}}
 
 <div class="ws-content">
+<p class="text-muted">目前會議僅顯示你有權查閱的紀錄。舊紀錄暫停刪除，待邏輯刪除功能完成。</p>
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">
   <thead>
@@ -23,13 +24,6 @@
         <a href="/cramschool/meetings/{{this.id}}" class="btn btn-dark btn-sm my-1">
           會議內容
         </a>
-        {{#if ../isAdmin}}
-        <form action="/cramschool/meetings/{{this.id}}?_method=DELETE" method="POST"
-          class="ws-inline">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-          <button type="submit" class="btn btn-danger btn-sm ms-1 my-1">刪除</button>
-        </form>
-        {{/if}}
       </td>
     </tr>
     {{else}}

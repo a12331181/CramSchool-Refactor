@@ -1,8 +1,9 @@
 {{#> workspace/page-heading}}
-  <a class="ws-btn ws-primary" href="/cramschool/courses/{{course.id}}/diaries/create">{{> workspace/icon name="plus"}}建立教師日誌</a>
+  {{#if canCreate}}<a class="ws-btn ws-primary" href="/cramschool/courses/{{course.id}}/diaries/create">{{> workspace/icon name="plus"}}建立教師日誌</a>{{/if}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">
+<p class="text-muted">舊格式日誌保留唯讀；新增須為已結束且當日可唯一辨識的本人授課場次。</p>
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">
@@ -22,12 +23,6 @@
       <td class="ws-cell-title" data-label="主題">{{this.subject}}</td>
       <td class="ws-cell-actions" data-label="操作">
         <a href="/cramschool/courses/{{../course.id}}/diaries/{{this.id}}" class="btn btn-sm btn-dark my-1">日誌內容</a>
-        {{#if canDelete}}
-        <form action="/cramschool/courses/{{../course.id}}/diaries/{{this.id}}?_method=DELETE" method="POST" class="ws-inline">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-          <button type="submit" class="btn btn-sm btn-danger btn ms-1 my-1">刪除</button>
-        </form>
-        {{/if}}
       </td>
     </tr>
     {{/each}}
