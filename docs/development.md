@@ -1,0 +1,41 @@
+# 開發及交付規範
+
+## 程式政策（目標，逐步導入）
+
+CommonJS、英文識別與 Conventional Commits，繁體中文工程文件/必要註解。2 spaces、單引號、無分號、優先 const、camelCase；現有 generated/legacy 風格不全站自動改寫。ESLint flat config 及規則在品質工程階段驗證導入，這次不改 package。優先原生與既有工具，新增成熟套件需說明必要性及風險，鎖檔隨套件變更更新。
+
+- Controller 驗證表單與資源、render/redirect；Service 接收明確 actor 和輸入，寫操作回傳 `{ok:true,data}` 或 `{ok:false,code,details?}`，查詢回傳資料；非預期例外向上拋出。交易內已寫入後的失敗必須 throw 以 rollback，交易外轉換 Result。
+- Express 5 全域錯誤 middleware 在 routes 之後；成功表單 PRG 303；400/401/403/404/409/422/429/500 依情境，未授權敏感物件可 404，500 不回傳 stack/SQL/secret。Request ID 使用 `crypto.randomUUID()`，記入安全日誌及 AuditLog。必要輸入採白名單，ID 與金額驗證安全整數及 DB 範圍、真實日期和 enum；不能只靠前端或 regex 日期。
+- 結構化 stdout 日誌與業務 AuditLog 分開，必要時評估 Pino，不記密碼、Token、學生個資或附件內容；稽核前後值最小化。操作權限由後端驗證，不信任 hidden field。
+- 前端維持 HBS/原生 JS/既有 CSS，使用 workspace layout、SVG、文字加圖示、鍵盤/aria、角色導覽；返回保留允許的搜尋、月份、分頁，禁止外部 returnTo。不重複返回連結，但保留取消。列印獨立 CSS、無必要不加 PDF 套件。
+
+## 每次只交付一個 Commit
+
+1. 人工確認前次結果，核對分支、乾淨工作樹、SHA、資料庫及本次範圍。
+2. 如有 Migration，先備份與檢查資料；完成相依 Model、Service、Controller、Route、View 及測試，不留不安全中間狀態。
+3. 執行針對性測試、記錄實際命令、結果與未測限制。更新文件及需求追蹤。
+4. 英文 Conventional Commit（如 `docs(project): establish development standards`）；不使用人工 Patch 流水編號。
+5. 提供 diff/檔案、Migration、套件/設定異動、人工操作與預期、回復方式。使用者驗收後才進行下一次。
+
+ZIP 無 Git 歷史，只能先建立本地合成基準及 format-patch；本地 SHA 不等同遠端 SHA。使用者在實際分支檢查後套用。不要直接 push、merge、force push 或 reset --hard。共享歷史用 revert 或明確修正 Commit；未進共享分支可重新交付修正版。DB 回復獨立於 Git。
+
+```bash
+git status --short
+git log -1 --oneline
+# 確認工作樹乾淨、基準正確後，使用實際交付檔名
+git apply --check /path/to/update.patch
+git am /path/to/update.patch
+git show --stat HEAD
+```
+
+若 am 發生衝突，先核對差異，必要時 `git am --abort`，不可強制覆蓋。分支是否另建由使用者決定。
+
+## 驗收記錄模板
+
+- Commit / SHA / 基準 / 需求與健檢識別
+- 問題與設計、影響檔案、Schema、依賴與設定
+- 已執行命令與實際結果、未測項目
+- 人工驗收（操作、輸入、預期、實際）
+- 風險、相依、Git/DB 回復、驗收狀態
+
+計畫項目的狀態需分別記為待施工、待驗收、已驗收、保留相容、已存在、量測後決定或暫緩（附理由）。不可把文件完成視為功能完成。

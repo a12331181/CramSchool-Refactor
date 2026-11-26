@@ -1,0 +1,29 @@
+# 資料庫、Transaction 與 Migration
+
+## 現況與檢查基準
+
+MySQL 版本及實際 DB 未取得。ZIP 有 Sequelize Migration 及 Model，不能證明已套用。`20261030110000-add-active-enrollment-unique-index.js` 與 `20261106020000-add-unique-calendar-student-to-attends.js` 已處理 Enrollment StudentId/CourseId、Attend CalendarId/StudentId 非空與唯一性；核對實際 Schema，不重複建立。`20261120100000-allow-supplemental-tuition-bills.js` 使用 generated activeMarker；`20261113010000-create-tuition-payment-allocations.js` 現有唯一 TuitionBillItemId，部分付款需替代約束；`20261120110000-create-tuition-payment-groups.js` 現有單一 billingMonth。`20261124010300-add-classrooms.js` 教室 FK 及時間索引，down 有歷史風險；`20261124010600-serialize-school-scheduling.js` 建立 ScheduleWrites id=1。已有 CalendarExports、ReferenceNumberCounters、UserNoCounters、RecordAttachments（BLOB）、AuditLogs。
+
+## 目標 Schema 規範
+
+- 新增必要 FK：Enrollments→Student/Course、Calendars→Course/Teacher、Attends→Calendar/Student/Enrollment/recordedBy、Diaries→Teacher/Course、Meetings→Teacher；Teacher.UserId 唯一，依實際資料修復，nullable 歷史關聯不得任意補值。核心歷史 RESTRICT；僅明確依附物件 CASCADE（如既有附件），必要快照 SET NULL；不全站 paranoid。RecordAttachments 恰一父資源；DB CHECK 支援度依版本確認。
+- 保留已存在的 unique：有效選課 `(StudentId,CourseId,activeMarker)`、點名 `(CalendarId,StudentId)`、帳單主/補單 activeMarker、學生/教師/課程編號、email、MakeupLessons.AttendId、付款 requestKey、CalendarExports(destination,CalendarId)。新純額外補單及部分付款須在同 Commit 替換衝突約束。NULL unique 語意及跨列規則用交易驗證。
+- PK 維持 INT，依容量證據調整；金額整數 TWD，折扣/調整需 signed，其他依 domain，避免 blanket unsigned/bigint。單價上限非交易總額上限；驗證 JS safe integer 與 DB 欄位範圍。DATEONLY 業務日、YYYY-MM CHAR(7)、完整 UTC DATETIME/時間戳，畫面 Asia/Taipei；先核對舊資料時區。教師號 CHAR(11) T+既有10碼，原流水保留；非教師或異常號停止遷移待確認，NULL 不自動補發。
+- 歷史 `isAttend`、Calendar date/period/isActive、舊 Payment.TuitionId、Tuitions/FeeLists 等保留至有可靠映射及明確同意；不任意刪資料。關課、已核對、正式出帳及交易快照不因主檔更新改寫。
+
+## 交易規範
+
+Sequelize managed transaction，所有相關 query 明確傳 transaction；有寫入後失敗 throw 觸發 rollback，在外層轉 Result。重要稽核同一交易。悲觀鎖 + version + unique，requestKey 唯一與 canonical digest（同 key 同內容重放原結果、不同內容 409、重新驗證 actor 權限）；未知 commit 結果先核對 key 不盲重試。已回滾且可安全重試的 deadlock/lock timeout 整筆最多 3 次含 jitter；業務錯誤/版本衝突不重試。
+
+以下為設計方向，不是已完成的全域鎖順序；相關 Commit 前核對所有呼叫鏈與 SQL：排課/選課/補課/班表/請假/關課等先鎖 ScheduleWrites，再依固定順序鎖課程、教師、教室、學生及場次等受影響列（同類 ID 排序）；既有順序差異需一併調整，不能只在某個新入口加鎖。補課/折抵共用原 Attend 保護。帳務同學生及帳單依固定 ID 鎖定；單筆與合併付款、退款、出帳及折抵採相容順序。庫存鎖課程及教材、跨班固定 ID 順序。出勤打卡/核對、費率及薪資依教師及月份來源序列化；核對前重驗來源版本。ReferenceNumberCounters/UserNoCounters 使用鎖定發號，不重用流水。
+
+隔離層級按操作確認；既有現金流一致讀採 Repeatable Read（read-only 方向），一般寫操作可評估 READ COMMITTED，不全域盲改。外部 API 不在業務交易中；日曆採既有 CalendarExports 持久化待處理、穩定識別及 fingerprint；background job 以唯一來源/月份保護冪等。
+
+## Migration 驗收
+
+1. 查 `SELECT VERSION()`、`@@session.time_zone`、`@@global.time_zone`，核對 `SequelizeMeta`、SHOW CREATE TABLE、索引/FK、NULL、重複及孤兒。異常列出並停下，不默默刪除。
+2. 備份 DB 及必要檔案，停止相互衝突的寫入，先在隔離 DB 試驗。只新增 Migration，不改已套用歷史；Model/Service 相容改動同 Commit。
+3. 驗證現有資料升級及空 DB 全新建立、業務資料不變、約束與合法寫入；回復僅在安全時測 down。MySQL DDL 可能隱含提交，不假設整個 Migration 原子。
+4. 不使用 `sync({force:true})` 或 `sync({alter:true})` 作正式升級。down 若已有新資料可拒絕；Git revert 不等同 DB rollback，必要時前向修正或經核准還原。
+
+新增索引先以 EXPLAIN 及負載量測決定；以範圍查詢、批次彙總、DB 分頁優先。資料保存與刪除依業務、稽核及合法期限，非無限保留。
