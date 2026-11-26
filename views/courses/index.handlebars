@@ -22,7 +22,7 @@
         <td data-label="上課時長">{{time}} 分鐘</td>
         <td class="ws-cell-actions" data-label="操作">
           <a href="/cramschool/courses/{{id}}/calendar" class="btn btn-sm btn-outline-dark">課程行事曆</a>
-          <a href="/cramschool/courses/{{id}}/enrolledstudents" class="btn btn-sm btn-outline-secondary">學生名單</a>
+          {{#if canViewRoster}}<a href="/cramschool/courses/{{id}}/enrolledstudents" class="btn btn-sm btn-outline-secondary">學生名單</a>{{/if}}
           {{#if canViewDiaries}}<a href="/cramschool/courses/{{id}}/diaries" class="btn btn-sm btn-outline-warning">教師日誌</a>{{/if}}
         </td>
       </tr>

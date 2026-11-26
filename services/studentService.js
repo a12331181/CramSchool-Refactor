@@ -19,10 +19,13 @@ function getStudentReference(studentId, transaction) {
   return Student.findByPk(studentId, { attributes: ['id', 'studentNo', 'name'], raw: true, transaction })
 }
 
-async function getStudentDetails(studentId) {
+async function getStudentDetails(studentId, scope) {
+  if (!scope || !require('../policies/resourceScope').canReadStudent(scope, studentId)) return null
+  const allowedCourses = require('../policies/resourceScope').studentCourseIds(scope, studentId)
   const student = await Student.findOne({
+    attributes: scope.admin ? ['id', 'studentNo', 'name', 'sex', 'birth', 'school', 'grade', 'tel', 'address', 'image', 'status'] : ['id', 'studentNo', 'name', 'school', 'grade', 'tel', 'image'],
     include: [{
-      model: Course, as: 'EnrolledCourses', where: { isActive: true }, required: false
+      model: Course, as: 'EnrolledCourses', attributes: ['id', 'courseNo', 'name'], through: { attributes: [] }, where: { isActive: true, ...(scope.admin ? {} : { id: allowedCourses }) }, required: false
     }],
     where: {
       id: studentId,
@@ -35,6 +38,7 @@ async function getStudentDetails(studentId) {
   }
 
   const { EnrolledCourses: enrolledCourses, ...studentData } = student.toJSON()
+  if (!scope.admin && typeof studentData.image === 'string' && !studentData.image.startsWith('/upload/')) studentData.image = null
   return { student: studentData, enrolledCourses }
 }
 
@@ -45,20 +49,22 @@ function studentSearch(query) {
   ) }
 }
 
-async function getStudentsPage({ page, courseId, pageSize, query: search }) {
+async function getStudentsPage({ page, courseId, pageSize, query: search, scope }) {
+  if (!scope) return { rows: [], count: 0, courses: [] }
+  const ids = require('../policies/resourceScope').studentIds(scope, courseId)
   const offset = (page - 1) * pageSize
 
   const query = {
     attributes: ['id', 'studentNo', 'name', 'school', 'grade'],
     raw: true,
     distinct: true,
-    where: { status: STUDENT_STATUS.ACTIVE, ...studentSearch(search) },
+    where: { status: STUDENT_STATUS.ACTIVE, ...studentSearch(search), ...(scope.admin ? {} : { id: ids }) },
     order: [['id', 'ASC']],
     limit: pageSize,
     offset
   }
 
-  if (courseId !== undefined) {
+  if (courseId !== undefined && scope.admin) {
     query.include = [{
       model: Course,
       as: 'EnrolledCourses',
@@ -73,7 +79,7 @@ async function getStudentsPage({ page, courseId, pageSize, query: search }) {
     Student.findAndCountAll(query),
     Course.findAll({
       attributes: ['id', 'courseNo', 'name'],
-      where: { isActive: true },
+      where: { isActive: true, ...(scope.admin ? {} : { id: [...new Set(scope.pairs.map(p => p.CourseId))] }) },
       order: [['id', 'ASC']],
       raw: true
     })
@@ -344,16 +350,21 @@ async function deleteStudent(studentId) {
   return result
 }
 
-async function getStudentAttendanceHistory({ courseId, studentId }) {
+async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
+  if (!scope || (!scope.admin && !scope.ownedCourseIds.includes(courseId))) return null
+  if (!scope.admin) {
+    const enrollment = await Enrollment.findOne({ attributes: ['id'], where: { CourseId: courseId, StudentId: studentId }, raw: true })
+    if (!enrollment) return null
+  }
   const [course, student] = await Promise.all([
     Course.findOne({
       attributes: ['id', 'courseNo', 'name'],
-      where: { id: courseId, isActive: true },
+      where: { id: courseId },
       raw: true
     }),
     Student.findOne({
       attributes: ['id', 'studentNo', 'name'],
-      where: { id: studentId, status: STUDENT_STATUS.ACTIVE },
+      where: { id: studentId },
       raw: true
     })
   ])

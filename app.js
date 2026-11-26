@@ -54,13 +54,8 @@ app.use(validateMethodOverride)
 app.use(methodOverride('_method', { methods: ['POST'] }))
 
 fs.mkdirSync(uploadDir, { recursive: true })
-app.use('/upload', authenticated, express.static(uploadDir, {
-  setHeaders(res) {
-    res.setHeader('Cache-Control', 'private, no-store')
-    res.setHeader('X-Content-Type-Options', 'nosniff')
-    res.setHeader('Content-Security-Policy', 'sandbox')
-  }
-}))
+app.get('/upload/:filename', authenticated, require('./middlewares/profilePhoto').profilePhoto)
+app.use('/upload', (req, res) => res.sendStatus(404))
 
 app.use((req, res, next) => {
   res.locals.success_messages = req.flash('success_messages')

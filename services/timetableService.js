@@ -64,7 +64,7 @@ const associations = [
   { model: Classroom, attributes: ['name'] }
 ]
 
-async function getSchedule({ day, mode, courseId, teacherId, classroomId, studentId, userId, home = false }) {
+async function getSchedule({ day, mode, courseId, teacherId, classroomId, studentId, userId, home = false, metadataOnly = false }) {
   const range = rangeFor(day, mode)
   const scoped = {}
   if (courseId) scoped.CourseId = courseId
@@ -100,7 +100,9 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     startAt: { [Op.lt]: endAt },
     endAt: { [Op.gt]: startAt }
   }
+  const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date'] : undefined
   const rows = await Calendar.findAll({
+    ...(attributes ? { attributes } : {}),
     where,
     include,
     order: [
@@ -121,6 +123,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
   const legacy = home
     ? []
     : await Calendar.findAll({
+        ...(attributes ? { attributes } : {}),
         where: {
           ...scoped,
           [Op.or]: [{ startAt: null }, { endAt: null }],
@@ -137,11 +140,15 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
   return { range, sessions, legacy: legacy.filter(row => visible(row, row.date)).map(display) }
 }
 
-async function filterOptions() {
+async function filterOptions(scope, ownOnly = false) {
+  if (!scope) return { courses: [], teachers: [], rooms: [], students: [] }
+  const { studentIds } = require('../policies/resourceScope')
   const [courses, teachers, rooms, students] = await Promise.all(
     [Course, Teacher, Classroom, Student].map(model =>
       model.findAll({
         attributes: ['id', 'name', ...(model === Student ? ['studentNo'] : [])],
+        ...(model === Student && !scope.admin ? { where: { id: studentIds(scope), status: 1 } } : {}),
+        ...(model === Teacher && ownOnly ? { where: { id: scope.teacherId || 0 } } : {}),
         order: [
           ['name', 'ASC'],
           ['id', 'ASC']
@@ -155,10 +162,12 @@ async function filterOptions() {
 
 async function getTodaySessions(user) {
   const day = getTaipeiDate()
+  const scope = await require('../policies/resourceScope').resourceScope(user)
+  if (!scope.admin && !scope.teacherId) return []
   const { sessions } = await getSchedule({
     day,
     mode: 'day',
-    userId: user.isAdmin ? null : user.id,
+    teacherId: scope.admin ? undefined : scope.teacherId,
     home: true
   })
   if (!sessions.length) return []

@@ -109,13 +109,13 @@ const userController = {
     })
   },
   getUserProfilePage: async (req, res) => {
-    const userId = Number(req.params.userId)
+    const userId = require('../utils/formNumbers').readPositiveId(req.params.userId)
     if (!Number.isSafeInteger(userId) || userId < 1) return res.redirect('/cramschool/teachers')
 
-    const result = await userService.getTeacherProfile(userId)
+    const result = await userService.getTeacherProfile(userId, req.user)
     if (!result) return res.redirect('/cramschool/teachers')
 
-    return res.render('account/profile', { ...result, userIsMatch: req.user.id === userId })
+    return res.render('account/profile', { ...result, restrictedProfile: !result.fullProfile, userIsMatch: req.user.id === userId })
   },
 
   getEditUserPage: async (req, res) => {

@@ -6,6 +6,7 @@ const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 
 const calendarService = require('../services/calendarService')
 const courseService = require('../services/courseService')
+const { resourceScope } = require('../policies/resourceScope')
 
 const { formatTaipeiDateTime } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
@@ -20,7 +21,7 @@ const courseController = {
 
     const { page, offset } = listPage
     const { courses, count } = await courseService.getCourseDirectoryPage({
-      userId: req.user.id, limit: pageSize, offset
+      limit: pageSize, offset, scope: await resourceScope(req.user)
     })
     const pagination = getPagination({ page, pageSize, totalCount: count })
     const pageUrl = targetPage => `/cramschool/courses?page=${targetPage}`
@@ -41,10 +42,10 @@ const courseController = {
       return sendPageError(res, 400, responses.getCourseCalendarPageInvalidCourse)
     }
 
-    const result = await calendarService.getCourseCalendarData(courseId)
+    const result = await calendarService.getCourseCalendarData(courseId, await resourceScope(req.user))
 
     if (!result) {
-      return res.redirect('/cramschool/courses')
+      return sendPageError(res, 404)
     }
 
     const { course, sessions } = result
@@ -66,8 +67,8 @@ const courseController = {
       return sendPageError(res, 400, responses.getCourseStudentsPageInvalidCourse)
     }
 
-    const result = await courseService.getCourseEnrolledStudents(courseId)
-    if (!result) return res.redirect('/cramschool/courses')
+    const result = await courseService.getCourseEnrolledStudents(courseId, await resourceScope(req.user))
+    if (!result) return sendPageError(res, 404)
 
     return res.render('courses/students', result)
   }

@@ -190,19 +190,21 @@ async function assignUserNo({ userId, schoolCode, transaction } = {}) {
 }
 
 
-async function getTeacherProfile(userId) {
+async function getTeacherProfile(userId, viewer) {
+  if (!require('../utils/accountLifecycle').isEnabled(viewer)) return null
+  const fullProfile = require('../utils/accountLifecycle').isEffectiveAdmin(viewer) || viewer.id === userId
   const teacher = await Teacher.findOne({
-    attributes: ['id', 'image', ...TEACHER_PROFILE_FIELDS],
+    attributes: fullProfile ? ['id', 'image', ...TEACHER_PROFILE_FIELDS] : ['id', 'name', 'phone'],
     where: { UserId: userId, status: TEACHER_STATUS.ACTIVE },
     include: [
       { model: User, attributes: ['id', 'email', 'userNo'] },
-      { model: Course, attributes: ['id', 'courseNo', 'name'], where: { isActive: true }, required: false }
+      ...(fullProfile ? [{ model: Course, attributes: ['id', 'courseNo', 'name'], where: { isActive: true }, required: false }] : [])
     ]
   })
   if (!teacher) return null
 
   const { Courses: courses, ...profile } = teacher.toJSON()
-  return { teacher: profile, courses }
+  return { teacher: profile, courses, fullProfile }
 }
 
 function getEditableTeacherProfile(userId) {

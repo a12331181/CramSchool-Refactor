@@ -4,6 +4,8 @@ const responses = require('../constants/messages/timetable')
 
 const calendars = require('../services/calendarService')
 const schedule = require('../services/timetableService')
+const { resourceScope, canReadStudent } = require('../policies/resourceScope')
+const { readPositiveId } = require('../utils/formNumbers')
 
 const { getTaipeiDate, parseTaipeiDateTime, formatTaipeiDateTime } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
@@ -14,18 +16,23 @@ const { showWarnings } = require('./adminCalendarController')
 async function timetable(req, res) {
   const day = req.query.date ?? getTaipeiDate()
   const mode = req.query.mode ?? (/Mobile|Android|iPhone/i.test(req.get('User-Agent') || '') ? 'day' : 'week')
-  if (!parseTaipeiDateTime(day + 'T00:00') || !['day', 'week', 'rooms'].includes(mode))
+  if (typeof day !== 'string' || !parseTaipeiDateTime(day + 'T00:00') || !['day', 'week', 'rooms'].includes(mode))
     return sendPageError(res, 400, responses.timetableInvalidDate)
   const filters = {}
   for (const name of ['courseId', 'teacherId', 'classroomId', 'studentId']) {
     if (req.query[name] === undefined || req.query[name] === '') continue
-    if (typeof req.query[name] !== 'string' || !/^[1-9]\d{0,9}$/.test(req.query[name]))
+    if (!Number.isSafeInteger(readPositiveId(req.query[name])))
       return sendPageError(res, 400, responses.timetableInvalidFilter)
-    filters[name] = Number(req.query[name])
+    filters[name] = readPositiveId(req.query[name])
   }
+  const scope = await resourceScope(req.user)
+  if (!scope.admin && filters.studentId && !canReadStudent(scope, filters.studentId)) return sendPageError(res, 404)
+  // 非教室檢視、非授權學生課表時，只能查本人實際授課。
+  const ownOnly = !scope.admin && mode !== 'rooms' && !filters.studentId
+  if (ownOnly && (!scope.teacherId || (filters.teacherId && filters.teacherId !== scope.teacherId))) return sendPageError(res, 404)
   const [data, options] = await Promise.all([
-    schedule.getSchedule({ day, mode, ...filters }),
-    schedule.filterOptions()
+    schedule.getSchedule({ day, mode, ...filters, ...(ownOnly ? { teacherId: scope.teacherId } : {}), metadataOnly: !scope.admin }),
+    schedule.filterOptions(scope, ownOnly)
   ])
   const days = Array.from({ length: data.range.length }, (_, i) => schedule.shiftDay(data.range.start, i))
   const columns =

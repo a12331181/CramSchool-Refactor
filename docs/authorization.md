@@ -60,3 +60,9 @@ Migration 20261126010200 新增邀請狀態欄位及 PasswordResetTokens；有�
 ## 已導入：HTTP、CSRF 與 CSP（待瀏覽器/HTTP 驗收）
 
 不新增套件，先使用原生 middleware 設定 CSP、nosniff、DENY、no-referrer、Permissions-Policy、正式 HTTPS HSTS；不等同已導入 Helmet。所有動態回應 no-store，公開 workspace assets 仍可正常快取。CSP script-src self / script-src-attr none；將現有四段 inline scripts 及確認/列印/自動提交 event handler 移至同源外部 JS，保留既有功能。課表 CSS custom properties 與 Bootstrap 仍需 style-src unsafe-inline，後續可再收斂。附件及照片沿用更嚴格的 sandbox 回應；真正資源授權仍在下一批。method override 僅 POST → PUT/DELETE；所有不安全 HTTP 方法驗證既有 CSRF token。multipart 必須同源、且限定五個已核對 parser + verifyForm 的 verb/path，不可用在其他寫入路由；照片上傳增加欄位數/大小/parts 上限、本人編輯先驗證 ID。非 multipart 有 Origin 時須同源。未測實際 multipart、瀏覽器 CSP 或反向代理，部署前必須驗證。新增上傳路由時必須同步更新允許清單並維持解析後 token 驗證。
+
+## 已導入：師生個資、課表及照片資源範圍（待真實 DB/HTTP 驗收）
+
+以登入者建立 resourceScope，非管理員只有唯一 Teacher 關聯才取得班級及學生範圍。班級負責者依當前有效選課，代課依實際尚未結束且未取消的 scheduled 場次、該場次日期有效選課與合法 scheduled 補課取得基本學生資料；取消、改派或結束後不再授予個資。暫沿用 DATEONLY 與 end-exclusive 舊規則，缺漏/歧義不授權；精確選課生效時間在第 5 階段整合。退班/離校學生不因暫時授權出現在個資列表。查詢前限制 ID、搜尋/分頁/count，學生欄位白名單不含生日、地址、性別；教師彼此僅姓名、編號、電話、Email，本人/管理員可完整查閱。班級負責教師可查班級歷史出缺席，代課者使用本人實際場次的點名歷史，不提供全班跨期歷史。一般日/週課表限本人授課，教室對照只顯示課程、教師、時間、教室等必要資訊；已授權學生可查其課表，不含其他學生名單。學生下拉選項先過濾；課程目錄保留基本課程資訊。照片不再使用靜態目錄：驗證產生式檔名、實際資料庫引用及所有權後才讀檔，僅授權學生/本人/管理員，no-store，拒絕 symlink、非普通檔及過大檔。無副檔名、未知格式、未被資料庫引用的舊照片不提供（先保留檔案，人工核對後另行遷移）。
+
+本次權限是請求時查詢，不保證已在進行的請求被中斷；目前 scope 會批次取得相關 ID，需於第 13 階段量測大型資料集。舊點名時間窗口、精確名單、補課名單完整整合及關課保護仍由第 7 階段處理，未宣稱已完成。未測實際 SQL、Express、瀏覽器。無 Migration 或新增套件。

@@ -5,6 +5,7 @@ const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 const studentService = require('../services/studentService')
+const { resourceScope } = require('../policies/resourceScope')
 
 const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
@@ -26,7 +27,7 @@ async function renderDirectory(req, res, manageStudents) {
   const { page, offset } = listPage
   const directoryPath = manageStudents ? '/admin/students' : '/cramschool/students'
   const fetchPage = manageStudents ? studentService.getAdminStudentsPage : studentService.getStudentsPage
-  const { rows, count, courses } = await fetchPage({ page, courseId, query, pageSize: DIRECTORY_PAGE_SIZE })
+  const { rows, count, courses } = await fetchPage({ page, courseId, query, pageSize: DIRECTORY_PAGE_SIZE, scope: manageStudents ? undefined : await resourceScope(req.user) })
   const pagination = getPagination({ page, pageSize: DIRECTORY_PAGE_SIZE, totalCount: count })
   const pageUrl = targetPage => {
     const params = new URLSearchParams({ page: String(targetPage) })

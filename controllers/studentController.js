@@ -4,6 +4,7 @@ const ATTEND_STATUS_LABELS = require('../constants/attendStatusLabels')
 const responses = require('../constants/messages/student')
 
 const studentService = require('../services/studentService')
+const { resourceScope } = require('../policies/resourceScope')
 
 const { formatTaipeiDateTime } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
@@ -12,24 +13,26 @@ const { studentDirectoryQuery } = require('../utils/studentDirectory')
 
 const studentController = {
   getStudentDetailsPage: async (req, res) => {
-    const result = await studentService.getStudentDetails(req.params.studentId)
+    const studentId = readPositiveId(req.params.studentId)
+    if (!Number.isSafeInteger(studentId)) return sendPageError(res, 404)
+    const result = await studentService.getStudentDetails(studentId, await resourceScope(req.user))
 
     if (!result) {
-     return res.redirect('/cramschool/students')
+      return sendPageError(res, 404)
     }
 
-    return res.render('students/detail', { ...result, directoryQuery: studentDirectoryQuery(req.query) })
+    return res.render('students/detail', { ...result, restrictedProfile: !req.user.isAdmin, directoryQuery: studentDirectoryQuery(req.query) })
   },
 
   getStudentAttendanceHistoryPage: async (req, res) => {
     const courseId = readPositiveId(req.params.courseId)
     const studentId = readPositiveId(req.params.studentId)
     if (![courseId, studentId].every(id => Number.isSafeInteger(id) && id > 0)) {
-      return sendPageError(res, 400, responses.getStudentAttendanceHistoryPageInvalidStudentCourse)
+       return sendPageError(res, 400, responses.getStudentAttendanceHistoryPageInvalidStudentCourse)
     }
 
-    const result = await studentService.getStudentAttendanceHistory({ courseId, studentId })
-    if (!result) return res.redirect('/cramschool/students')
+    const result = await studentService.getStudentAttendanceHistory({ courseId, studentId, scope: await resourceScope(req.user) })
+    if (!result) return sendPageError(res, 404)
 
     return res.render('students/attendance', {
       student: result.student,

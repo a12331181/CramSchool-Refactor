@@ -479,7 +479,9 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
   return { ok: true }
 }
 
-async function getCourseCalendarData(courseId) {
+async function getCourseCalendarData(courseId, scope) {
+  if (!scope || (!scope.admin && !scope.teacherId)) return null
+  const all = scope.admin || scope.ownedCourseIds.includes(courseId)
   const course = await Course.findOne({
     attributes: ['id', 'courseNo', 'name'],
     where: { id: courseId, isActive: true },
@@ -492,6 +494,7 @@ async function getCourseCalendarData(courseId) {
     attributes: ['startAt', 'endAt', 'status', 'content'],
     where: {
       CourseId: courseId,
+      ...(all ? {} : { TeacherId: scope.teacherId }),
       status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) },
       startAt: { [Op.ne]: null },
       endAt: { [Op.ne]: null }
@@ -500,7 +503,7 @@ async function getCourseCalendarData(courseId) {
     raw: true
   })
 
-  return { course, sessions }
+  return all || sessions.length ? { course, sessions } : null
 }
 
 async function getLegacyCalendarEditData(courseId, calendarId) {

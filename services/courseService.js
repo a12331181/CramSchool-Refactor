@@ -11,31 +11,37 @@ const TEACHER_STATUS = require('../constants/teacherStatus')
 const { allocateCourseNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 const { getTeacherAccountInclude } = require('./teacherService')
 
-async function getCourseDirectoryPage({ userId, limit, offset }) {
-  const [{ rows, count }, teacher] = await Promise.all([
-    Course.findAndCountAll({
-      attributes: ['id', 'courseNo', 'name', 'time'],
-      where: { isActive: true },
-      include: [{ model: Teacher, attributes: ['id', 'name'], include: [getTeacherAccountInclude()] }],
-      order: [['id', 'ASC']],
-      limit,
-      offset,
-      raw: true,
-      nest: true
-    }),
-    Teacher.findOne({ attributes: ['id'], where: { UserId: userId }, raw: true })
-  ])
+async function getCourseDirectoryPage({ limit, offset, scope }) {
+  const { rows, count } = await Course.findAndCountAll({
+    attributes: ['id', 'courseNo', 'name', 'time'],
+    where: { isActive: true },
+    include: [{ model: Teacher, attributes: ['id', 'name'], include: [getTeacherAccountInclude()] }],
+    order: [['id', 'ASC']],
+    limit,
+    offset,
+    raw: true,
+    nest: true
+  })
 
   return {
     courses: rows.map(course => ({
       ...course,
-      canViewDiaries: teacher != null && course.Teacher?.id === teacher.id
+      canViewDiaries: Boolean(scope?.admin || scope?.ownedCourseIds.includes(course.id)),
+      canViewRoster: Boolean(scope && require('../policies/resourceScope').canReadCourseRoster(scope, course.id))
     })),
     count
   }
 }
 
-async function getCourseEnrolledStudents(courseId) {
+async function getCourseEnrolledStudents(courseId, scope) {
+  const policy = require('../policies/resourceScope')
+  if (!scope || !policy.canReadCourseRoster(scope, courseId)) return null
+  if (!scope.admin) {
+    const course = await Course.findOne({ attributes: ['id', 'courseNo', 'name'], where: { id: courseId, isActive: true }, raw: true })
+    if (!course) return null
+    const students = await Student.findAll({ attributes: ['id', 'studentNo', 'name', 'school', 'grade'], where: { id: policy.studentIds(scope, courseId), status: STUDENT_STATUS.ACTIVE }, raw: true, order: [['id', 'ASC']] })
+    return { course, students }
+  }
   const course = await Course.findOne({
     attributes: ['id', 'courseNo', 'name'],
     where: { id: courseId, isActive: true },

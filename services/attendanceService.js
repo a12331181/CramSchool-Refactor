@@ -14,16 +14,19 @@ const { getTeacherAccountInclude } = require('./teacherService')
 const { getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
 async function getAttendanceViewer(userId) {
-  const user = await User.findByPk(userId, { attributes: ['id', 'isAdmin'], raw: true })
-  return user ? { userId: user.id, isAdmin: Number(user.isAdmin) === 1 } : null
+  const user = await User.findByPk(userId, { attributes: ['id', 'isAdmin', 'isActive'], raw: true })
+  if (!require('../utils/accountLifecycle').isEnabled(user)) return null
+  if (Number(user.isAdmin) === 1) return { userId: user.id, isAdmin: true }
+  const teachers = await Teacher.findAll({ attributes: ['id'], where: { UserId: userId }, raw: true, limit: 2 })
+  return teachers.length === 1 ? { userId: user.id, teacherId: teachers[0].id, isAdmin: false } : null
 }
 
-function getVisibleTeacherJoin({ userId, isAdmin }, attributes = []) {
+function getVisibleTeacherJoin({ teacherId, isAdmin }, attributes = []) {
   return {
     model: Teacher,
     attributes,
     ...(attributes.includes('name') ? { include: [getTeacherAccountInclude()] } : {}),
-    ...(isAdmin ? {} : { where: { UserId: userId } }),
+    ...(isAdmin ? {} : { where: { id: teacherId } }),
     required: true
   }
 }
@@ -244,6 +247,9 @@ async function recordAttendance({
     return { ok: false, code: 'REASON_REQUIRED' }
   }
 
+  const viewer = await getAttendanceViewer(userId)
+  if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+
   const target = await Calendar.findOne({
     attributes: ['TeacherId'],
     where: {
@@ -393,14 +399,9 @@ async function updateAttendance({
     return { ok: false, code: 'REASON_REQUIRED' }
   }
 
-  const user = await User.findByPk(userId, {
-    attributes: ['id', 'isAdmin'],
-    raw: true
-  })
-
-  if (!user) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-
-  const isAdmin = Number(user.isAdmin) === 1
+  const viewer = await getAttendanceViewer(userId)
+  if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+  const { isAdmin } = viewer
 
   const allowedCalendarStatuses = isAdmin
     ? [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED]
@@ -561,15 +562,10 @@ async function updateAttendance({
 async function getAttendanceHistory({
   courseId, calendarId, studentId, userId
 }) {
-    const user = await User.findByPk(userId, {
-    attributes: ['id', 'isAdmin'],
-    raw: true
-  })
+  const viewer = await getAttendanceViewer(userId)
+  if (!viewer) return null
+  const { isAdmin, teacherId } = viewer
 
-  if (!user) return null
-
-  const isAdmin = Number(user.isAdmin) === 1
-  
   const calendar = await Calendar.findOne({
     attributes: ['id', 'startAt', 'endAt'],
     where: {
@@ -587,7 +583,7 @@ async function getAttendanceHistory({
       {
         model: Teacher,
         attributes: [],
-        ...(isAdmin ? {} : { where: { UserId: userId } }),
+        ...(isAdmin ? {} : { where: { id: teacherId } }),
         required: true
       },
       {

@@ -292,3 +292,4 @@
 - `feat(auth): secure invitations and password resets`：已實作教師邀請狀態/撤銷/重發/消耗及管理員一次性重設，待真實 DB/HTTP 驗收；健檢 04、64（保留政策及清理尚待確認），02 的密碼變更撤銷。Migration 20261126010200；`node --test tests/password-reset.test.js`。舊邀請保留原期限。
 - `fix(auth): add login abuse protection`：已實作單 process 帳號/IP 及註冊重設限流、429/Retry-After 與安全事件，待真實 HTTP/負載驗收；健檢 03。`node --test tests/auth-attempts.test.js`，無 Migration。單 VM 單 App 前提，重啟會清空計數。
 - `fix(security): harden request and upload handling`：已實作限定 multipart 路徑/來源及 method override、動態 no-store、原生安全 header/CSP、inline script 移出與上傳限制；待 HTTP/瀏覽器驗收。健檢 09、19、20、21、68；`node --test tests/http-security.test.js`。無 Migration 或新增套件，未導入 Helmet 套件（原生替代），資源級照片/附件授權尚待後續。
+- `fix(authorization): scope personal and schedule resources`：已實作師生欄位白名單、列表/搜尋/count、班級名單及直接 ID、課表篩選、代課個資時限、照片驗證；待真實 DB/HTTP 與瀏覽器驗收，健檢 08、20、34、36 部分及功能二/三/八相關授權。`node --test tests/resource-scope.test.js`。無 Migration；精確生效時間、完整點名名單與效能仍待後續。
