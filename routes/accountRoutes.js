@@ -20,6 +20,8 @@ module.exports = passport => {
   )
   router.get('/signup', userController.loadTeacherInvitation, userController.getSignUpPage)
   router.post('/signup', userController.loadTeacherInvitation, userController.signUp)
+  router.get('/reset-password', userController.getPasswordResetPage)
+  router.post('/reset-password', userController.resetPassword)
   router.get('/signin', userController.getSignInPage)
   router.post(
     '/signin',

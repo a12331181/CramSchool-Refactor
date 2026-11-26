@@ -5,6 +5,7 @@ module.exports = Object.freeze({
     INVALID_EMAIL: 'Email 格式不正確，例如 name@example.com。',
     INVALID_PHONE: '手機必須是 09 開頭的十位數字，例如 0912345678。',
     PASSWORD_TOO_LONG: '密碼過長，請縮短後再試。',
+    WEAK_PASSWORD: '請使用至少12個字元、最多72 bytes的非常見密碼，不含控制字元及首尾空白。',
     EMAIL_EXISTS: '信箱重複！'
   },
   signUpInvalidInvitationEmail: '請使用管理員邀請的信箱。',

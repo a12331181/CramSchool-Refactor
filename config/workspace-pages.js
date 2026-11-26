@@ -38,6 +38,7 @@ const pages = {
   'admin/teachers/detail': { tab: 'admin-teachers', icon: 'teacher', title: '教師基本資料' },
   'admin/teachers/edit': { tab: 'admin-teachers', icon: 'teacher', title: '編輯教師資料' },
   'admin/users/index': { tab: 'accounts', icon: 'key', title: '帳號管理' },
+  'admin/users/password-reset': { tab: 'accounts', icon: 'key', title: '一次性密碼重設' },
   'admin/users/invitation': { tab: 'accounts', icon: 'key', title: '教師註冊邀請' },
   'admin/extra-fees/index': { tab: 'extra-fees', icon: 'receipt', title: '額外費用' },
   'admin/extra-fees/form': { tab: 'extra-fees', icon: 'receipt', title: ctx => ctx.extrafee ? '修改額外費用' : '建立新的額外費用' },

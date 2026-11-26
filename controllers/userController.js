@@ -7,6 +7,7 @@ const { discardUnusedProfileImage } = require('../services/profileImageService')
 const { getActiveInvitation } = require('../services/teacherInvitationService')
 const userService = require('../services/userService')
 const sessionLeases = require('../config/sessionLease')
+const passwordReset = require('../config/passwordReset')
 
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
@@ -62,6 +63,25 @@ const userController = {
       responses.signUpSavedAccount + result.userNo
     )
 
+    return res.redirect(303, '/signin')
+  },
+
+  getPasswordResetPage: async (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' })
+    const token = req.query.token
+    if (!await passwordReset.findActive(token)) return sendPageError(res, 410, '重設連結無法使用，請向管理員索取新連結。')
+    return res.render('account/reset-password', { layout: 'access', workspaceTitle: '重設密碼', token })
+  },
+
+  resetPassword: async (req, res) => {
+    res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' })
+    const { token, password, passwordCheck } = req.body ?? {}
+    if (!await passwordReset.findActive(token)) return sendPageError(res, 410, '重設連結無法使用，請向管理員索取新連結。')
+    if (password !== passwordCheck) return res.status(400).render('account/reset-password', { layout: 'access', workspaceTitle: '重設密碼', token, resetError: '兩次密碼不同。' })
+    const result = await passwordReset.consume({ token, password })
+    if (result.code === 'WEAK_PASSWORD') return res.status(400).render('account/reset-password', { layout: 'access', workspaceTitle: '重設密碼', token, resetError: responses.signUpErrors.WEAK_PASSWORD })
+    if (!result.ok) return sendPageError(res, 410, '重設連結無法使用，請向管理員索取新連結。')
+    req.flash('success_messages', '密碼已重設，請使用新密碼重新登入。')
     return res.redirect(303, '/signin')
   },
 

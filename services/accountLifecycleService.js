@@ -2,11 +2,15 @@
 const { isEnabled, isEffectiveAdmin, canChangeAccount, nextSessionVersion, readReason } = require('../utils/accountLifecycle')
 const TEACHER_STATUS = require('../constants/teacherStatus')
 
+async function lockAccountWrites(sequelize, transaction) {
+  const [rows] = await sequelize.query('SELECT id FROM AccountWrites WHERE id = 1 FOR UPDATE', { transaction })
+  if (rows.length !== 1) throw Error('AccountWrites lock missing')
+}
+
 function createAccountLifecycleService({ User, Teacher, AuditLog, sequelize, Op, Transaction }) {
   async function withAccountWrite(actorId, targetId, operation) {
     return sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async transaction => {
-      const [rows] = await sequelize.query('SELECT id FROM AccountWrites WHERE id = 1 FOR UPDATE', { transaction })
-      if (rows.length !== 1) throw Error('AccountWrites lock missing')
+      await lockAccountWrites(sequelize, transaction)
       const users = await User.findAll({
         attributes: ['id', 'isAdmin', 'isActive', 'sessionVersion'],
         where: { [Op.or]: [{ isAdmin: true }, { id: { [Op.in]: [actorId, targetId] } }] },
@@ -70,4 +74,4 @@ function createAccountLifecycleService({ User, Teacher, AuditLog, sequelize, Op,
   return { changeAccount, updateTeacher }
 }
 
-module.exports = { createAccountLifecycleService }
+module.exports = { createAccountLifecycleService, lockAccountWrites }

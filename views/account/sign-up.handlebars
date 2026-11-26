@@ -24,13 +24,13 @@
   </div>
 
   <div class="mb-3">
-    <label for="inputPassword">密碼</label>
-    <input id="inputPassword" type="password" name="password" class="form-control" placeholder="輸入密碼..." autocomplete="new-password" required>
+    <label for="inputPassword">密碼（至少12個字元，最多72 bytes）</label>
+    <input id="inputPassword" type="password" name="password" class="form-control" placeholder="輸入密碼..." autocomplete="new-password" minlength="12" required>
   </div>
 
   <div class="mb-3">
     <label for="inputPasswordCheck">密碼確認</label>
-    <input id="inputPasswordCheck" type="password" name="passwordCheck" class="form-control" placeholder="輸入密碼..." autocomplete="new-password" required>
+    <input id="inputPasswordCheck" type="password" name="passwordCheck" class="form-control" placeholder="輸入密碼..." autocomplete="new-password" minlength="12" required>
   </div>
 
   <button class="btn btn-lg btn-primary w-100" type="submit">建立教師帳號</button>

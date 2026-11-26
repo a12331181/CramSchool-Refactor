@@ -19,6 +19,7 @@
       <th scope="col">使用者身分</th>
       <th scope="col">權限操作</th>
       <th scope="col">帳號狀態及操作</th>
+      <th scope="col">密碼重設</th>
     </tr>
   </thead>
   <tbody>
@@ -69,9 +70,46 @@
           </form>
         {{/ifCond}}
       </td>
+      <td class="ws-cell-actions" data-label="密碼重設">
+        {{#if isActive}}
+        <form action="/admin/users/{{this.id}}/password-reset" method="POST" class="ws-inline">
+          <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+          <input name="reason" aria-label="重設原因" placeholder="重設原因" maxlength="255" required>
+          <button type="submit" class="btn btn-link">產生重設連結</button>
+        </form>
+        {{/if}}
+        <form action="/admin/users/{{this.id}}/password-reset/revoke" method="POST" class="ws-inline">
+          <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+          <input name="reason" aria-label="撤銷重設原因" placeholder="撤銷原因" maxlength="255" required>
+          <button type="submit" class="btn btn-link">撤銷重設連結</button>
+        </form>
+      </td>
     </tr>
     {{/each}}
   </tbody>
 </table>
 </div>
 </div>
+
+<section class="ws-content">
+  <h2>近期教師邀請（最多 50 筆）</h2>
+  <p>重發使用上方邀請表單。重新產生連結會使原連結失效。</p>
+  <div class="table-responsive">
+    <table class="table table-bordered">
+      <thead><tr><th scope="col">信箱</th><th scope="col">到期時間</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
+      <tbody>
+        {{#each invitations}}
+        <tr><td>{{email}}</td><td>{{expiresLabel}}</td><td>{{statusLabel}}</td><td>
+          {{#if active}}
+          <form method="POST" action="/admin/users/invitations/revoke">
+            <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+            <input type="hidden" name="email" value="{{email}}">
+            <button class="btn btn-link" type="submit">撤銷</button>
+          </form>
+          {{/if}}
+        </td></tr>
+        {{else}}<tr><td colspan="4">尚無邀請</td></tr>{{/each}}
+      </tbody>
+    </table>
+  </div>
+</section>

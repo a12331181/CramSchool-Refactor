@@ -13,7 +13,8 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { getActiveInvitation } = require('./teacherInvitationService')
 
 const { getTaipeiDate } = require('../utils/date')
-const { createAccountLifecycleService } = require('./accountLifecycleService')
+const { createAccountLifecycleService, lockAccountWrites } = require('./accountLifecycleService')
+const { validNewPassword } = require('../utils/accountTokens')
 const lifecycle = createAccountLifecycleService({ User, Teacher, AuditLog, sequelize, Op, Transaction })
 
 async function signUp({ name, email, password, realName, phone, inviteToken } = {}) {
@@ -56,10 +57,12 @@ async function signUp({ name, email, password, realName, phone, inviteToken } = 
     return { ok: false, code: 'PASSWORD_TOO_LONG' }
   }
 
+  if (!validNewPassword(password)) return { ok: false, code: 'WEAK_PASSWORD' }
   const passwordHash = await bcrypt.hash(password, 10)
 
   try {
-    return await sequelize.transaction(async transaction => {
+    return await sequelize.transaction({ isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED }, async transaction => {
+      await lockAccountWrites(sequelize, transaction)
       const invite = await getActiveInvitation(inviteToken, { email: normalizedEmail, transaction })
       if (!invite) return { ok: false, code: 'INVALID_INVITATION' }
 
@@ -83,7 +86,7 @@ async function signUp({ name, email, password, realName, phone, inviteToken } = 
         status: TEACHER_STATUS.ACTIVE
       }, { transaction })
 
-      await invite.destroy({ transaction })
+      await invite.update({ usedAt: new Date() }, { transaction })
       return { ok: true, userId: user.id, userNo }
     })
   } catch (error) {
