@@ -31,9 +31,27 @@ npm run dev
 
 不要直接使用不可信的 shell 設定檔。密碼需正確 shell quoting；不自動讀取 dotenv。`--env` 必須與 `NODE_ENV` 一致。test/prod 明確指定專案外獨立絕對 `UPLOAD_DIR`，暫存目錄為其 `-temp` 後綴；開發預設仍使用原 upload/ 和 temp/。自訂目錄應為專用且非 symlink，不放機密及其他檔案。實際路徑、DB 及日曆隔離須人工驗證。
 
-現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，管理員總覽 `/admin/cramschool`。`npm start` 為一般啟動；`npm run dev` 使用 nodemon。已有測試管理員可用才進行登入驗收；不得在正式 DB 執行舊 Seeder。安全 `admin:init` 尚未實作。
+現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，管理員總覽 `/admin/cramschool`。`npm start` 為一般啟動；`npm run dev` 使用 nodemon。已有管理員可直接進行登入驗收；空白 DB 完成 Migration 後，可使用下方 `admin:init`。禁止正式 DB 執行 Seeder。
 
 `SESSION_SECRET` 正式及測試環境須至少 32 bytes；開發環境缺少時可產生隨機值，重啟會影響 Session。正式 cookie 為 secure，`TRUST_PROXY_HOPS=1` 僅在確定單層可信反向代理時使用。不要將開發服務暴露至公網。
+
+## 初始管理員（已加入 CLI）
+
+僅在 App/Worker 停止、確認已 Migration 且目標 DB 正確時執行。初始化不是帳號復原或密碼重設工具；已有管理員會安全跳過，有同 Email 的一般帳號也不會提升權限。現階段 User 尚無啟用欄位，下一階段會整合有效管理員判斷。
+
+```bash
+# Bash，已載入對應環境設定後，依實際目標填寫非機密名稱。
+export CRAMSCHOOL_ADMIN_INIT_DB=cramschool_dev
+export CRAMSCHOOL_ADMIN_NAME='校務管理員'
+export CRAMSCHOOL_ADMIN_EMAIL='your-admin@example.com'
+read -r -s -p 'Initial administrator password: ' admin_password; printf '\n'
+printf '%s\n' "$admin_password" | npm run admin:init
+unset admin_password
+```
+
+密碼使用至少 12 字元、UTF-8 不超過 72 bytes 的強密碼；不放在命令列參數或 Git。CLI 以同 DB named lock 防止多個初始化同時建立；非初始化的帳號操作不在此鎖範圍，故須停止 App/Worker。實際 MySQL 併發仍須驗收。
+
+Seeder 僅用於可拋棄的 dev/test DB，須額外設定 `CRAMSCHOOL_ALLOW_DISPOSABLE_SEED=1`、`CRAMSCHOOL_SEED_DB` 等於實際 DB 名稱及私有 `CRAMSCHOOL_SEED_PASSWORD`，各目標表須為空。不能與初始管理員流程混用於同一已有 Users 的 DB。舊 seed 無歸屬標記，所有 `down()` 主動拒絕，不再整表刪除；測試資料改用全新隔離 DB 或還原測試備份。禁止在營運資料使用。
 
 ## 現況與限制
 

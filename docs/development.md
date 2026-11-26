@@ -47,3 +47,7 @@ git show --stat HEAD
 ## 已導入：輸入驗證基礎
 
 `readUnsignedInteger` 僅接受純數字字串且為安全整數；`readPositiveId` 限正整數及目前 signed INT 容量，`readNonNegativeInt32` 用於允許零的版本欄位。會議與日誌使用 `isTaipeiDateKey` 驗證真實日期，帳單草稿使用 `getTaipeiMonthRange`。此批只遷移已核對入口；其餘 ID、enum、欄位白名單及金額領域上限隨各功能逐步收斂，不表示全站驗證完成。
+
+## 已導入：初始化與種子資料防護
+
+`npm run admin:init` 需確認目標 DB、從 stdin 接收密碼、以 named lock 序列化初始化，既有管理員跳過、既有同 email 一般帳號拒絕，不重設密碼。舊 seed 缺少 ownership，全部禁止 undo，僅允許明確確認的空白 disposable dev/test 表建立測試資料，不推定歷史資料歸屬。真實 DB 與 CLI 整合測試待驗收。

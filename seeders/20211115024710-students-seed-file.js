@@ -1,6 +1,7 @@
 'use strict';
 const { faker } = require('@faker-js/faker')
 const { allocateStudentNo } = require('../services/referenceNumberService')
+const { withEmptySeedTable, refuseSeedUndo } = require('../utils/seedSafety')
 
 function randomSex() {
   const sexList = [
@@ -20,7 +21,7 @@ function randomGrade() {
 
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    await queryInterface.sequelize.transaction(async transaction => {
+    await withEmptySeedTable(queryInterface, 'Students', async transaction => {
       const rows = []
       for (let i = 0; i < 50; i += 1) {
         rows.push({
@@ -42,7 +43,5 @@ module.exports = {
     })
   },
 
-  down: async (queryInterface, Sequelize) => {
-    await queryInterface.bulkDelete('Students', null, {})
-  }
+  down: refuseSeedUndo
 };

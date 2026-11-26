@@ -1,8 +1,9 @@
 'use strict';
+const { withEmptySeedTable, refuseSeedUndo } = require('../utils/seedSafety')
 
 module.exports = {
   up: async (queryInterface, Sequelize) => {
-    await queryInterface.bulkInsert('ExtraFees', [{
+    await withEmptySeedTable(queryInterface, 'ExtraFees', transaction => queryInterface.bulkInsert('ExtraFees', [{
       name: '學雜費',
       price: 1200,
       createdAt: new Date(),
@@ -22,10 +23,8 @@ module.exports = {
       price: 500,
       createdAt: new Date(),
       updatedAt: new Date()
-    }], {})
+    }], { transaction }))
   },
 
-  down: async (queryInterface, Sequelize) => {
-    await queryInterface.bulkDelete('ExtraFees', null, {})
-  }
+  down: refuseSeedUndo
 };
