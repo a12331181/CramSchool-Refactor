@@ -294,3 +294,7 @@
 - `fix(security): harden request and upload handling`：已實作限定 multipart 路徑/來源及 method override、動態 no-store、原生安全 header/CSP、inline script 移出與上傳限制；待 HTTP/瀏覽器驗收。健檢 09、19、20、21、68；`node --test tests/http-security.test.js`。無 Migration 或新增套件，未導入 Helmet 套件（原生替代），資源級照片/附件授權尚待後續。
 - `fix(authorization): scope personal and schedule resources`：已實作師生欄位白名單、列表/搜尋/count、班級名單及直接 ID、課表篩選、代課個資時限、照片驗證；待真實 DB/HTTP 與瀏覽器驗收，健檢 08、20、34、36 部分及功能二/三/八相關授權。`node --test tests/resource-scope.test.js`。無 Migration；精確生效時間、完整點名名單與效能仍待後續。
 - `fix(records): restrict records and attachment access`：已實作舊會議/日誌/首頁/附件一致作者範圍、附件 BLOB 前授權、管理員日誌唯讀及安全過渡建立；健檢 05、06、07、08、20、21、69 相關授權部分，待真實 DB/HTTP/瀏覽器驗收。`node --test tests/record-access.test.js`。無 Migration；舊格式實體刪除暫停，參與者、CalendarId 及邏輯刪除第 9 階段處理。
+
+### 第 3 階段交付紀錄（持續追加）
+
+- `fix(db): enforce core relationship constraints`：已交付唯讀 Schema/資料前置檢查、受保護 Migration 20261126010300、Model 關聯一致性；健檢 11、22、23、62、63、65、66 相關範圍。`node --test tests/core-relationships.test.js`；真實 MySQL 版本、Schema、升級與初始化待驗證。若發現歷史資料異常，先停止並核對；不自動清理。此 Migration 不提供破壞保護的直接 undo。其他業務交易及索引量測按後續計畫執行。

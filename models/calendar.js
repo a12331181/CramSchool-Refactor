@@ -6,19 +6,19 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class Calendar extends Model {
     static associate(models) {
-      Calendar.belongsTo(models.Classroom)
-      Calendar.belongsTo(models.Course)
-      Calendar.hasMany(models.Attend)
+      Calendar.belongsTo(models.Classroom, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
+      Calendar.belongsTo(models.Course, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
+      Calendar.hasMany(models.Attend, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
       Calendar.belongsTo(models.Teacher, {
-        foreignKey: 'TeacherId'
+        foreignKey: 'TeacherId', onDelete: 'RESTRICT', onUpdate: 'RESTRICT'
       })
     }
   };
   Calendar.init({
-    ClassroomId: DataTypes.INTEGER,
+    ClassroomId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Classrooms', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
     date: DataTypes.STRING,
     content: DataTypes.TEXT,
-    CourseId: DataTypes.INTEGER,
+    CourseId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Courses', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
     period: DataTypes.INTEGER,
     isActive: DataTypes.BOOLEAN,
     startAt: {
@@ -39,6 +39,8 @@ module.exports = (sequelize, DataTypes) => {
     TeacherId: {
       type: DataTypes.INTEGER,
       allowNull: true,
+      references: { model: 'Teachers', key: 'id' },
+      onDelete: 'RESTRICT', onUpdate: 'RESTRICT',
       validate: {
         isInt: true,
         min: 1

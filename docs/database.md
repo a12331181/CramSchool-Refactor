@@ -27,3 +27,11 @@ Sequelize managed transaction，所有相關 query 明確傳 transaction；有�
 4. 不使用 `sync({force:true})` 或 `sync({alter:true})` 作正式升級。down 若已有新資料可拒絕；Git revert 不等同 DB rollback，必要時前向修正或經核准還原。
 
 新增索引先以 EXPLAIN 及負載量測決定；以範圍查詢、批次彙總、DB 分頁優先。資料保存與刪除依業務、稽核及合法期限，非無限保留。
+
+### 核心關聯前置檢查（20261126010300）
+
+本次新增唯讀 `npm run db:check-core`，以及 `20261126010300-enforce-core-relationship-constraints.js`。先在已套用至前一版帳號 Migration 的隔離測試資料庫執行，確認 NODE_ENV 與 DB 環境設定，停止 App/Worker 寫入並完成備份。MySQL 須支援 enforced CHECK（8.0.16 以上；MariaDB 尚未驗證）。工具查版本、Schema、既有索引/FK/CHECK、教師重複關聯、孤兒及不一致資料；異常樣本只列 ID，仍屬內部資料，勿公開分享。
+
+無異常才執行 `npx sequelize-cli db:migrate --env test`，再執行相同環境的 `npm run db:check-core`，預期 issues 與 additions 均為空。新增至多 11 個 RESTRICT FK（Enrollments、Calendars、Attends、Diaries、Meetings）及 Teachers.UserId 唯一索引；既有等價約束保留，選課及點名已存在的 NOT NULL/unique 不重建。Model 同步宣告相關約束。保留可為 NULL 的歷史關聯，不刪除或自動補寫資料；RecordAttachments 既有 XOR CHECK 與 CASCADE 保留。
+
+若 Schema 或歷史資料異常，停止並核對來源；不可關閉 foreign_key_checks 或強制清除孤兒。DDL 可能已部分提交，失敗後須先檢查實際 Schema，不盲目重跑。本 Migration 的 down 明確拒絕直接解除保護；採前向修復或停機後經驗證的整庫備份還原。純 Node 模擬測試不等同真實 MySQL 驗收。

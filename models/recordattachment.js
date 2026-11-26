@@ -2,11 +2,11 @@ module.exports = (sequelize, DataTypes) =>
   sequelize.define(
     'RecordAttachment',
     {
-      DiaryId: DataTypes.INTEGER,
-      MeetingId: DataTypes.INTEGER,
-      name: DataTypes.STRING(180),
-      mime: DataTypes.STRING(100),
-      data: DataTypes.BLOB('medium')
+      DiaryId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Diaries', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'RESTRICT' },
+      MeetingId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Meetings', key: 'id' }, onDelete: 'CASCADE', onUpdate: 'RESTRICT' },
+      name: { type: DataTypes.STRING(180), allowNull: false },
+      mime: { type: DataTypes.STRING(100), allowNull: false },
+      data: { type: DataTypes.BLOB('medium'), allowNull: false }
     },
     { timestamps: false, defaultScope: { attributes: { exclude: ['data'] } } }
   )

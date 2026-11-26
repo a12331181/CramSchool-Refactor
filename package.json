@@ -8,6 +8,7 @@
     "dev": "nodemon app.js",
     "test": "echo \"Error: no test specified\" && exit 1",
     "admin:init": "node scripts/admin-init.js",
+    "db:check-core": "node scripts/check-core-relationships.js",
     "calendar:sync": "node scripts/sync-calendar.js"
   },
   "keywords": [],

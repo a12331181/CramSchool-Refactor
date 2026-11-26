@@ -13,15 +13,9 @@ module.exports = (sequelize, DataTypes) => {
       primaryKey: true
     },
 
-    StudentId: {
-      type: DataTypes.INTEGER,
-      allowNull: false
-    },
+    StudentId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Students', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
 
-    CourseId: {
-      type: DataTypes.INTEGER,
-      allowNull: false
-    },
+    CourseId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Courses', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
 
     startsOn: {
       type: DataTypes.DATEONLY,

@@ -6,8 +6,9 @@ const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 module.exports = (sequelize, DataTypes) => {
   class Course extends Model {
     static associate(models) {
-      Course.belongsTo(models.Teacher)
+      Course.belongsTo(models.Teacher, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
       Course.belongsToMany(models.Student, {
+        onDelete: 'RESTRICT', onUpdate: 'RESTRICT',
         through: {
           model: models.Enrollment,
           unique: false,
@@ -19,8 +20,8 @@ module.exports = (sequelize, DataTypes) => {
         otherKey: 'StudentId',
         as: 'EnrolledStudents'
       })
-      Course.hasMany(models.Calendar)
-      Course.hasMany(models.Diary)
+      Course.hasMany(models.Calendar, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
+      Course.hasMany(models.Diary, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
     }
   };
   Course.init({
@@ -34,7 +35,7 @@ module.exports = (sequelize, DataTypes) => {
     time: DataTypes.STRING,
     type: DataTypes.STRING,
     price: DataTypes.INTEGER,
-    TeacherId: DataTypes.INTEGER,
+    TeacherId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Teachers', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
     isActive: DataTypes.BOOLEAN
   }, {
     sequelize,

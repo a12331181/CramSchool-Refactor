@@ -4,7 +4,7 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
     static associate(models) {
-      User.hasOne(models.Teacher)
+      User.hasOne(models.Teacher, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
     }
   };
   User.init({

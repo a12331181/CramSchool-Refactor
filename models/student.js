@@ -7,6 +7,7 @@ module.exports = (sequelize, DataTypes) => {
   class Student extends Model {
     static associate(models) {
       Student.belongsToMany(models.Course, {
+        onDelete: 'RESTRICT', onUpdate: 'RESTRICT',
         through: {
           model: models.Enrollment,
           unique: false,
@@ -18,7 +19,7 @@ module.exports = (sequelize, DataTypes) => {
         otherKey: 'CourseId',
         as: 'EnrolledCourses'
       })
-      Student.hasMany(models.Attend)
+      Student.hasMany(models.Attend, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
     }
   };
   Student.init({

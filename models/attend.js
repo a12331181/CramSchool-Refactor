@@ -6,13 +6,13 @@ const { Model } = require('sequelize');
 module.exports = (sequelize, DataTypes) => {
   class Attend extends Model {
     static associate(models) {
-      Attend.belongsTo(models.Student)
-      Attend.belongsTo(models.Calendar)
+      Attend.belongsTo(models.Student, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
+      Attend.belongsTo(models.Calendar, { onDelete: 'RESTRICT', onUpdate: 'RESTRICT' })
     }
   };
   Attend.init({
-    CalendarId: { type: DataTypes.INTEGER, allowNull: false },
-    StudentId: { type: DataTypes.INTEGER, allowNull: false },
+    CalendarId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Calendars', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
+    StudentId: { type: DataTypes.INTEGER, allowNull: false, references: { model: 'Students', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
     isAttend: DataTypes.BOOLEAN,
     reason: DataTypes.STRING,
     status: {
@@ -25,11 +25,15 @@ module.exports = (sequelize, DataTypes) => {
     EnrollmentId: {
       type: DataTypes.INTEGER,
       allowNull: true,
+      references: { model: 'Enrollments', key: 'id' },
+      onDelete: 'RESTRICT', onUpdate: 'RESTRICT',
       validate: { isInt: true, min: 1 }
     },
     recordedBy: {
       type: DataTypes.INTEGER,
       allowNull: true,
+      references: { model: 'Users', key: 'id' },
+      onDelete: 'RESTRICT', onUpdate: 'RESTRICT',
       validate: { isInt: true, min: 1 }
     },
     version: {
