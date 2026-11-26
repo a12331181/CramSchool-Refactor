@@ -11,6 +11,7 @@ const attendanceService = require('../services/attendanceService')
 const { getMakeupRoster } = require('../services/makeupService')
 
 const { formatTaipeiDateTime } = require('../utils/date')
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
@@ -40,7 +41,7 @@ const attendanceController = {
   },
 
   getCourseAttendanceSessionsPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
+    const courseId = readPositiveId(req.params.courseId)
     if (!Number.isSafeInteger(courseId) || courseId < 1) {
       return sendPageError(res, 400, responses.getCourseAttendanceSessionsPageInvalidCourse)
     }
@@ -92,8 +93,8 @@ const attendanceController = {
   },
 
   getAttendanceRosterPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
+    const courseId = readPositiveId(req.params.courseId)
+    const calendarId = readPositiveId(req.params.calendarId)
 
     if (
       !Number.isSafeInteger(courseId) || courseId < 1 ||
@@ -153,9 +154,9 @@ const attendanceController = {
   },
 
   recordAttendance: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
-    const studentId = Number(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const calendarId = readPositiveId(req.params.calendarId)
+    const studentId = readPositiveId(req.params.studentId)
     const { calendarStartAt, calendarEndAt, status, reason } = req.body ?? {}
 
     if (
@@ -192,11 +193,11 @@ const attendanceController = {
   },
 
   updateAttendance: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
-    const studentId = Number(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const calendarId = readPositiveId(req.params.calendarId)
+    const studentId = readPositiveId(req.params.studentId)
     const body = req.body ?? {}
-    const attendId = Number(body.attendId)
+    const attendId = readPositiveId(body.attendId)
     const attendVersion = Number(body.attendVersion)
 
     if (
@@ -242,9 +243,9 @@ const attendanceController = {
   },
 
   getAttendanceHistoryPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
-    const studentId = Number(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const calendarId = readPositiveId(req.params.calendarId)
+    const studentId = readPositiveId(req.params.studentId)
 
     if (
       ![courseId, calendarId, studentId]

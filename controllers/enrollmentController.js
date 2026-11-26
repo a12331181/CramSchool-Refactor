@@ -4,11 +4,12 @@ const responses = require('../constants/messages/enrollment')
 
 const enrollmentService = require('../services/enrollmentService')
 
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 
 const enrollmentController = {
   getEnrollmentPage: async (req, res) => {
-    const studentId = Number(req.params.studentId)
+    const studentId = readPositiveId(req.params.studentId)
 
     if (!Number.isSafeInteger(studentId) || studentId < 1) {
       return sendPageError(res, 400, responses.getEnrollmentPageInvalidStudent)
@@ -24,8 +25,8 @@ const enrollmentController = {
   },
 
   addEnrollment: async (req, res) => {
-    const studentId = Number(req.params.studentId)
-    const courseId = Number(req.params.courseId)
+    const studentId = readPositiveId(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
     if (
       !Number.isSafeInteger(studentId) ||
       studentId < 1 ||
@@ -66,9 +67,9 @@ const enrollmentController = {
   },
 
   removeEnrollment: async (req, res) => {
-    const studentId = Number(req.params.studentId)
-    const courseId = Number(req.params.courseId)
-    const enrollmentId = Number(req.body?.enrollmentId)
+    const studentId = readPositiveId(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const enrollmentId = readPositiveId(req.body?.enrollmentId)
     if (
       !Number.isSafeInteger(studentId) ||
       studentId < 1 ||

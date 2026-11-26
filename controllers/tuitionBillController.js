@@ -9,8 +9,8 @@ const REFUND_MESSAGES = require('../constants/tuitionRefundMessages')
 
 const tuitionBillService = require('../services/tuitionBillService')
 
-const { getTaipeiDate, formatTaipeiDateTime, isTaipeiDateKey } = require('../utils/date')
-const { readUnsignedInteger } = require('../utils/formNumbers')
+const { getTaipeiDate, formatTaipeiDateTime, isTaipeiDateKey, getTaipeiMonthRange } = require('../utils/date')
+const { readUnsignedInteger, readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
 const { createSessionFormToken, isValidSessionFormToken } = require('../utils/sessionFormToken')
@@ -110,14 +110,13 @@ function buildTuitionBillHistory({ logs, actors, limit }) {
 
 const tuitionBillController = {
   createTuitionBillDraft: async (req, res) => {
-    const studentId = Number(req.params.studentId)
+    const studentId = readPositiveId(req.params.studentId)
     const { billingMonth, tuitionFormToken } = req.body ?? {}
 
     if (
       !Number.isSafeInteger(studentId) ||
       studentId < 1 ||
-      typeof billingMonth !== 'string' ||
-      !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)
+      !getTaipeiMonthRange(billingMonth)
     ) {
       return sendPageError(res, 400, responses.createTuitionBillDraftInvalidMonthStudent)
     }
@@ -157,11 +156,10 @@ const tuitionBillController = {
       return sendPageError(res, 403, responses.createSupplementalTuitionBillDraftInvalid)
     }
 
-    const parseId = value => typeof value === 'string' && /^[1-9]\d*$/.test(value) ? Number(value) : NaN
-    const studentId = parseId(req.params.studentId)
-    const courseId = parseId(rawCourseId)
+    const studentId = readPositiveId(req.params.studentId)
+    const courseId = readPositiveId(rawCourseId)
     if (![studentId, courseId].every(Number.isSafeInteger) ||
-        typeof billingMonth !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(billingMonth)) {
+        !getTaipeiMonthRange(billingMonth)) {
       return sendPageError(res, 400, responses.createSupplementalTuitionBillDraftInvalidMonthStudentCourse)
     }
 

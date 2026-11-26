@@ -8,6 +8,7 @@ const calendarService = require('../services/calendarService')
 const courseService = require('../services/courseService')
 
 const { formatTaipeiDateTime } = require('../utils/date')
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 
@@ -34,7 +35,7 @@ const courseController = {
   },
 
   getCourseCalendarPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
+    const courseId = readPositiveId(req.params.courseId)
 
     if (!Number.isSafeInteger(courseId) || courseId < 1) {
       return sendPageError(res, 400, responses.getCourseCalendarPageInvalidCourse)
@@ -60,7 +61,7 @@ const courseController = {
   },
 
   getCourseStudentsPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
+    const courseId = readPositiveId(req.params.courseId)
     if (!Number.isSafeInteger(courseId) || courseId < 1) {
       return sendPageError(res, 400, responses.getCourseStudentsPageInvalidCourse)
     }

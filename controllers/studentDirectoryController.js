@@ -6,6 +6,7 @@ const STUDENT_STATUS = require('../constants/studentStatus')
 
 const studentService = require('../services/studentService')
 
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 
@@ -13,7 +14,7 @@ async function renderDirectory(req, res, manageStudents) {
   const listPage = getPageOffset(req.query.page, DIRECTORY_PAGE_SIZE)
   if (!listPage) return sendPageError(res, 400, responses.renderDirectoryInvalidPage)
 
-  const courseId = req.query.courseId ? Number(req.query.courseId) : undefined
+  const courseId = req.query.courseId === undefined || req.query.courseId === '' ? undefined : readPositiveId(req.query.courseId)
   if (courseId !== undefined && (!Number.isSafeInteger(courseId) || courseId < 1)) {
     return sendPageError(res, 400, responses.renderDirectoryInvalidCourse)
   }

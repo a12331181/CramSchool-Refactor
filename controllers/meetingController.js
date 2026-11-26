@@ -6,6 +6,7 @@ const { SCHOOL_RECORDS_PAGE_SIZE } = require('../constants/pagination')
 const meetingService = require('../services/meetingService')
 const { validateUploads, recordContents } = require('../services/recordAttachmentService')
 
+const { isTaipeiDateKey } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
 const { getPagination, getPaginationLinks, getPageOffset } = require('../utils/pagination')
 
@@ -48,7 +49,7 @@ const meetingController = {
   createMeeting: async (req, res) => {
     const { date, subject, content } = req.body ?? {}
     if (![date, subject, content].every(value => typeof value === 'string' && value.trim()) ||
-        subject.length > 40 || Buffer.byteLength(content) > 60_000 || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        subject.length > 40 || Buffer.byteLength(content) > 60_000 || !isTaipeiDateKey(date)) {
       return sendPageError(res, 400, responses.createMeetingInvalidDateContent)
     }
     const attachments = await validateUploads(req.files)

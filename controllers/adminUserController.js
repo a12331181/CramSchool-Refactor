@@ -6,6 +6,7 @@ const invitationService = require('../services/teacherInvitationService')
 const userService = require('../services/userService')
 
 const { formatTaipeiDateTime } = require('../utils/date')
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { createSessionFormToken, isValidSessionFormToken } = require('../utils/sessionFormToken')
 
@@ -36,7 +37,7 @@ const adminUserController = {
   },
 
   toggleUserAdmin: async (req, res) => {
-    const userId = Number(req.params.userId)
+    const userId = readPositiveId(req.params.userId)
     if (!Number.isSafeInteger(userId) || userId < 1) return sendPageError(res, 400, responses.toggleUserAdminInvalidAccount)
 
     const requestedRole = req.body?.isAdmin

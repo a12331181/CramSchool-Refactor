@@ -43,3 +43,7 @@ git show --stat HEAD
 ## 已導入：HTTP 錯誤與追蹤
 
 `requestContext` 在所有 HTTP middleware 前建立伺服器 UUID，回傳 `X-Request-Id`；AsyncLocalStorage 跨非同步操作保留識別，AuditLog 單筆 create hook 自動填入。非 HTTP 工作不虛構 request ID。既有業務 Result 與回傳訊息維持相容，後續依功能逐步統一。全域例外只記狀態與識別，不輸出原始例外，HTML 錯誤頁失敗時以純文字回應。完整 HTTP/DB 整合測試仍待驗證。
+
+## 已導入：輸入驗證基礎
+
+`readUnsignedInteger` 僅接受純數字字串且為安全整數；`readPositiveId` 限正整數及目前 signed INT 容量，`readNonNegativeInt32` 用於允許零的版本欄位。會議與日誌使用 `isTaipeiDateKey` 驗證真實日期，帳單草稿使用 `getTaipeiMonthRange`。此批只遷移已核對入口；其餘 ID、enum、欄位白名單及金額領域上限隨各功能逐步收斂，不表示全站驗證完成。

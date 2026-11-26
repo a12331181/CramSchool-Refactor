@@ -11,6 +11,7 @@ const tuitionPricingService = require('../services/tuitionPricingService')
 const tuitionReportService = require('../services/tuitionReportService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
 const { createSessionFormToken, isValidSessionFormToken } = require('../utils/sessionFormToken')
@@ -20,8 +21,8 @@ const { amountFormat, getTuitionNavigationParams, withQuery, getTuitionBillPayme
 
 const tuitionPricingController = {
   getCourseTuitionPreviewPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const studentId = Number(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const studentId = readPositiveId(req.params.studentId)
 
     if (![courseId, studentId].every(id => Number.isSafeInteger(id) && id > 0)) {
       return sendPageError(res, 400, responses.getCourseTuitionPreviewPageInvalidStudentCourse)
@@ -67,7 +68,7 @@ const tuitionPricingController = {
   },
 
   getStudentTuitionPreviewPage: async (req, res) => {
-    const studentId = Number(req.params.studentId)
+    const studentId = readPositiveId(req.params.studentId)
 
     if (!Number.isSafeInteger(studentId) || studentId < 1) {
       return sendPageError(res, 400, responses.getStudentTuitionPreviewPageInvalidStudent)

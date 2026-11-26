@@ -6,6 +6,7 @@ const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 const makeup = require('../services/makeupService')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
+const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 
@@ -13,7 +14,7 @@ async function list(req, res) {
   const date = req.query.date ?? getTaipeiDate()
   const page = getPageOffset(req.query.page, DIRECTORY_PAGE_SIZE)
   const id = req.query.attendId
-  if (!isTaipeiDateKey(date) || !page || (id !== undefined && !/^[1-9]\d*$/.test(id)))
+  if (!isTaipeiDateKey(date) || !page || (id !== undefined && !Number.isInteger(readPositiveId(id))))
     return sendPageError(res, 400, responses.listInvalidPageDate)
   const data = await makeup.list({ offset: page.offset, limit: DIRECTORY_PAGE_SIZE, attendId: id, date })
   const pageUrl = n =>
@@ -28,18 +29,18 @@ async function list(req, res) {
   })
 }
 async function update(req, res) {
-  const b = req.body
-  if (
-    !/^[1-9]\d*$/.test(req.params.id) ||
-    !/^\d+$/.test(b.version) ||
-    (b.targetId && !/^[1-9]\d*$/.test(b.targetId))
-  )
+  const b = req.body ?? {}
+  const attendId = readPositiveId(req.params.id)
+  const version = readNonNegativeInt32(b.version)
+  const targetId = b.targetId === undefined || b.targetId === '' ? null : readPositiveId(b.targetId)
+  if (!Number.isInteger(attendId) || !Number.isInteger(version) ||
+      (targetId !== null && !Number.isInteger(targetId)))
     return sendPageError(res, 400, responses.updateInvalidProfile)
   const ok = await makeup.update({
-    attendId: Number(req.params.id),
-    version: Number(b.version),
+    attendId,
+    version,
     state: b.state,
-    targetId: Number(b.targetId) || null,
+    targetId,
     actorId: req.user.id
   })
   if (!ok) return sendPageError(res, 409, responses.updateUnavailableSessionAttendanceStatus)

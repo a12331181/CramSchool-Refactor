@@ -6,6 +6,7 @@ const responses = require('../constants/messages/student')
 const studentService = require('../services/studentService')
 
 const { formatTaipeiDateTime } = require('../utils/date')
+const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
 
@@ -21,8 +22,8 @@ const studentController = {
   },
 
   getStudentAttendanceHistoryPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const studentId = Number(req.params.studentId)
+    const courseId = readPositiveId(req.params.courseId)
+    const studentId = readPositiveId(req.params.studentId)
     if (![courseId, studentId].every(id => Number.isSafeInteger(id) && id > 0)) {
       return sendPageError(res, 400, responses.getStudentAttendanceHistoryPageInvalidStudentCourse)
     }
