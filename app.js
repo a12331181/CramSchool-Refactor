@@ -18,12 +18,16 @@ const { authenticated } = require('./middlewares/auth')
 const { sendPageError, wantsHtmlPage } = require('./utils/pageError')
 const { requestContext } = require('./utils/requestContext')
 const { applicationError } = require('./middlewares/applicationError')
+const { securityHeaders, noStore, validateMethodOverride } = require('./middlewares/httpSecurity')
 const { uploadDir } = runtime
 const app = express()
+app.disable('x-powered-by')
 app.use(requestContext)
+app.use(securityHeaders({ production: runtime.secureCookie }))
 app.locals.maxMoneyAmount = require('./constants/money').MAX_MONEY_AMOUNT
 app.locals.imageAccept = IMAGE_ACCEPT
 app.use('/assets/workspace', express.static(path.join(__dirname, 'public', 'workspace')))
+app.use(noStore)
 const port = 3000
 
 // setup handlebars
@@ -46,7 +50,8 @@ app.use(passport.initialize())
 app.use(passport.session())
 // setup flash
 app.use(flash())
-app.use(methodOverride('_method'))
+app.use(validateMethodOverride)
+app.use(methodOverride('_method', { methods: ['POST'] }))
 
 fs.mkdirSync(uploadDir, { recursive: true })
 app.use('/upload', authenticated, express.static(uploadDir, {

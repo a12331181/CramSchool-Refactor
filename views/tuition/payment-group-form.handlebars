@@ -44,17 +44,7 @@
   </div>
   <button type="submit" class="btn btn-primary">登記合併收款</button>
 </form>
-<script>
-  (() => {
-    const form = document.getElementById('tuition-payment-group-form')
-    const output = document.getElementById('payment-group-selected-total')
-    form.addEventListener('change', () => {
-      const total = [...form.querySelectorAll('input[name="billSelections"]:checked')]
-        .reduce((sum, input) => sum + Number(input.dataset.amount), 0)
-      output.textContent = total.toLocaleString('zh-TW')
-    })
-  })()
-</script>
+<script src="/assets/workspace/payment-group-form.js" defer></script>
 {{else}}
 <p class="text-muted">目前沒有至少兩張可一起收款的帳單。只有一張待繳時，請從該張帳單登記收款。</p>
 {{/if}}

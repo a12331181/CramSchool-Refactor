@@ -6,6 +6,8 @@ const { authenticated } = require('../middlewares/auth')
 const { verifyForm } = require('../middlewares/formSecurity')
 const { limitLoginIp, limitTokenIp } = require('../middlewares/authAttempts')
 const upload = require('../middlewares/upload')
+const { readPositiveId } = require('../utils/formNumbers')
+const { sendPageError } = require('../utils/pageError')
 
 module.exports = passport => {
   const router = Router()
@@ -15,6 +17,7 @@ module.exports = passport => {
   router.put(
     '/users/:userId',
     authenticated,
+    (req, res, next) => readPositiveId(req.params.userId) === req.user.id ? next() : sendPageError(res, 403),
     upload.single('image'),
     verifyForm,
     userController.updateUserProfile

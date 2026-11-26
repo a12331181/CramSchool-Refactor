@@ -56,3 +56,7 @@ Migration 20261126010200 新增邀請狀態欄位及 PasswordResetTokens；有�
 ## 已導入：登入嘗試限制（待 HTTP/負載驗收）
 
 單 App process 固定 15 分鐘窗口：登入每來源 IP 60 次、實際匹配帳號 5 次，註冊/重設 POST 共用每 IP 20 次；成功及失敗均計數，避免並行 bcrypt 繞過，超限 429 及 Retry-After。實際匹配帳號以 DB id 計數，不依輸入的大小寫/別名；未知帳號使用正規化輸入。來源採 Express req.ip，正式代理需確實覆寫 X-Forwarded-For，不可直接對外暴露 App。每組最多 10000 個有效 key，HMAC 記憶體暫存，不保存明文 IP 或帳號；容量滿拒絕新 key，不淘汰有效限制。重啟會清空限制，多 App process 不共享；目前單 App 部署適用，未來水平擴展需改共享限制。IP 限制可能影響共用 NAT、帳號限制可能遭惡意觸發短暫鎖定，實際門檻須負載驗證。未知/停用帳號使用 dummy bcrypt hash，失敗訊息一致；不宣稱完全消除時間側通道。安全事件僅 scope/Request ID，無密碼、token、email 或 IP。無新增依賴。
+
+## 已導入：HTTP、CSRF 與 CSP（待瀏覽器/HTTP 驗收）
+
+不新增套件，先使用原生 middleware 設定 CSP、nosniff、DENY、no-referrer、Permissions-Policy、正式 HTTPS HSTS；不等同已導入 Helmet。所有動態回應 no-store，公開 workspace assets 仍可正常快取。CSP script-src self / script-src-attr none；將現有四段 inline scripts 及確認/列印/自動提交 event handler 移至同源外部 JS，保留既有功能。課表 CSS custom properties 與 Bootstrap 仍需 style-src unsafe-inline，後續可再收斂。附件及照片沿用更嚴格的 sandbox 回應；真正資源授權仍在下一批。method override 僅 POST → PUT/DELETE；所有不安全 HTTP 方法驗證既有 CSRF token。multipart 必須同源、且限定五個已核對 parser + verifyForm 的 verb/path，不可用在其他寫入路由；照片上傳增加欄位數/大小/parts 上限、本人編輯先驗證 ID。非 multipart 有 Origin 時須同源。未測實際 multipart、瀏覽器 CSP 或反向代理，部署前必須驗證。新增上傳路由時必須同步更新允許清單並維持解析後 token 驗證。

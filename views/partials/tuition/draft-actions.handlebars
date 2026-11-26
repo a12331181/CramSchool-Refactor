@@ -28,7 +28,7 @@
   </p>
   {{/if}}
 
-  <form method="POST" action="{{action}}" onsubmit="return confirm('確認明細與金額，正式出帳？')">
+  <form method="POST" action="{{action}}" data-confirm="確認明細與金額，正式出帳？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
     <input type="hidden" name="billVersion" value="{{billVersion}}">
@@ -53,7 +53,7 @@
     捨棄後會保留原帳單和操作紀錄。你可以回到同月合併預覽，重新建立草稿。
   </p>
 
-  <form method="POST" action="/cramschool/tuition/bills/{{bill.id}}/discard" onsubmit="return confirm('確定捨棄這張草稿嗎？')">
+  <form method="POST" action="/cramschool/tuition/bills/{{bill.id}}/discard" data-confirm="確定捨棄這張草稿嗎？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="tuitionFormToken" value="{{issueForm.formToken}}">
     <input type="hidden" name="billVersion" value="{{bill.version}}">

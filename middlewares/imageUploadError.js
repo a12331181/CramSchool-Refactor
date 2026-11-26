@@ -12,7 +12,7 @@ function handleImageUploadError(error, req, res, next) {
     if (error.code === 'LIMIT_FILE_SIZE') {
       return sendPageError(res.type('text'), 413, `圖片不可超過 ${MAX_IMAGE_SIZE_MB} MB。`)
     }
-    return sendPageError(res.type('text'), 400, '每次只能上傳一張圖片。')
+    return sendPageError(res.type('text'), 400, '每次只能上傳一張圖片，且表單欄位及大小不得超過限制。')
   }
   return next(error)
 }

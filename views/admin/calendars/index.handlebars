@@ -45,7 +45,7 @@
           {{else}}
           {{#if this.canComplete}}
           <form action="/admin/courses/{{../course.id}}/sessions/{{this.id}}/complete?_method=PUT&amp;page={{../page}}"
-            method="POST" class="ws-inline" onsubmit="return confirm('確定完成這堂課嗎？完成後，老師將無法再新增或更正點名。')">
+            method="POST" class="ws-inline" data-confirm="確定完成這堂課嗎？完成後，老師將無法再新增或更正點名。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
             <button type="submit" class="btn btn-sm btn-success">
               完成課堂
@@ -56,7 +56,7 @@
           {{#if this.canCancel}}
           <a class="btn btn-sm btn-outline-secondary" href="/admin/courses/{{../course.id}}/sessions/{{id}}/move">調整本堂課</a>
           <form action="/admin/courses/{{../course.id}}/sessions/{{this.id}}/cancel?_method=PUT&amp;page={{../page}}"
-            method="POST" class="ws-inline" onsubmit="return confirm('確定取消這堂課嗎？')">
+            method="POST" class="ws-inline" data-confirm="確定取消這堂課嗎？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
             <button type="submit" class="btn btn-sm btn-outline-danger">
               取消課堂

@@ -7,7 +7,7 @@
   <span class="d-inline-block ms-sm-2 col-md-6">
     <label for="tuition-status">帳單狀態:</label>
     <select id="tuition-status" name="status" class="form-control-sm"
-      onchange="this.form.requestSubmit()">
+      data-auto-submit="true">
       {{#each statusOptions}}
       <option value="{{value}}"{{#if selected}} selected{{/if}}>{{label}}</option>
       {{/each}}
