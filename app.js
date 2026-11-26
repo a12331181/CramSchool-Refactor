@@ -15,8 +15,11 @@ const { IMAGE_ACCEPT } = require('./constants/imageUpload')
 const handleImageUploadError = require('./middlewares/imageUploadError')
 const { authenticated } = require('./middlewares/auth')
 const { sendPageError, wantsHtmlPage } = require('./utils/pageError')
+const { requestContext } = require('./utils/requestContext')
+const { applicationError } = require('./middlewares/applicationError')
 const { uploadDir } = runtime
 const app = express()
+app.use(requestContext)
 app.locals.maxMoneyAmount = require('./constants/money').MAX_MONEY_AMOUNT
 app.locals.imageAccept = IMAGE_ACCEPT
 app.use('/assets/workspace', express.static(path.join(__dirname, 'public', 'workspace')))
@@ -65,8 +68,9 @@ require('./routes')(app, passport)
 app.use(handleImageUploadError)
 app.use((req, res, next) => {
   if (wantsHtmlPage(req)) return sendPageError(res, 404, '找不到這個頁面。')
-  return next()
+  return res.status(404).type('text/plain').send('找不到這個頁面。')
 })
+app.use(applicationError)
 
 if (require.main === module) {
   app.listen(port, () => {

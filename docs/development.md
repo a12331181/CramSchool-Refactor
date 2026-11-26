@@ -39,3 +39,7 @@ git show --stat HEAD
 - 風險、相依、Git/DB 回復、驗收狀態
 
 計畫項目的狀態需分別記為待施工、待驗收、已驗收、保留相容、已存在、量測後決定或暫緩（附理由）。不可把文件完成視為功能完成。
+
+## 已導入：HTTP 錯誤與追蹤
+
+`requestContext` 在所有 HTTP middleware 前建立伺服器 UUID，回傳 `X-Request-Id`；AsyncLocalStorage 跨非同步操作保留識別，AuditLog 單筆 create hook 自動填入。非 HTTP 工作不虛構 request ID。既有業務 Result 與回傳訊息維持相容，後續依功能逐步統一。全域例外只記狀態與識別，不輸出原始例外，HTML 錯誤頁失敗時以純文字回應。完整 HTTP/DB 整合測試仍待驗證。

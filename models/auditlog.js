@@ -1,6 +1,7 @@
 'use strict'
 
 const { Model } = require('sequelize')
+const { populateAuditRequestId } = require('../utils/requestContext')
 
 module.exports = (sequelize, DataTypes) => {
   class AuditLog extends Model {}
@@ -39,7 +40,8 @@ module.exports = (sequelize, DataTypes) => {
     sequelize,
     modelName: 'AuditLog',
     tableName: 'AuditLogs',
-    timestamps: false
+    timestamps: false,
+    hooks: { beforeValidate: populateAuditRequestId, beforeCreate: populateAuditRequestId }
   })
 
   return AuditLog
