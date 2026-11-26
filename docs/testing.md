@@ -2,7 +2,7 @@
 
 ## 現況
 
-ZIP `npm test` 為 `echo "Error: no test specified" && exit 1`；不是測試套件。本次文件 Commit 僅核對檔案、Markdown 連結、計畫數量、diff、patch 可套用性等，未啟動 App/DB。後續每次功能提交同步累積針對性測試，第13階段整合完整 npm test、node:test/assert、必要 Supertest、真實隔離 MySQL、E2E（評估 Playwright）及 JMeter。不可將語法檢查當成功能測試。
+ZIP `npm test` 為 `echo "Error: no test specified" && exit 1`；不是測試套件。本次文件 Commit 僅核對檔案、Markdown 連結、計畫數量、diff、patch 可套用性等，未啟動 App/DB。目前可執行 `node --test tests/runtime-config.test.js tests/school-backup.test.js`（設定純函式及模擬 MySQL CLI，非真實 DB 還原）；後續每次功能提交同步累積針對性測試，第13階段整合完整 npm test、node:test/assert、必要 Supertest、真實隔離 MySQL、E2E（評估 Playwright）及 JMeter。不可將語法檢查當成功能測試。
 
 ## 每次驗收
 
