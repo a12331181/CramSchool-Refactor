@@ -288,3 +288,4 @@
 ### 第 2 階段交付紀錄（持續追加）
 
 - `feat(auth): enforce account lifecycle controls`：已實作，待人工/真實 DB 及 HTTP 驗收；健檢 01、10，02 的版本撤銷基礎。Migration 20261126010000，針對性測試 `node --test tests/account-lifecycle.test.js`。閒置逾期及密碼重設仍由後續 Commit 處理。
+- `feat(auth): enforce session expiration and revocation`：已實作閒置 60 分鐘、絕對 12 小時、活動租約、登出撤銷及版本核對，待真實 DB/HTTP 驗收；健檢 02。Migration 20261126010100；`node --test tests/session-lease.test.js`。密碼重設交易的版本提升於下一功能處理。

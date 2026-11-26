@@ -38,3 +38,9 @@ CSRF token（含 multipart parser 後驗證）、Origin 輔助驗證、method ov
 新增 Users.isActive、sessionVersion 及 AccountWrites 單列鎖；帳號啟停、角色、人事狀態異動共用交易，異動原因必填並保存最小稽核資料。離職停用；回任不自動啟用，留停可由管理員決定。重新啟用前拒絕仍關聯離職教師的帳號；停用帳號不可提升權限。最後有效管理員不可停用、降權或藉離職繞過。Passport 每次反序列化核對啟用及版本；舊 numeric Session 一律失效，停用/重新啟用或角色變更後舊 Session 不會恢復。登入已核對啟用狀態；閒置期限另於下一 Commit 實作。已進行的 HTTP 請求不保證被即時中止。其他模組的寫入交易授權依各功能逐步收斂。
 
 Migration 20261126010000 須停寫、備份及確認有效管理員，所有既有管理員均關聯離職教師時停止。沒有管理員的全新 DB 允許初始化。若已有停用或版本變更，down 拒絕移除保護欄位。MySQL DDL 非原子；部分失敗需核對實際 Schema，不可直接重跑。部署舊版本會失去帳號防護，應停機前向修復。admin:init 仍不自動復權；異常鎖死需人工受控恢復。
+
+## 已導入：Session 閒置與絕對期限（待真實 DB/HTTP 驗收）
+
+沿用 SchoolSessions / express-session；另以 SessionLeases 暫存登入識別（UUID、帳號、版本、核發及最近活動時間），不保存密碼或 cookie。每次 Passport 反序列化先核對帳號版本，再鎖定租約檢查 60 分鐘閒置及 12 小時絕對期限（此前候選值採用），到達邊界即失效。鎖內更新最近活動時間，避免 session JSON 被平行回應覆蓋造成錯誤延長。一般 HTTP 請求視為活動，前置靜態 assets 不計；未加入輪詢保活。登出、重新登入前刪除舊租約，即使舊 session JSON 被事後回寫也無法恢復登入。登入時最多清除 100 筆過期租約，未清除資料亦無法認證；後續 Worker 可加定期清理。每次登入核對新增一次短 DB 交易，效能需量測。已在執行的請求不保證即時中止。所有不帶租約的舊 Session 一律失效。
+
+Migration 20261126010100 新增 SessionLeases；down 會清空 SchoolSessions 使所有人重新登入，再移除租約；須停寫及明確驗證 DB，不回復到無帳號保護的舊版本。未來密碼重設必須在同一交易提升 Users.sessionVersion。

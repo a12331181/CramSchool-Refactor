@@ -23,6 +23,7 @@ module.exports = passport => {
   router.get('/signin', userController.getSignInPage)
   router.post(
     '/signin',
+    userController.revokePreviousLogin,
     passport.authenticate('local', { failureRedirect: '/signin', failureFlash: true }),
     userController.signIn
   )

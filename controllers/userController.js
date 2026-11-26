@@ -6,6 +6,7 @@ const { SEX_OPTIONS } = require('../constants/profileOptions')
 const { discardUnusedProfileImage } = require('../services/profileImageService')
 const { getActiveInvitation } = require('../services/teacherInvitationService')
 const userService = require('../services/userService')
+const sessionLeases = require('../config/sessionLease')
 
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
@@ -73,14 +74,18 @@ const userController = {
     res.redirect('/cramschool')
   },
 
-  logout: (req, res, next) => {
-    req.logout((err) => {
-      if (err) {
-        return next(err)
-      }
+  revokePreviousLogin: async (req, res, next) => {
+    // 重新登入前撤銷既有租約，即使舊請求事後回寫 Session 也不會恢復登入。
+    await sessionLeases.revoke(req.session?.passport?.user)
+    return next()
+  },
 
+  logout: async (req, res, next) => {
+    await sessionLeases.revoke(req.session?.passport?.user)
+    req.logout(err => {
+      if (err) return next(err)
       req.flash('success_messages', responses.logoutSaved)
-      return res.redirect('/signin')
+      return res.redirect(303, '/signin')
     })
   },
   getUserProfilePage: async (req, res) => {

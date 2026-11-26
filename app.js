@@ -1,4 +1,5 @@
 const { getAppConfig } = require('./config/runtime')
+const { IDLE_MS } = require('./utils/sessionLeasePolicy')
 const runtime = getAppConfig()
 const express = require('express')
 const { engine } = require('express-handlebars')
@@ -35,10 +36,10 @@ app.set('view engine', 'handlebars')
 app.use(express.urlencoded({ extended: true }))
 // setup session and flash
 if (runtime.trustProxy === 1) app.set('trust proxy', 1)
-const sessionStore = new SequelizeStore({ db: sequelize, tableName: 'SchoolSessions' })
+const sessionStore = new SequelizeStore({ db: sequelize, tableName: 'SchoolSessions', expiration: IDLE_MS })
 app.use(session({
-  store: sessionStore, secret: runtime.sessionSecret, resave: false, saveUninitialized: false,
-  cookie: { httpOnly: true, sameSite: 'lax', secure: runtime.secureCookie }
+  store: sessionStore, secret: runtime.sessionSecret, resave: false, saveUninitialized: false, rolling: true,
+  cookie: { httpOnly: true, sameSite: 'lax', secure: runtime.secureCookie, maxAge: IDLE_MS }
 }))
 // setup passport
 app.use(passport.initialize())

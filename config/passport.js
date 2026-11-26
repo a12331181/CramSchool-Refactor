@@ -2,7 +2,9 @@ const passport = require('passport')
 const LocalStrategy = require('passport-local')
 const bcrypt = require('bcryptjs')
 const { User } = require('../models')
-const { isEnabled, sessionIdentity, validSessionIdentity, matchesSessionIdentity } = require('../utils/accountLifecycle')
+const { isEnabled, matchesSessionIdentity } = require('../utils/accountLifecycle')
+const { validLeaseIdentity } = require('../utils/sessionLeasePolicy')
+const sessionLeases = require('./sessionLease')
 
 passport.use(new LocalStrategy(
   {
@@ -28,21 +30,23 @@ passport.use(new LocalStrategy(
   }
 ))
 
-passport.serializeUser((user, done) => {
-  const identity = sessionIdentity(user)
-  if (!identity) return done(Error('Invalid session identity'))
-  done(null, identity)
-})
-passport.deserializeUser(async (identity, done) => {
-  if (!validSessionIdentity(identity)) return done(null, false)
-  let user
+passport.serializeUser(async (user, done) => {
   try {
-    user = await User.findByPk(identity.id, { attributes: ['id', 'name', 'isAdmin', 'isActive', 'sessionVersion'], raw: true })
+    return done(null, await sessionLeases.create(user))
   } catch (error) {
     return done(error)
   }
-
-  return done(null, matchesSessionIdentity(user, identity) ? user : false)
+})
+passport.deserializeUser(async (identity, done) => {
+  if (!validLeaseIdentity(identity)) return done(null, false)
+  let user
+  try {
+    user = await User.findByPk(identity.id, { attributes: ['id', 'name', 'isAdmin', 'isActive', 'sessionVersion'], raw: true })
+    if (!matchesSessionIdentity(user, identity) || !await sessionLeases.touch(identity)) return done(null, false)
+  } catch (error) {
+    return done(error)
+  }
+  return done(null, user)
 })
 
 module.exports = passport
