@@ -77,3 +77,54 @@ test('rejected parsed file is removed before sending CSRF error', async () => {
     assert.equal(f.result.status, 403); assert.equal(f.result.next, 0); assert.equal(fs.existsSync(file), false)
   } finally { fs.rmSync(tmp, { recursive: true, force: true }) }
 })
+// 確保同源表單提交不會因 Referrer-Policy 設定而失敗。
+test('Referrer-Policy preserves same-origin form submissions', () => {
+  for (const production of [false, true]) {
+    const headers = {}
+    const res = {
+      set(key, value) {
+        if (typeof key === 'string') {
+          headers[key] = value
+        } else {
+          Object.assign(headers, key)
+        }
+      }
+    }
+
+    securityHeaders({ production })(
+      { secure: production },
+      res,
+      () => {}
+    )
+
+    assert.equal(headers['Referrer-Policy'], 'same-origin')
+  }
+})
+
+// 確保合法登入請求可以通過 CSRF，
+// 但仍拒絕不明來源及跨來源請求。
+test('signin accepts valid same-origin forms and rejects unsafe origins', () => {
+  const good = formFixture({
+    route: '/signin',
+    origin: 'https://school.example',
+    body: { _csrf: validToken }
+  })
+
+  protectForms(good.req, good.res, good.next)
+
+  assert.equal(good.result.next, 1)
+  assert.equal(good.result.status, null)
+
+  for (const origin of ['null', 'https://evil.example']) {
+    const bad = formFixture({
+      route: '/signin',
+      origin,
+      body: { _csrf: validToken }
+    })
+
+    protectForms(bad.req, bad.res, bad.next)
+
+    assert.equal(bad.result.status, 403)
+    assert.equal(bad.result.next, 0)
+  }
+})

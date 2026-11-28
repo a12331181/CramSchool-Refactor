@@ -6,7 +6,7 @@ function securityHeaders({ production }) {
       'Content-Security-Policy': CSP,
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
-      'Referrer-Policy': 'no-referrer',
+      'Referrer-Policy': 'same-origin',
       'Permissions-Policy': 'camera=(), microphone=(), geolocation=()'
     })
     if (production && req.secure) res.set('Strict-Transport-Security', 'max-age=31536000')
