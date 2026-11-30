@@ -94,7 +94,7 @@ async function inspectCoreRelationships(db) {
     if (!signedInt(column) || column.isNullable !== (relation.nullable ? 'YES' : 'NO')) issue('COLUMN_SCHEMA_DRIFT', relation.table + '.' + relation.column)
   }
   const marker = findColumn('Enrollments', 'activeMarker')
-  const markerExpression = String(marker?.generationExpression ?? '').toLowerCase().replace(/[\s`()]/g, '').replace(/_[a-z0-9]+(?=')/g, '')
+  const markerExpression = String(marker?.generationExpression ?? '').toLowerCase().replace(/[\s`()]/g, '').replace(/_utf8mb4\\'active\\'/g, "'active'").replace(/_[a-z0-9]+(?=')/g, '')
   if (!marker || lower(marker.dataType) !== 'tinyint' || !/stored generated/i.test(marker.extra) ||
       markerExpression !== "casewhenstatus='active'then1elsenullend") issue('ACTIVE_MARKER_SCHEMA_DRIFT', 'Enrollments.activeMarker')
   for (const [table, column] of [['Enrollments', 'status'], ['Calendars', 'status'], ['Calendars', 'startAt'], ['Calendars', 'endAt']]) {

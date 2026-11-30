@@ -3,13 +3,19 @@ const assert = require('node:assert/strict')
 const { relations, tables, enrollmentIndex, attendIndex, teacherIndex, supportedVersion, inspectCoreRelationships, alterStatements } = require('../database/migrationHelpers/coreRelationships')
 const migration = require('../migrations/20261126010300-enforce-core-relationship-constraints')
 
-function fixture({ version = '8.0.36', foreignKeyChecks = 1, lowercaseTables = false, dataAnomaly = null, drift = null, preexisting = false } = {}) {
+function fixture({ version = '8.0.36', foreignKeyChecks = 1, lowercaseTables = false, dataAnomaly = null, drift = null, preexisting = false, markerExpression = "(case when (`status` = _utf8mb4'active') then 1 else NULL end)", markerExtra = 'STORED GENERATED' } = {}) {
   const statements = []
   const tableName = name => lowercaseTables ? name.toLowerCase() : name
   const tableRows = tables.map(table => ({ tableName: tableName(table), engine: 'InnoDB' }))
   const columns = tables.map(table => ({ tableName: tableName(table), columnName: 'id', dataType: 'int', columnType: 'int(11)', isNullable: 'NO', columnKey: 'PRI' }))
   for (const rel of relations) columns.push({ tableName: tableName(rel.table), columnName: rel.column, dataType: 'int', columnType: 'int', isNullable: rel.nullable ? 'YES' : 'NO' })
-  columns.push({ tableName: tableName('Enrollments'), columnName: 'activeMarker', dataType: 'tinyint', extra: 'STORED GENERATED', generationExpression: "(case when (`status` = _utf8mb4'active') then 1 else NULL end)" })
+  columns.push({
+    tableName: tableName('Enrollments'),
+    columnName: 'activeMarker',
+    dataType: 'tinyint',
+    extra: markerExtra,
+    generationExpression: markerExpression
+  })
   for (const [table, column] of [['Enrollments', 'status'], ['Calendars', 'status'], ['Calendars', 'startAt'], ['Calendars', 'endAt']]) columns.push({ tableName: tableName(table), columnName: column })
   const index = (table, name, cols) => cols.map((columnName, index) => ({ tableName: tableName(table), indexName: name, nonUnique: 0, ordinal: index + 1, columnName, subPart: null }))
   const indexes = tables.flatMap(table => index(table, 'PRIMARY', ['id']))
@@ -98,4 +104,68 @@ test('migration applies grouped ADD-only DDL then verifies all expected constrai
   const after = await inspectCoreRelationships(f.db); assert.deepEqual(after.issues, []); assert.deepEqual(after.additions, [])
   await migration.up({ sequelize: f.db }); assert.equal(f.statements.filter(sql => /^ALTER TABLE/.test(sql)).length, 6)
   await assert.rejects(migration.down({ sequelize: f.db }), /不可直接 undo/)
+})
+// 相容不同 MySQL 版本回傳的 Generated Column 運算式格式。
+test('active marker accepts equivalent MySQL generation expressions', async () => {
+  const expressions = [
+    "CASE WHEN status = 'active' THEN 1 ELSE NULL END",
+    "(case when (`status` = _utf8mb4'active') then 1 else NULL end)",
+    "(case when (`status` = _utf8mb4\\'active\\') then 1 else NULL end)"
+  ]
+
+  for (const markerExpression of expressions) {
+    const f = fixture({
+      version: '8.0.25',
+      markerExpression
+    })
+
+    const report = await inspectCoreRelationships(f.db)
+
+    assert.deepEqual(report.issues, [], markerExpression)
+    assert.equal(report.additions.length, 12)
+    assert.ok(f.statements.every(s => /^SELECT/.test(s)))
+  }
+})
+
+// 格式相容性修正不能放寬原本的資料庫結構保護。
+test('active marker rejects incompatible expressions and virtual columns', async () => {
+  const invalidMarkers = [
+    {
+      markerExpression: "CASE WHEN status = 'inactive' THEN 1 ELSE NULL END"
+    },
+    {
+      markerExpression: "CASE WHEN status = 'active' THEN 0 ELSE NULL END"
+    },
+    {
+      markerExpression: "CASE WHEN status = 'active' THEN 1 ELSE 0 END"
+    },
+    {
+      markerExpression: "(case when (`status` = _utf8mb4\\'inactive\\') then 1 else NULL end)"
+    },
+    {
+      markerExpression: '1'
+    },
+    {
+      markerExtra: 'VIRTUAL GENERATED'
+    }
+  ]
+
+  for (const params of invalidMarkers) {
+    const f = fixture(params)
+    const report = await inspectCoreRelationships(f.db)
+
+    assert.ok(
+      report.issues.some(
+        issue => issue.code === 'ACTIVE_MARKER_SCHEMA_DRIFT'
+      ),
+      JSON.stringify(params)
+    )
+
+    await assert.rejects(
+      migration.up({ sequelize: f.db }),
+      /未執行 DDL/
+    )
+
+    assert.ok(f.statements.every(s => /^SELECT/.test(s)))
+  }
 })
