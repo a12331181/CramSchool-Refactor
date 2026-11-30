@@ -2,7 +2,7 @@
 
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
-<form class="ws-form" action="/cramschool/courses/{{course.id}}/diaries" method="POST" enctype="multipart/form-data">
+<form class="ws-form" action="{{navHref @root "/cramschool/courses/" course.id "/diaries"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <div class="mb-3">
     <label for="date" class="form-label">日期:</label>
@@ -23,5 +23,5 @@
 
   <button type="submit" class="btn btn-primary">送出</button>
 </form>
-<a href="/cramschool/courses/{{course.id}}/diaries">返回列表</a>
+<a href="{{navBack @root "/cramschool/courses/" course.id "/diaries"}}">返回列表</a>
 </div>

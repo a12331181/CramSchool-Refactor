@@ -1,3 +1,4 @@
+const { returnUrl, navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 管理員建立、調整及結束課堂，並處理衝堂提示與舊紀錄。
 
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -41,7 +42,7 @@ function renderBatchForm(req, res, form, { status = 200, error, body = {}, confl
 
 function redirectFromUnavailableCourse(req, res, code) {
   req.flash('error_messages', code === 'COURSE_CLOSED' ? responses.redirectFromUnavailableCourse_unavailableCourseSession : responses.redirectFromUnavailableCourse_notFoundCourseProfile)
-  return res.redirect(303, '/admin/courses')
+  return res.redirect(303, returnUrl(res.locals.workspaceNav, '/admin/courses'))
 }
 
 function roomId(body) {
@@ -89,7 +90,7 @@ const adminCalendarController = {
       const { createdCount, totalCount } = result.data
       const { totalPages } = getPagination({ page: 1, pageSize: DIRECTORY_PAGE_SIZE, totalCount })
       req.flash('success_messages', responses.createCourseSessionBatchMessage(createdCount))
-      return res.redirect(303, `/admin/courses/${courseId}/calendar?page=${totalPages}`)
+      return res.redirect(303, navigationUrl(res.locals.workspaceNav, `/admin/courses/${courseId}/calendar?page=${totalPages}`))
     }
     if (['COURSE_NOT_FOUND', 'COURSE_CLOSED'].includes(result.code)) {
       return redirectFromUnavailableCourse(req, res, result.code)
@@ -128,7 +129,7 @@ const adminCalendarController = {
         errorMessages[result.code] ?? responses.getCourseCalendarPageUnavailableCourse
       )
 
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     const pagination = getPagination({
@@ -140,7 +141,7 @@ const adminCalendarController = {
     const pageUrl = targetPage => `/admin/courses/${courseId}/calendar?page=${targetPage}`
 
     if (page > pagination.totalPages) {
-      return res.redirect(pageUrl(pagination.totalPages))
+      return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
     }
 
     const calendars = result.rows.map(calendar => ({
@@ -192,7 +193,7 @@ const adminCalendarController = {
         errorMessages[result.code] ?? responses.getCreateCourseSessionPageUnavailableSession
       )
 
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     const teachers = result.teachers.map(teacher => ({
@@ -243,7 +244,7 @@ const adminCalendarController = {
 
       return res.redirect(
         303,
-        `/admin/courses/${courseId}/calendar?page=${pagination.totalPages}`
+        navigationUrl(res.locals.workspaceNav, `/admin/courses/${courseId}/calendar?page=${pagination.totalPages}`)
       )
     }
 
@@ -254,14 +255,14 @@ const adminCalendarController = {
 
     if (['COURSE_NOT_FOUND', 'COURSE_CLOSED'].includes(result.code)) {
       req.flash('error_messages', errorMessage)
-      return res.redirect(303, '/admin/courses')
+      return res.redirect(303, returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     const formData = await calendarService.getCreateCourseSessionFormData(courseId)
 
     if (!formData.ok) {
       req.flash('error_messages', responses.createCourseSessionInvalidCourseStatus)
-      return res.redirect(303, '/admin/courses')
+      return res.redirect(303, returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     const teachers = formData.teachers.map(teacher => ({
@@ -316,7 +317,7 @@ const adminCalendarController = {
         ? '/admin/courses'
         : listUrl
 
-      return res.redirect(303, redirectUrl)
+      return res.redirect(303, returnUrl(res.locals.workspaceNav, redirectUrl))
     }
 
     req.flash(
@@ -326,7 +327,7 @@ const adminCalendarController = {
         : responses.completeCourseSessionMessage
     )
 
-    return res.redirect(303, listUrl)
+    return res.redirect(303, returnUrl(res.locals.workspaceNav, listUrl))
   },
 
   cancelCourseSession: async (req, res) => {
@@ -347,10 +348,10 @@ const adminCalendarController = {
       req.flash('error_messages', errors[result.code] ?? responses.cancelCourseSessionUnavailableSession)
 
       if (['COURSE_NOT_FOUND', 'COURSE_CLOSED'].includes(result.code)) {
-        return res.redirect(303, '/admin/courses')
+        return res.redirect(303, returnUrl(res.locals.workspaceNav, '/admin/courses'))
       }
 
-      return res.redirect(303, listUrl)
+      return res.redirect(303, returnUrl(res.locals.workspaceNav, listUrl))
     }
 
     req.flash(
@@ -358,7 +359,7 @@ const adminCalendarController = {
       result.changed ? responses.cancelCourseSessionMessageSession : responses.cancelCourseSessionUnchanged
     )
 
-    return res.redirect(303, listUrl)
+    return res.redirect(303, returnUrl(res.locals.workspaceNav, listUrl))
   },
 
   getLegacyCalendarEditPage: async (req, res) => {
@@ -404,7 +405,7 @@ const adminCalendarController = {
     }
 
     req.flash('success_messages', responses.updateLegacyCalendarSavedSessionProfile)
-    return res.redirect(303, `/admin/courses/${courseId}/calendar`)
+    return res.redirect(303, returnUrl(res.locals.workspaceNav, `/admin/courses/${courseId}/calendar`))
   },
 }
 

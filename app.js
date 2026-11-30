@@ -64,6 +64,7 @@ app.use((req, res, next) => {
 })
 
 app.use(protectForms)
+app.use(require('./utils/workspaceNavigation').workspaceNavigation)
 require('./routes')(app, passport)
 app.use(handleImageUploadError)
 app.use((req, res, next) => {

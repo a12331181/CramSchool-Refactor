@@ -13,7 +13,7 @@
     {{#each courses}}
     <tr>
       <th scope="row" class="ws-cell-title" data-label="課程名稱">{{referenceLabel this.courseNo this.name}}</th>
-      <td class="ws-cell-actions" data-label="操作"><a href="/cramschool/attend/courses/{{this.id}}/sessions" class="btn btn-sm btn-outline-primary">查看課堂</a></td>
+      <td class="ws-cell-actions" data-label="操作"><a href="{{navHref @root "/cramschool/attend/courses/" this.id "/sessions"}}" class="btn btn-sm btn-outline-primary">查看課堂</a></td>
     </tr>
     {{else}}
     <tr><td colspan="2" class="text-center text-muted">目前沒有可查看的課程。</td></tr>

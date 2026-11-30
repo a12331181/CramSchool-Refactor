@@ -1,0 +1,175 @@
+// 只保存已知列表的查詢條件。導覽不是授權，目的 Route 仍須自行驗證。
+const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647
+const month = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+const studentTuitionStatus = require('../constants/studentTuitionStatus')
+const fields = { page: id, courseId: id, q: value => value.length <= 80,
+  month, billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
+  status: value => ['1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
+const lists = [
+  ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
+  ['/admin/courses', 'admin-courses', '課程管理', ['page']],
+  ['/admin/teachers', 'admin-teachers', '教師管理', ['page', 'status']],
+  ['/admin/extrafees', 'extra-fees', '額外費用', []],
+  ['/admin/users', 'accounts', '帳號管理', ['page']],
+  ['/cramschool/payment', 'fees', '課程收費紀錄', ['billingMonth', 'page', 'filter', 'totals']],
+  ['/cramschool/tuition/students', 'billing', '學生繳費紀錄', ['billingMonth', 'page', 'status']],
+  ['/cramschool/students', 'students', '學生名單', ['page', 'courseId', 'q']],
+  ['/cramschool/courses', 'courses', '課程列表', ['page']],
+  ['/cramschool/teachers', 'teachers', '教師名單', ['page']],
+  ['/cramschool/attend', 'attendance', '課程點名', ['page']],
+  ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
+  ['/cramschool/diaries', 'diaries', '教師日誌', ['page']],
+  [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month']],
+  [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
+  [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
+]
+const navRoots = { ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
+  timetable: { path: '/cramschool/timetable', label: '校務課表' },
+  fees: { path: '/cramschool/payment', label: '課程收費紀錄', admin: true },
+  billing: { path: '/cramschool/tuition/students', label: '學生繳費紀錄', admin: true },
+  cashflow: { path: '/cramschool/tuition/cashflow', label: '收退費對帳', admin: true },
+  makeups: { path: '/cramschool/makeups', label: '請假與補課', admin: true },
+  about: { path: '/cramschool/introduction', label: '關於系統' } }
+
+function splitLocal(value) {
+  if (typeof value !== 'string' || value.length > 2048 || /[\\\x00-\x20\x7f#]/.test(value)) return null
+  const i = value.indexOf('?')
+  const path = i < 0 ? value : value.slice(0, i)
+  // 不讓 URL parser 正規化外部網址、編碼斜線或 dot segments。
+  if (!/^\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\/?$/.test(path)) return null
+  return { path: path.replace(/\/$/, ''), query: new URLSearchParams(i < 0 ? '' : value.slice(i + 1)) }
+}
+
+function listInfo(path, admin) {
+  if (!admin && (path.startsWith('/admin/') || path === '/cramschool/payment' || path === '/cramschool/tuition/students')) return null
+  for (const [pattern, tab, label, keys] of lists) {
+    const match = typeof pattern === 'string' ? (path === pattern ? [] : null) : pattern.exec(path)
+    if (match && (!match[1] || id(match[1]))) return { path, tab, label, keys, entity: match[1] }
+  }
+  return null
+}
+
+function cleanList(value, admin) {
+  const parsed = splitLocal(value)
+  if (!parsed) return null
+  const info = listInfo(parsed.path, admin)
+  if (!info) return null
+  const query = new URLSearchParams()
+  for (const key of info.keys) {
+    const values = parsed.query.getAll(key)
+    if (values.length !== 1 || !fields[key](values[0]) || /[\x00-\x1f\x7f]/.test(values[0])) continue
+    if (key === 'status') {
+      const allowed = info.tab === 'admin-teachers' ? ['1', '2', '3']
+        : info.tab === 'billing' ? Object.keys(studentTuitionStatus) : ['scheduled', 'completed', 'cancelled']
+      if (!allowed.includes(values[0])) continue
+    }
+    query.set(key, values[0])
+  }
+  return { ...info, href: withQuery(info.path, query) }
+}
+
+function withQuery(path, query) {
+  return query.size ? `${path}?${query}` : path
+}
+
+function targetScope(path, admin) {
+  if (path.startsWith('/admin/') && !admin) return null
+  const nested = /^\/(admin\/courses|cramschool\/attend\/courses|cramschool\/courses)\/([1-9]\d*)(?:\/(.*))?$/.exec(path)
+  if (nested && id(nested[2])) {
+    if (nested[1] === 'admin/courses') return { tab: 'admin-courses', entity: nested[2] }
+    if (nested[1] === 'cramschool/attend/courses') return { tab: 'attendance', entity: nested[2] }
+    if (/^diaries(?:\/|$)/.test(nested[3] || '')) return { tab: 'diaries', entity: nested[2] }
+    return { tab: 'courses', entity: nested[2] }
+  }
+  if (/^\/users\/[1-9]\d*(?:\/edit)?$/.test(path)) return { tab: 'teachers' }
+  for (const [root, tab] of lists) {
+    if (typeof root === 'string' && (path === root || path.startsWith(`${root}/`))) return { tab }
+  }
+  return null
+}
+
+function compatible(list, path, admin) {
+  const target = targetScope(path, admin)
+  return Boolean(list && target && list.tab === target.tab && (!list.entity || list.entity === target.entity))
+}
+
+function navigationFor(originalUrl, admin, method = 'GET') {
+  const parsed = splitLocal(originalUrl)
+  if (!parsed) return { admin }
+  const one = key => parsed.query.getAll(key).length === 1 ? cleanList(parsed.query.get(key), admin) : null
+  const root = one('navFrom')
+  const parent = one('navParent')
+  const current = method === 'GET' ? cleanList(originalUrl, admin) : null
+  // 舊學生詳細頁仍接受 page/courseId/q，維持既有外部連結相容。
+  const studentRoot = /^\/(admin|cramschool)\/students\/[1-9]\d*(?:\/.*)?$/.exec(parsed.path)
+  const legacy = studentRoot ? cleanList(withQuery(`/${studentRoot[1]}/students`, parsed.query), admin) : null
+  return { admin, path: parsed.path, current,
+    root: compatible(root, parsed.path, admin) && !root.entity ? root : legacy,
+    parent: compatible(parent, parsed.path, admin) && parent.entity && parent.path !== parsed.path ? parent : null }
+}
+
+function navigationUrl(context, target) {
+  const parsed = splitLocal(target)
+  if (!parsed) return target // 呼叫者只可傳入既有可信任的 Route；不接受使用者提供的目標。
+  const { admin, current, root, parent } = context || {}
+  const source = current && !current.entity ? current : root
+  const near = current?.entity ? current : parent
+  parsed.query.delete('navFrom')
+  parsed.query.delete('navParent')
+  if (compatible(source, parsed.path, admin)) parsed.query.set('navFrom', source.href)
+  if (compatible(near, parsed.path, admin) && near.path !== parsed.path) parsed.query.set('navParent', near.href)
+  return withQuery(parsed.path, parsed.query)
+}
+
+function paginationUrl(context, target) {
+  return navigationUrl({ ...context, current: null, root: context?.root?.path === context?.path ? null : context?.root }, target)
+}
+
+function returnUrl(context, fallback) {
+  const parsed = splitLocal(fallback)
+  if (!parsed) return fallback
+  const match = [context?.parent, context?.root].find(item => item?.path === parsed.path)
+  if (!match) return navigationUrl(context, fallback)
+  // 返回父列表時保留上層列表；返回根列表時不再附加自身。
+  if (match.entity && context.root) {
+    const target = splitLocal(match.href)
+    target.query.set('navFrom', context.root.href)
+    return withQuery(target.path, target.query)
+  }
+  return match.href
+}
+
+function breadcrumbs(page, nav, admin, viewContext = {}) {
+  const trail = []
+  const adminPage = page.tab.startsWith('admin-') || ['accounts', 'extra-fees', 'makeups'].includes(page.tab)
+  const home = adminPage && admin ? { path: '/admin/cramschool', label: '後台總覽' } : { path: '/cramschool', label: '校務總覽' }
+  if (page.tab !== 'home' && page.tab !== 'admin-home') trail.push({ href: home.path, label: home.label })
+  const root = navRoots[page.tab]
+  if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {
+    // 帳務保留既有 Controller 已驗證的月份/分頁，不重新定義帳務流程。
+    const existing = ['fees', 'billing'].includes(page.tab) && admin ? cleanList(viewContext.backUrl, admin) : null
+    const billingMonth = viewContext.billingMonth || viewContext.bill?.billingMonth || viewContext.group?.billingMonth
+    const fallback = ['fees', 'billing'].includes(page.tab) && admin && typeof billingMonth === 'string' && month(billingMonth)
+      ? `${root.path}?billingMonth=${billingMonth}` : root.path
+    trail.push({ href: existing?.path === root.path ? existing.href : returnUrl(nav, fallback), label: root.label })
+  }
+  const scope = nav?.path && targetScope(nav.path, admin)
+  const parentPath = scope?.entity && ({
+    'admin-courses': `/admin/courses/${scope.entity}/calendar`,
+    attendance: `/cramschool/attend/courses/${scope.entity}/sessions`,
+    diaries: `/cramschool/courses/${scope.entity}/diaries`
+  })[page.tab]
+  const isCalendarChild = page.tab !== 'admin-courses' || /\/(calendar|sessions)(?:\/|$)/.test(nav?.path || '')
+  const parent = nav?.parent || (parentPath && isCalendarChild && cleanList(parentPath, admin))
+  if (parent && nav.path !== parent.path && parent.tab === page.tab && parent.label !== page.title) {
+    trail.push({ href: returnUrl(nav, parent.path), label: parent.label })
+  }
+  return [...trail, { label: page.title, current: true }]
+}
+
+function workspaceNavigation(req, res, next) {
+  res.locals.workspaceNav = navigationFor(req.originalUrl, req.user?.isAdmin === true, req.method)
+  next()
+}
+
+module.exports = { navigationFor, navigationUrl, paginationUrl, returnUrl, breadcrumbs, workspaceNavigation }

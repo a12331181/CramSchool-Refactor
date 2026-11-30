@@ -1,3 +1,4 @@
+const { returnUrl } = require('../utils/workspaceNavigation')
 // 顯示與更新教師的人事資料。
 
 const responses = require('../constants/messages/adminTeacher')
@@ -68,7 +69,7 @@ const adminTeacherController = {
     const teacher = await teacherService.getTeacherDetails(teacherId)
 
     if (!teacher) {
-      return res.redirect('/admin/teachers')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/teachers'))
     }
 
     return res.render('admin/teachers/detail', {
@@ -86,7 +87,7 @@ const adminTeacherController = {
     const teacher = await teacherService.getTeacherDetails(teacherId)
 
     if (!teacher) {
-      return res.redirect('/admin/teachers')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/teachers'))
     }
 
     return res.render('admin/teachers/edit', {
@@ -125,11 +126,11 @@ const adminTeacherController = {
       }
 
       req.flash('error_messages', responses.updateTeacherNotFoundTeacherProfile)
-      return res.redirect('/admin/teachers')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/teachers'))
     }
 
     req.flash('success_messages', responses.updateTeacherSavedTeacherProfile)
-    return res.redirect('/admin/teachers')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/teachers'))
   },
 }
 

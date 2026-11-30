@@ -1,3 +1,4 @@
+const { returnUrl } = require('../utils/workspaceNavigation')
 // 管理課程基本資料、計費方式及開關課狀態。
 
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
@@ -95,7 +96,7 @@ const adminCourseController = {
     }
 
     req.flash('success_messages', responses.createCourseSavedCourse(result.courseNo))
-    return res.redirect('/admin/courses')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 
   getEditCoursePage: async (req, res) => {
@@ -108,7 +109,7 @@ const adminCourseController = {
     const result = await courseService.getCourseEditData(courseId)
 
     if (!result) {
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     const typeList = Object.values(COURSE_TYPES).map(type => ({
@@ -151,11 +152,11 @@ const adminCourseController = {
         errorMessages[result.code] ?? responses.updateCourseUnavailableCourse
       )
 
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     req.flash('success_messages', responses.updateCourseSavedCourse)
-    return res.redirect('/admin/courses')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 
   deleteCourse: async (req, res) => {
@@ -175,11 +176,11 @@ const adminCourseController = {
         errorMessages[result.code] ?? responses.deleteCourseUnavailableCourse
       )
 
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     req.flash('success_messages', responses.deleteCourseSavedCourse)
-    return res.redirect('/admin/courses')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 
   closeCourse: async (req, res) => {
@@ -196,7 +197,7 @@ const adminCourseController = {
 
     if (!result.ok) {
       req.flash('error_messages', responses.closeCourseNotFoundCourseProfile)
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     req.flash(
@@ -206,7 +207,7 @@ const adminCourseController = {
         : responses.closeCourseUnchangedCourseStatus
     )
 
-    return res.redirect('/admin/courses')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 
   openCourse: async (req, res) => {
@@ -223,7 +224,7 @@ const adminCourseController = {
 
     if (!result.ok) {
       req.flash('error_messages', responses.openCourseNotFoundCourseProfile)
-      return res.redirect('/admin/courses')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
     req.flash(
@@ -233,7 +234,7 @@ const adminCourseController = {
         : responses.openCourseUnchangedCourseStatus
     )
 
-    return res.redirect('/admin/courses')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 }
 

@@ -1,6 +1,15 @@
 const { formatReferenceLabel } = require('../utils/referenceLabel')
 
+const { navigationUrl, paginationUrl, returnUrl } = require('../utils/workspaceNavigation')
+
+function route(segments) {
+  return segments.slice(0, -1).join('')
+}
+
 module.exports = {
+  navHref: (context, ...segments) => navigationUrl(context.workspaceNav, route(segments)),
+  navPage: (context, target) => paginationUrl(context.workspaceNav, target),
+  navBack: (context, ...segments) => returnUrl(context.workspaceNav, route(segments)),
   workspacePage: require('./workspace-pages'),
   referenceLabel: formatReferenceLabel,
   initial: value => Array.from(String(value ?? '').trim())[0] ?? '・',

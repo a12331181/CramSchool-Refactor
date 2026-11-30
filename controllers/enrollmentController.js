@@ -1,3 +1,4 @@
+const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 處理學生選課與退選，回傳實際異動結果。
 
 const responses = require('../constants/messages/enrollment')
@@ -18,7 +19,7 @@ const enrollmentController = {
     const result = await enrollmentService.getEnrollmentPage(studentId)
 
     if (!result) {
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
     return res.render('admin/students/enrollment', result)
@@ -53,7 +54,7 @@ const enrollmentController = {
         ? '/admin/students'
         : `/admin/students/${studentId}/enrolls`
       
-      return res.redirect(redirectUrl)
+      return res.redirect(returnUrl(res.locals.workspaceNav, redirectUrl))
     }
 
     req.flash(
@@ -62,7 +63,7 @@ const enrollmentController = {
     )
 
     return res.redirect(
-      `/admin/students/${studentId}/enrolls`
+      navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/enrolls`)
     )
   },
 
@@ -100,8 +101,8 @@ const enrollmentController = {
 
     return res.redirect(
       reason === 'STUDENT_UNAVAILABLE'
-        ? '/admin/students'
-        : `/admin/students/${studentId}/enrolls`
+        ? returnUrl(res.locals.workspaceNav, '/admin/students')
+        : navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/enrolls`)
     )
   },
 }

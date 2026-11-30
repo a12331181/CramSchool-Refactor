@@ -37,7 +37,7 @@
 <p class="text-muted">共 {{attends.length}} 筆出缺席紀錄。</p>
 {{/if}}
 
-<a href="/cramschool/students/{{student.id}}">回學生資料</a>
+<a href="{{navHref @root "/cramschool/students/" student.id}}">回學生資料</a>
 <span aria-hidden="true">｜</span>
-<a href="/cramschool/courses/{{course.id}}/enrolledstudents">回課程學生名單</a>
+<a href="{{navHref @root "/cramschool/courses/" course.id "/enrolledstudents"}}">回課程學生名單</a>
 </div>

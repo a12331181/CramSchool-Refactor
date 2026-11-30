@@ -17,7 +17,7 @@
           <summary aria-label="校務選單">{{> workspace/icon name="menu"}}<span>選單</span></summary>
           <div class="ws-mobile-panel">{{> workspace/navigation @root activeNav=page.tab}}</div>
         </details>
-        <div class="ws-crumb">{{> workspace/icon name="grid"}}<a href="/cramschool">校務工作台</a><span aria-hidden="true">/</span><strong>{{page.title}}</strong></div>
+        {{> workspace/breadcrumbs items=page.breadcrumbs}}
         <a class="ws-user" href="/users/{{@root.user.id}}" aria-label="{{@root.user.name}}的個人資料"><span class="ws-user-dot">{{initial @root.user.name}}</span><span>{{@root.user.name}}</span></a>
       </header>
       <main id="workspace-main" class="ws-main" tabindex="-1">

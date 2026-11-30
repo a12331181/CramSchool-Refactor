@@ -1,0 +1,4 @@
+<nav class="ws-crumb" aria-label="目前位置">
+  {{> workspace/icon name="grid"}}
+  <ol>{{#each items}}<li>{{#if current}}<strong aria-current="page">{{label}}</strong>{{else}}<a href="{{href}}">{{label}}</a>{{/if}}</li>{{/each}}</ol>
+</nav>

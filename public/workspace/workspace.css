@@ -36,7 +36,10 @@
 .ws-crumb, .ws-user, .ws-link, .ws-note a, .ws-panel-head h2 { display: inline-flex; align-items: center; gap: 8px; }
 .ws-crumb { color: var(--muted); font-size: 13px; }
 .ws-crumb > .ws-icon { width: 17px; height: 17px; }
-.ws-crumb > span { opacity: .55; margin: 0 3px; }
+.ws-crumb { min-width: 0; }
+.ws-crumb ol { display: flex; flex-wrap: wrap; gap: 4px 8px; list-style: none; padding: 0; margin: 0; }
+.ws-crumb li { overflow-wrap: anywhere; }
+.ws-crumb li + li::before { content: "/"; margin-right: 8px; opacity: .6; }
 .ws-crumb strong { color: var(--ink); font-weight: 620; }
 .ws-crumb a:hover, .ws-user:hover, .ws-record-link:hover { text-decoration: underline; }
 .ws-user { margin-left: auto; min-width: 0; font-size: 13px; font-weight: 620; }
@@ -115,7 +118,8 @@
 @media (max-width: 700px) {
   .ws-main { padding: 19px 15px 28px; }
   .ws-top { padding: 8px 15px; min-height: 54px; }
-  .ws-crumb { display: none; }
+  .ws-top { flex-wrap: wrap; }
+  .ws-crumb { order: 3; flex: 1 0 100%; padding: 3px 0; }
   .ws-heading { margin-bottom: 17px; }
   .ws-shortcuts, .ws-records { grid-template-columns: 1fr; }
   .ws-shortcuts { gap: 8px; margin-bottom: 17px; }

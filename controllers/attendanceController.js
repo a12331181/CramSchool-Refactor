@@ -1,3 +1,4 @@
+const { returnUrl, navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 呈現課堂點名名單，處理出缺席登記及更正紀錄。
 
 const ATTEND_STATUS = require('../constants/attendStatus')
@@ -30,7 +31,7 @@ const attendanceController = {
 
     const pagination = getPagination({ page, pageSize, totalCount: count })
     const pageUrl = targetPage => `/cramschool/attend?page=${targetPage}`
-    if (page > pagination.totalPages) return res.redirect(pageUrl(pagination.totalPages))
+    if (page > pagination.totalPages) return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
 
     return res.render('attendance/index', {
       courses,
@@ -72,7 +73,7 @@ const attendanceController = {
       query.set('page', String(targetPage))
       return `${listUrl}?${query}`
     }
-    if (page > pagination.totalPages) return res.redirect(pageUrl(pagination.totalPages))
+    if (page > pagination.totalPages) return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
 
     const sessions = result.rows.map(session => ({
       id: session.id,
@@ -111,7 +112,7 @@ const attendanceController = {
 
     if (!result) {
       req.flash('error_messages', responses.getAttendanceRosterPageNotFoundSession)
-      return res.redirect('/cramschool/attend')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/cramschool/attend'))
     }
 
     const canCreate =
@@ -188,7 +189,7 @@ const attendanceController = {
     req.flash(result.ok ? 'success_messages' : 'error_messages', message)
     return res.redirect(
       303,
-      `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students#roster-${studentId}`
+      navigationUrl(res.locals.workspaceNav, `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`) + `#roster-${studentId}`
     )
   },
 
@@ -238,7 +239,7 @@ const attendanceController = {
     req.flash(result.ok ? 'success_messages' : 'error_messages', message)
     return res.redirect(
       303,
-      `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students#roster-${studentId}`
+      navigationUrl(res.locals.workspaceNav, `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`) + `#roster-${studentId}`
     )
   },
 
@@ -263,7 +264,7 @@ const attendanceController = {
 
     if (!result) {
       req.flash('error_messages', responses.getAttendanceHistoryPageNotFoundRecordAttendance)
-      return res.redirect('/cramschool/attend')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/cramschool/attend'))
     }
 
     const actorNames = new Map(

@@ -48,7 +48,7 @@
       <td class="ws-cell-actions" data-label="操作">
         {{#if this.canCreateAttend}}
         <form method="POST"
-          action="/cramschool/attend/courses/{{../course.id}}/calendar/{{../calendar.id}}/students/{{this.id}}">
+          action="{{navHref @root "/cramschool/attend/courses/" ../course.id "/calendar/" ../calendar.id "/students/" this.id}}">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
           <input type="hidden" name="calendarStartAt" value="{{../calendarStartAt}}">
           <input type="hidden" name="calendarEndAt" value="{{../calendarEndAt}}">
@@ -73,7 +73,7 @@
           <summary>更正點名</summary>
 
           <form method="POST"
-            action="/cramschool/attend/courses/{{../course.id}}/calendar/{{../calendar.id}}/students/{{this.id}}?_method=PUT">
+            action="{{navHref @root "/cramschool/attend/courses/" ../course.id "/calendar/" ../calendar.id "/students/" this.id "?_method=PUT"}}">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
             <input type="hidden" name="attendId" value="{{this.attendId}}">
             <input type="hidden" name="attendVersion" value="{{this.attendVersion}}">
@@ -105,7 +105,7 @@
         {{#if @root.user.isAdmin}}{{#if isExcused}}<a href="/cramschool/makeups?attendId={{attendId}}">處理補課</a>{{/if}}{{/if}}
         {{#if this.hasAttend}}
         <div class="mt-2">
-          <a href="/cramschool/attend/courses/{{../course.id}}/calendar/{{../calendar.id}}/students/{{this.id}}/history">
+          <a href="{{navHref @root "/cramschool/attend/courses/" ../course.id "/calendar/" ../calendar.id "/students/" this.id "/history"}}">
             查看更正紀錄
           </a>
         </div>
@@ -121,8 +121,8 @@
 </table>
 </div>
 
-<a class="me-3" href="/cramschool/attend/courses/{{course.id}}/sessions">回到這門課的課堂列表</a>
-<a href="/cramschool/attend">回到點名首頁</a>
+<a class="me-3" href="{{navBack @root "/cramschool/attend/courses/" course.id "/sessions"}}">回到這門課的課堂列表</a>
+<a href="{{navBack @root "/cramschool/attend"}}">回到點名首頁</a>
 </div>
 
 <script src="/assets/workspace/attendance.js" defer></script>

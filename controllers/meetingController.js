@@ -1,3 +1,4 @@
+const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 處理會議紀錄的列表、建立、閱讀及刪除。
 
 const responses = require('../constants/messages/meeting')
@@ -62,11 +63,11 @@ const meetingController = {
     const created = await meetingService.createMeeting({ viewer: req.user, date, subject, content, attachments, richText: req.body.format === 'simple' })
     if (!created) {
       req.flash('error_messages', responses.createMeetingNotFoundTeacherRecordProfile)
-      return res.redirect('/cramschool/meetings')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/cramschool/meetings'))
     }
 
     req.flash('success_messages', responses.createMeetingSavedRecordMeeting)
-    return res.redirect(303, '/cramschool/meetings/' + created.id)
+    return res.redirect(303, navigationUrl(res.locals.workspaceNav, '/cramschool/meetings/' + created.id))
   },
 
   // 舊紀錄不允許實體刪除；正式邏輯刪除於會議功能階段實作。

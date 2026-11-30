@@ -1,3 +1,4 @@
+const { navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 顯示與維護教師日誌，並核對日期、附件及刪除權限。
 
 const responses = require('../constants/messages/diary')
@@ -25,7 +26,7 @@ const diaryController = {
     const pageUrl = targetPage => `/cramschool/diaries?page=${targetPage}`
 
     if (page > pagination.totalPages) {
-      return res.redirect(pageUrl(pagination.totalPages))
+      return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
     }
 
     return res.render('school/diaries/index', {
@@ -54,7 +55,7 @@ const diaryController = {
     const pageUrl = targetPage => `/cramschool/courses/${courseId}/diaries?page=${targetPage}`
 
     if (page > pagination.totalPages) {
-      return res.redirect(pageUrl(pagination.totalPages))
+      return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
     }
 
     return res.render('school/diaries/course-list', {
@@ -100,7 +101,7 @@ const diaryController = {
       created ? 'success_messages' : 'error_messages',
       created ? responses.createDiarySavedTeacherDiary : responses.createDiaryNotFoundTeacherCourseProfile
     )
-    return res.redirect(303, created ? `/cramschool/courses/${courseId}/diaries/${created.id}` : '/cramschool/courses')
+    return res.redirect(303, created ? navigationUrl(res.locals.workspaceNav, `/cramschool/courses/${courseId}/diaries/${created.id}`) : '/cramschool/courses')
   },
 
   // 無場次關聯的歷史日誌先保留唯讀，不允許任意實體刪除。

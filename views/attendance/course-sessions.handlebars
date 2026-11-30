@@ -3,6 +3,7 @@
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
 <form action="{{listUrl}}" method="GET" class="ws-filter">
+  {{#if workspaceNav.root}}<input type="hidden" name="navFrom" value="{{workspaceNav.root.href}}">{{/if}}
   <label for="attendance-month" class="me-2">月份（台北）</label>
   <input type="month" class="form-control me-3 mb-1" id="attendance-month" name="month" value="{{month}}">
 
@@ -40,7 +41,7 @@
         <td data-label="課堂內容">{{this.content}}</td>
         <td class="ws-cell-actions" data-label="點名">
           {{#if this.canViewStudents}}
-          <a class="btn btn-sm btn-outline-primary" href="/cramschool/attend/courses/{{../course.id}}/calendar/{{this.id}}/students">查看名單</a>
+          <a class="btn btn-sm btn-outline-primary" href="{{navHref @root "/cramschool/attend/courses/" ../course.id "/calendar/" this.id "/students"}}">查看名單</a>
           {{else}}—{{/if}}
         </td>
       </tr>
@@ -52,5 +53,5 @@
 </div>
 
 {{> pagination ariaLabel="課堂點名分頁"}}
-<a href="/cramschool/attend">回到點名首頁</a>
+<a href="{{navBack @root "/cramschool/attend"}}">回到點名首頁</a>
 </div>

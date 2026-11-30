@@ -61,3 +61,9 @@ git show --stat HEAD
 `npm run worker:dev:once` 載入 `.env.development`，單輪執行；`npm run worker:test:once` 使用隔離測試環境；`npm run worker:dev` 持續執行；部署環境注入設定後用 `npm run worker` / `npm run worker:once`。目前 `jobs/registry.js` 為空，安全地輸出 `no-jobs` 後結束（不連 DB、不生成業務資料），正式部署尚未啟用。後續只註冊已驗證的業務工作。各輪串行、最短 60 秒啟動間隔，單輪失敗不阻斷其他工作，SIGINT/SIGTERM 停止新工作並等待正在執行的工作結束；業務 handler 必須有時間上限與可合作取消策略。
 
 每個工作以資料庫名稱及工作識別取得專用 MySQL 連線 named lock，忙碌則跳過；釋放失敗丟棄連線，不將殘留鎖交回 pool。鎖只降低重疊機率，網路中斷或重啟仍可能重複執行；每個後續業務 handler 必須用 DB 唯一鍵、交易及當期/歷史待處理資料實作持久化冪等與補建。只有明確確認可安全重試的 `RetryableJobError` 在同輪最多試三次；未知結果不立即重跑。未引入通用持久化 queue 或自動補建業務資料，待各模組實作。日誌目前只記 job 名稱、狀態、嘗試次數及 UTC 時間，不輸出 SQL/個資；監控、健康檢查與正式部署由後續階段補強。
+
+## 工作台導覽（第 4 階段）
+
+`config/workspace-pages.js` 統一頁名及可存取區域的麵包屑，桌機及手機均可讀取。`utils/workspaceNavigation.js` / `navHref` / `navBack` / `navPage` 只傳遞已知列表的 `navFrom`（根列表）及 `navParent`（同課程父列表）；以路徑白名單、欄位白名單、角色及同課程 ID 驗證。無 session 全域返回狀態、無 Referer 或 history.back 依賴；直接開頁有固定安全路徑。所有目的 Route 仍執行原資源授權；導覽不授予權限。不可將使用者輸入當作 helper 的目標網址。保留既有學生詳細頁查詢及帳務的 billingMonth/backUrl；不重新定義收退款流程。
+
+已整合師生、課程、管理端編輯/選課/課堂行事曆、點名月份及會議/日誌的主要列表與表單。跨模組跳轉不擅自帶入別的列表條件；原帳務返回、課表調整及未改頁面保留原有行為，隨業務施工補齊。不在 URL 保存密碼、Token 或任意表單資料；既有學生搜尋字串仍使用原有查詢參數（勿將機密寫入搜尋欄）。瀏覽器渲染與手機實機驗收仍必要。

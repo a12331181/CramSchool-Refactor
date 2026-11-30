@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-  {{#if canCreate}}<a class="ws-btn ws-primary" href="/cramschool/courses/{{course.id}}/diaries/create">{{> workspace/icon name="plus"}}建立教師日誌</a>{{/if}}
+  {{#if canCreate}}<a class="ws-btn ws-primary" href="{{navHref @root "/cramschool/courses/" course.id "/diaries/create"}}">{{> workspace/icon name="plus"}}建立教師日誌</a>{{/if}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">
@@ -22,7 +22,7 @@
       <td data-label="日期">{{this.date}}</td>
       <td class="ws-cell-title" data-label="主題">{{this.subject}}</td>
       <td class="ws-cell-actions" data-label="操作">
-        <a href="/cramschool/courses/{{../course.id}}/diaries/{{this.id}}" class="btn btn-sm btn-dark my-1">日誌內容</a>
+        <a href="{{navHref @root "/cramschool/courses/" ../course.id "/diaries/" this.id}}" class="btn btn-sm btn-dark my-1">日誌內容</a>
       </td>
     </tr>
     {{/each}}
@@ -35,5 +35,5 @@
 </table>
 </div>
 {{> pagination ariaLabel="課程教師日誌分頁"}}
-<a href="/cramschool/courses">回課程列表</a>
+<a href="{{navBack @root "/cramschool/courses"}}">回課程列表</a>
 </div>

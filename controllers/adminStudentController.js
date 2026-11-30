@@ -1,3 +1,4 @@
+const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 處理管理端學生資料、在學狀態及選課頁面。
 
 const responses = require('../constants/messages/adminStudent')
@@ -50,7 +51,7 @@ const adminStudentController = {
       createCompleted = true
 
       req.flash('success_messages', responses.createStudentSavedStudentProfile(result.studentNo))
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     } finally {
       if (uploadedImage && !createCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)
@@ -76,7 +77,7 @@ const adminStudentController = {
     )
 
     if (!student) {
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
     return res.render('admin/students/detail', {
@@ -96,7 +97,7 @@ const adminStudentController = {
     )
 
     if (!student) {
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
     return res.render('admin/students/form', { student, sexList: SEX_OPTIONS, gradeList: GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
@@ -140,17 +141,17 @@ const adminStudentController = {
 
         if (result.reason === 'FUTURE_ENROLLMENT') {
           req.flash('error_messages', responses.updateStudentUnavailableStudentEnrollment)
-          return res.redirect(`/admin/students/${studentId}/edit`)
+          return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/edit`))
         }
 
         req.flash('error_messages', responses.updateStudentNotFoundStudentProfile)
-        return res.redirect('/admin/students')
+        return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
       }
 
       updateCompleted = true
 
       req.flash('success_messages', responses.updateStudentSavedStudentProfile)
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     } finally {
       if (uploadedImage && !updateCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)
@@ -181,11 +182,11 @@ const adminStudentController = {
         errorMessages[result.reason] ?? responses.deleteStudentUnavailableStudentProfile
       )
 
-      return res.redirect('/admin/students')
+      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
     req.flash('success_messages', responses.deleteStudentSavedStudentProfile)
-    return res.redirect('/admin/students')
+    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
   },
 }
 

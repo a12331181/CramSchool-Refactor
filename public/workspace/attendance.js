@@ -21,7 +21,7 @@
       const result = await response.json()
       feedback.textContent = result.message
       if (!response.ok || !result.ok) return
-      const roster = await fetch(location.pathname, { cache: 'no-store' })
+      const roster = await fetch(location.pathname + location.search, { cache: 'no-store' })
       const page = new DOMParser().parseFromString(await roster.text(), 'text/html')
       const replacement = page.getElementById(row.id)
       const count = page.getElementById('roster-remaining')

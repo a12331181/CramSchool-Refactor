@@ -18,7 +18,7 @@
     <tr>
       <th scope="row" data-label="序號">{{rowNumber}}</th>
       <td data-label="日期">{{this.date}}</td>
-      <td class="ws-cell-title" data-label="主題">{{#if this.CourseId}}<a href="/cramschool/courses/{{this.CourseId}}/diaries/{{this.id}}">{{this.subject}}</a>{{else}}{{this.subject}}（課程待核對）{{/if}}</td>
+      <td class="ws-cell-title" data-label="主題">{{#if this.CourseId}}<a href="{{navHref @root "/cramschool/courses/" this.CourseId "/diaries/" this.id}}">{{this.subject}}</a>{{else}}{{this.subject}}（課程待核對）{{/if}}</td>
       <td data-label="課程">{{referenceLabel this.Course.courseNo this.Course.name}}</td>
       <td data-label="教師">{{referenceLabel this.Teacher.User.userNo this.Teacher.name}}</td>
     </tr>

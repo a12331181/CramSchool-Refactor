@@ -1,6 +1,6 @@
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
-  {{#if user.isAdmin}}<a class="ws-btn ws-primary" href="/admin/students/create">{{> workspace/icon name="plus"}}新增學生</a>{{/if}}
+  {{#if user.isAdmin}}<a class="ws-btn ws-primary" href="{{navHref @root "/admin/students/create"}}">{{> workspace/icon name="plus"}}新增學生</a>{{/if}}
 </div>
 
 <section class="ws-panel" aria-labelledby="students-title">
@@ -40,10 +40,10 @@
         </td>
         {{#if ../manageStudents}}
         <td class="ws-operations" data-label="操作"><div class="ws-actions">
-          <a class="ws-action" href="/admin/students/{{id}}/edit">{{> workspace/icon name="edit"}}編輯</a>
+          <a class="ws-action" href="{{navHref @root "/admin/students/" id "/edit"}}">{{> workspace/icon name="edit"}}編輯</a>
           {{#ifCond status ../activeStatus}}
-          <a class="ws-action" href="/admin/students/{{id}}/enrolls">{{> workspace/icon name="book"}}選課</a>
-          <form method="post" action="/admin/students/{{id}}?_method=DELETE">
+          <a class="ws-action" href="{{navHref @root "/admin/students/" id "/enrolls"}}">{{> workspace/icon name="book"}}選課</a>
+          <form method="post" action="{{navHref @root "/admin/students/" id "?_method=DELETE"}}">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button class="ws-action ws-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button></form>
           {{/ifCond}}
         </div></td>

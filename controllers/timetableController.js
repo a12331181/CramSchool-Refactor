@@ -1,3 +1,4 @@
+const { returnUrl } = require('../utils/workspaceNavigation')
 // 處理課表篩選、教室登記和單堂調課表單。
 
 const responses = require('../constants/messages/timetable')
@@ -120,6 +121,8 @@ async function moveSession(req, res) {
         ? responses.moveSessionUnchangedTeacherCourseSession
         : responses.moveSessionUnavailableSessionRecordAttendance
     )
+  const calendar = `/admin/courses/${Number(req.params.courseId)}/calendar`
+  if (res.locals.workspaceNav?.parent?.path === calendar) return res.redirect(303, returnUrl(res.locals.workspaceNav, calendar))
   return res.redirect(303, '/cramschool/timetable?date=' + b.startAt.slice(0, 10))
 }
 module.exports = { timetable, addRoom, editSession, moveSession }

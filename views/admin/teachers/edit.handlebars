@@ -1,7 +1,7 @@
 {{> workspace/page-heading}}
 
 <div class="ws-content">
-<form class="ws-form" action="/admin/teachers/{{teacher.id}}?_method=PUT" method="POST">
+<form class="ws-form" action="{{navHref @root "/admin/teachers/" teacher.id "?_method=PUT"}}" method="POST">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <div class="mb-3">
     <label for="name">教師名稱</label>
@@ -71,5 +71,5 @@
   </div>
   <button type="submit" class="btn btn-primary">更新個人資料</button>
 </form>
-<a href="/admin/teachers">返回列表</a>
+<a href="{{navBack @root "/admin/teachers"}}">返回列表</a>
 </div>

@@ -1,7 +1,7 @@
 {{> workspace/page-heading}}
 
 <div class="ws-content">
-<form class="ws-form" action="/users/{{profile.id}}?_method=PUT" method="POST" enctype="multipart/form-data">
+<form class="ws-form" action="{{navHref @root "/users/" profile.id "?_method=PUT"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <div class="mb-3">
     <label for="name">教師名稱</label>
@@ -58,5 +58,5 @@
 
   <button type="submit" class="btn btn-primary">更新個人資料</button>
 </form>
-<a href="/users/{{profile.id}}">回個人資料</a>
+<a href="{{navHref @root "/users/" profile.id}}">回個人資料</a>
 </div>

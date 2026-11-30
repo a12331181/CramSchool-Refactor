@@ -1,0 +1,97 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const { navigationFor, navigationUrl, paginationUrl, returnUrl, breadcrumbs, workspaceNavigation } = require('../utils/workspaceNavigation')
+const page = require('../config/workspace-pages')
+const helpers = require('../config/handlebars-helpers')
+const query = url => new URL(url, 'https://example.invalid').searchParams
+
+test('admin student search and page survive edit, multipart action and return', () => {
+  const list = '/admin/students?page=3&courseId=4&q=%E7%8E%8B+%E5%B0%8F'
+  const source = navigationFor(list, true)
+  const edit = navigationUrl(source, '/admin/students/8/edit')
+  assert.equal(query(edit).get('navFrom'), list)
+  const action = navigationUrl(navigationFor(edit, true), '/admin/students/8?_method=PUT')
+  assert.equal(query(action).get('_method'), 'PUT')
+  assert.equal(returnUrl(navigationFor(action, true, 'PUT'), '/admin/students'), list)
+})
+
+test('legacy student detail page keeps the existing directory query', () => {
+  const nav = navigationFor('/cramschool/students/9?page=2&courseId=7&q=Lee', false)
+  assert.equal(returnUrl(nav, '/cramschool/students'), '/cramschool/students?page=2&courseId=7&q=Lee')
+})
+
+test('create form on root list keeps previous filters; pagination does not retain stale page', () => {
+  const nav = navigationFor('/admin/teachers?page=2&status=1', true)
+  assert.equal(paginationUrl(nav, '/admin/teachers?page=3&status=1'), '/admin/teachers?page=3&status=1')
+  const create = navigationUrl(navigationFor('/admin/students?page=2', true), '/admin/students/create')
+  const action = navigationUrl(navigationFor(create, true), '/admin/students')
+  assert.equal(returnUrl(navigationFor(action, true, 'POST'), '/admin/students'), '/admin/students?page=2')
+})
+
+test('nested attendance list retains month, status and both levels through forms and pagination', () => {
+  const root = '/cramschool/attend?page=4'
+  const list = navigationUrl(navigationFor(root, false), '/cramschool/attend/courses/5/sessions?page=2&month=2026-11&status=completed')
+  const nav = navigationFor(list, false)
+  const next = paginationUrl(nav, '/cramschool/attend/courses/5/sessions?page=3&month=2026-11&status=completed')
+  assert.equal(query(next).get('navFrom'), root)
+  const detail = navigationUrl(nav, '/cramschool/attend/courses/5/calendar/7/students')
+  const action = navigationUrl(navigationFor(detail, false), '/cramschool/attend/courses/5/calendar/7/students/8?_method=PUT')
+  const back = navigationFor(action, false, 'PUT')
+  assert.equal(returnUrl(back, '/cramschool/attend'), root)
+  const nested = returnUrl(back, '/cramschool/attend/courses/5/sessions')
+  assert.equal(query(nested).get('month'), '2026-11')
+  assert.equal(query(nested).get('status'), 'completed')
+  assert.equal(query(nested).get('page'), '2')
+  assert.equal(query(nested).get('navFrom'), root)
+})
+
+test('external and malformed origins, duplicate parameters, invalid values and unrelated list are rejected', () => {
+  for (const source of ['https://evil.invalid', '//evil.invalid', '/\\evil.invalid', '/admin/students/../users', '/admin%2fstudents', '/admin/students#x', '/admin/users?page=2', '/admin/students/delete']) {
+    const nav = navigationFor('/admin/students/1/edit?navFrom=' + encodeURIComponent(source), true)
+    assert.equal(returnUrl(nav, '/admin/students'), '/admin/students', source)
+  }
+  const bad = '/admin/students?page=1&page=2&courseId=-3&q=ok&token=SECRET'
+  const nav = navigationFor('/admin/students/1/edit?navFrom=' + encodeURIComponent(bad), true)
+  assert.equal(returnUrl(nav, '/admin/students'), '/admin/students?q=ok')
+  const dup = navigationFor('/admin/students/1/edit?navFrom=%2Fadmin%2Fstudents%3Fpage%3D2&navFrom=%2Fadmin%2Fstudents%3Fpage%3D3', true)
+  assert.equal(returnUrl(dup, '/admin/students'), '/admin/students')
+})
+
+test('parent list is restricted to same entity and admin role', () => {
+  const wrong = '/admin/courses/6/calendar?page=2'
+  const path = '/admin/courses/5/sessions/create?navParent=' + encodeURIComponent(wrong)
+  assert.equal(navigationFor(path, true).parent, null)
+  assert.equal(navigationFor(path, false).parent, null)
+  const nav = navigationFor('/cramschool/students/1?navFrom=%2Fadmin%2Fstudents%3Fpage%3D2', false)
+  assert.equal(returnUrl(nav, '/cramschool/students'), '/cramschool/students')
+})
+
+test('breadcrumbs honor active section, nested parents, roles and Windows view names', () => {
+  const nav = navigationFor('/admin/courses/5/sessions/create', true)
+  const result = page('admin\\calendars\\create', { user: { isAdmin: true }, workspaceNav: nav })
+  assert.deepEqual(result.breadcrumbs.map(x => x.label), ['後台總覽', '課程管理', '課程行事曆', '新增課堂'])
+  assert.equal(result.breadcrumbs[2].href, '/admin/courses/5/calendar')
+  assert.equal(result.breadcrumbs.at(-1).current, true)
+  assert.ok(breadcrumbs({ tab: 'admin-students', title: '學生基本資料' }, {}, false).every(x => !x.href?.startsWith('/admin/')))
+  assert.deepEqual(page('school/home', {}).breadcrumbs, [{ label: '校務總覽', current: true }])
+})
+
+test('helper builds known paths and middleware preserves independent tab state', () => {
+  const res = { locals: {} }
+  let called = false
+  workspaceNavigation({ originalUrl: '/admin/students?page=2', method: 'GET', user: { isAdmin: true } }, res, () => { called = true })
+  assert.ok(called)
+  const target = helpers.navHref(res.locals, '/admin/students/', 5, '/edit', {})
+  assert.equal(query(target).get('navFrom'), '/admin/students?page=2')
+  assert.equal(query(helpers.navHref({ workspaceNav: navigationFor('/admin/students?page=7', true) }, '/admin/students/', 5, '/edit', {})).get('navFrom'), '/admin/students?page=7')
+})
+
+
+test('billing breadcrumbs retain the existing validated month and filters', () => {
+  const ctx = { user: { isAdmin: true }, billingMonth: '2026-10', backUrl: '/cramschool/payment?billingMonth=2026-10&page=3&filter=unpaid&totals=1' }
+  const result = page('tuition/course-monthly-list', ctx)
+  assert.equal(result.breadcrumbs[1].href, ctx.backUrl)
+  const bill = page('tuition/bill-detail', { user: { isAdmin: true }, bill: { billingMonth: '2026-10' } })
+  assert.equal(bill.breadcrumbs[1].href, '/cramschool/tuition/students?billingMonth=2026-10')
+  assert.ok(page('tuition/course-monthly-list', { ...ctx, user: { isAdmin: false } }).breadcrumbs.every(x => !x.href?.includes('/payment')))
+})

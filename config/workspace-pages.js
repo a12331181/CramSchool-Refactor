@@ -1,3 +1,5 @@
+const { breadcrumbs } = require('../utils/workspaceNavigation')
+
 const pages = {
   'school/makeups': { tab: 'makeups', icon: 'calendar', title: '請假與補課' },
   'school/schedule/index': { tab: 'timetable', icon: 'calendar', title: '校務課表' },
@@ -60,11 +62,12 @@ function getWorkspacePage(view, context) {
   const page = pages[name] ?? { tab: '', icon: 'grid', title: '校務工作台' }
   const title = typeof page.title === 'function' ? page.title(context) : page.title
   const courseHistory = name === 'tuition/history' && context.course
-  return {
+  const result = {
     title: context.workspaceTitle ?? title,
     tab: context.activeNav ?? (courseHistory ? 'fees' : page.tab),
     icon: courseHistory ? 'wallet' : page.icon
   }
+  return { ...result, breadcrumbs: breadcrumbs(result, context.workspaceNav, context.user?.isAdmin === true, context) }
 }
 
 module.exports = getWorkspacePage

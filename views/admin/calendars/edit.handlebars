@@ -1,7 +1,7 @@
 {{> workspace/page-heading}}
 
 <div class="ws-content">
-<form class="ws-form" action="/admin/courses/{{calendar.Course.id}}/calendar/{{calendar.id}}?_method=PUT" method="POST">
+<form class="ws-form" action="{{navHref @root "/admin/courses/" calendar.Course.id "/calendar/" calendar.id "?_method=PUT"}}" method="POST">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <p>課程：{{referenceLabel calendar.Course.courseNo calendar.Course.name}}</p>
 
@@ -19,5 +19,5 @@
 
   <button type="submit" class="btn btn-primary">送出資料</button>
 </form>
-<a href="/admin/courses/{{calendar.Course.id}}/calendar">返回列表</a>
+<a href="{{navBack @root "/admin/courses/" calendar.Course.id "/calendar"}}">返回列表</a>
 </div>

@@ -1,6 +1,6 @@
 {{#> workspace/page-heading}}
-  <a class="ws-btn ws-primary" href="/admin/courses/{{course.id}}/sessions/create">{{> workspace/icon name="plus"}}新增課堂</a>
-  <a class="ws-btn" href="/admin/courses/{{course.id}}/sessions/batch/create">{{> workspace/icon name="calendar"}}批次新增課堂</a>
+  <a class="ws-btn ws-primary" href="{{navHref @root "/admin/courses/" course.id "/sessions/create"}}">{{> workspace/icon name="plus"}}新增課堂</a>
+  <a class="ws-btn" href="{{navHref @root "/admin/courses/" course.id "/sessions/batch/create"}}">{{> workspace/icon name="calendar"}}批次新增課堂</a>
 {{/workspace/page-heading}}
 
 <div class="ws-content">
@@ -34,7 +34,7 @@
       <td>
         {{#if this.isLegacy}}
           {{#if this.isActive}}
-          <a class="btn btn-link" href="/admin/courses/{{../course.id}}/calendar/{{this.id}}/edit">
+          <a class="btn btn-link" href="{{navHref @root "/admin/courses/" ../course.id "/calendar/" this.id "/edit"}}">
             修改原紀錄
           </a>
           {{else}}
@@ -44,7 +44,7 @@
           {{/if}}
           {{else}}
           {{#if this.canComplete}}
-          <form action="/admin/courses/{{../course.id}}/sessions/{{this.id}}/complete?_method=PUT&amp;page={{../page}}"
+          <form action="{{navHref @root "/admin/courses/" ../course.id "/sessions/" this.id "/complete?_method=PUT&page=" ../page}}"
             method="POST" class="ws-inline" data-confirm="確定完成這堂課嗎？完成後，老師將無法再新增或更正點名。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
             <button type="submit" class="btn btn-sm btn-success">
@@ -54,8 +54,8 @@
           {{/if}}
 
           {{#if this.canCancel}}
-          <a class="btn btn-sm btn-outline-secondary" href="/admin/courses/{{../course.id}}/sessions/{{id}}/move">調整本堂課</a>
-          <form action="/admin/courses/{{../course.id}}/sessions/{{this.id}}/cancel?_method=PUT&amp;page={{../page}}"
+          <a class="btn btn-sm btn-outline-secondary" href="{{navHref @root "/admin/courses/" ../course.id "/sessions/" id "/move"}}">調整本堂課</a>
+          <form action="{{navHref @root "/admin/courses/" ../course.id "/sessions/" this.id "/cancel?_method=PUT&page=" ../page}}"
             method="POST" class="ws-inline" data-confirm="確定取消這堂課嗎？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
             <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -81,5 +81,5 @@
 
 {{> pagination ariaLabel="課程行事曆分頁"}}
 
-<a href="/admin/courses">回到後台課程頁面</a>
+<a href="{{navBack @root "/admin/courses"}}">回到後台課程頁面</a>
 </div>

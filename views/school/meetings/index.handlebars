@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-  <a class="ws-btn ws-primary" href="/cramschool/meetings/create">{{> workspace/icon name="plus"}}建立會議紀錄</a>
+  <a class="ws-btn ws-primary" href="{{navHref @root "/cramschool/meetings/create"}}">{{> workspace/icon name="plus"}}建立會議紀錄</a>
 {{/workspace/page-heading}}
 
 <div class="ws-content">
@@ -21,7 +21,7 @@
       <td data-label="開會日期">{{this.date}}</td>
       <td class="ws-cell-title" data-label="主題">{{this.subject}}</td>
       <td class="ws-cell-actions" data-label="操作">
-        <a href="/cramschool/meetings/{{this.id}}" class="btn btn-dark btn-sm my-1">
+        <a href="{{navHref @root "/cramschool/meetings/" this.id}}" class="btn btn-dark btn-sm my-1">
           會議內容
         </a>
       </td>
