@@ -83,3 +83,7 @@ Seeder 僅用於可拋棄的 dev/test DB，須額外設定 `CRAMSCHOOL_ALLOW_DIS
 本次施工基準：使用者提供的 ZIP（333 個檔案），遠端 `refactor/backend` 的 SHA 尚未核對。不得將本地匯入快照的 SHA 當成遠端歷史。
 
 ZIP SHA-256：`39815aaf6b46c1a3511fe294077a390aae83a68e36b66d16378e48c434d60be7`（本次匯入來源，非 Git SHA）。
+
+### 背景程序（施工中）
+
+`npm run worker:dev:once` 可檢查本機 Worker 入口。目前無註冊的業務工作，正常輸出 `no-jobs` 後結束，不產生資料。持續模式及環境隔離詳見 [開發規範](docs/development.md)。

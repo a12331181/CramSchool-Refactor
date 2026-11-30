@@ -15,6 +15,11 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "admin:init": "node scripts/admin-init.js",
     "db:check-core": "node scripts/check-core-relationships.js",
+    "worker": "node scripts/worker.js",
+    "worker:once": "node scripts/worker.js --once",
+    "worker:dev": "node scripts/local-env.js development worker",
+    "worker:dev:once": "node scripts/local-env.js development worker-once",
+    "worker:test:once": "node scripts/local-env.js test worker-once",
     "calendar:sync": "node scripts/sync-calendar.js"
   },
   "keywords": [],

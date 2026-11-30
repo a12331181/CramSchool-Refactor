@@ -55,3 +55,9 @@ git show --stat HEAD
 ## 本機環境載入補強
 
 `npm run dev` 使用 `scripts/local-env.js` 讀取 `.env.development`，`db:dev:status/migrate/check-core` 使用相同設定；`db:test:*` 明確使用 `.env.test`。啟動器只允許已知設定欄位，清除繼承的受管環境變數（含 Windows 大小寫變體），拒絕缺少檔案、環境標記不一致、必要欄位缺漏及額外 CLI 參數。正式 `npm start`、既有維運 CLI 與直接 Sequelize CLI 不改變；需明確注入環境。無新增套件，使用 Node 原生解析，不執行私有檔案為 shell 腳本。`.gitignore` 已涵蓋 `.env.*` 並保留 `.env.example`，不重複修改。實際 Windows、nodemon、MySQL/CLI 整合須人工驗收；設定檔不得提交，資料庫與時區須核對。
+
+### 共用背景 Worker（第 3 階段）
+
+`npm run worker:dev:once` 載入 `.env.development`，單輪執行；`npm run worker:test:once` 使用隔離測試環境；`npm run worker:dev` 持續執行；部署環境注入設定後用 `npm run worker` / `npm run worker:once`。目前 `jobs/registry.js` 為空，安全地輸出 `no-jobs` 後結束（不連 DB、不生成業務資料），正式部署尚未啟用。後續只註冊已驗證的業務工作。各輪串行、最短 60 秒啟動間隔，單輪失敗不阻斷其他工作，SIGINT/SIGTERM 停止新工作並等待正在執行的工作結束；業務 handler 必須有時間上限與可合作取消策略。
+
+每個工作以資料庫名稱及工作識別取得專用 MySQL 連線 named lock，忙碌則跳過；釋放失敗丟棄連線，不將殘留鎖交回 pool。鎖只降低重疊機率，網路中斷或重啟仍可能重複執行；每個後續業務 handler 必須用 DB 唯一鍵、交易及當期/歷史待處理資料實作持久化冪等與補建。只有明確確認可安全重試的 `RetryableJobError` 在同輪最多試三次；未知結果不立即重跑。未引入通用持久化 queue 或自動補建業務資料，待各模組實作。日誌目前只記 job 名稱、狀態、嘗試次數及 UTC 時間，不輸出 SQL/個資；監控、健康檢查與正式部署由後續階段補強。
