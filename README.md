@@ -10,28 +10,37 @@
 - CommonJS、Express 5、Sequelize 6、MySQL、Handlebars、原生 JavaScript。
 - MySQL 實際版本、既有 Schema、時區及 Migration 狀態須在本機驗證；不要以 ORM 定義推定實際 Schema。
 - App 與 Sequelize CLI 改用 `config/runtime.js` 的環境變數設定；舊 `config/config.json` 不再讀取。請先核對原 DB 名稱、帳號、密碼及時區，勿直接改指向正式資料。
-- 複製 `.env.example` 為獨立的 `.env.development`、`.env.test`、`.env.production`（不得提交）；設定 `NODE_ENV` 與 `CRAMSCHOOL_ENV` 一致，使用不同 DB、帳號、Session Secret、上傳目錄及日曆。系統可檢查環境標記與必要欄位，但無法證明不同設定沒有指向同一實體資源。
+- 本機開發及測試使用獨立私有檔案 `.env.development`、`.env.test`（不得提交）。正式環境仍由部署平台注入環境變數，不由本機啟動器載入。
 
-以下為 Bash 範例；先建立專用開發資料庫、填寫私有設定檔，並在新的 shell 載入，避免殘留另一環境的變數。
+### Windows PowerShell 本機啟動
 
-```bash
-nvm use
-npm ci
-cp .env.example .env.development
-chmod 600 .env.development
-# 編輯 .env.development 後，在新的 shell 執行：
-set -a
-. ./.env.development
-set +a
-npx sequelize-cli db:migrate:status --env development
-# 確認 DB 及備份後才遷移
-npx sequelize-cli db:migrate --env development
-npm run dev
+首次設定（已有檔案時不要覆蓋）：
+
+```powershell
+if (-not (Test-Path .env.development)) { Copy-Item .env.example .env.development }
+notepad .env.development
 ```
 
-不要直接使用不可信的 shell 設定檔。密碼需正確 shell quoting；不自動讀取 dotenv。`--env` 必須與 `NODE_ENV` 一致。test/prod 明確指定專案外獨立絕對 `UPLOAD_DIR`，暫存目錄為其 `-temp` 後綴；開發預設仍使用原 upload/ 和 temp/。自訂目錄應為專用且非 symlink，不放機密及其他檔案。實際路徑、DB 及日曆隔離須人工驗證。
+請填入原本開發 DB 的 host、port、名稱、帳號、密碼及時區；範例的空密碼不可使用。保留兩個 development 標記。`SESSION_SECRET` 建議設定獨立、至少 32 bytes 的隨機值，避免重啟失去登入。可執行 `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"` 在本機產生，不要分享輸出。設定完畢後：
 
-現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，管理員總覽 `/admin/cramschool`。`npm start` 為一般啟動；`npm run dev` 使用 nodemon。已有管理員可直接進行登入驗收；空白 DB 完成 Migration 後，可使用下方 `admin:init`。禁止正式 DB 執行 Seeder。
+```powershell
+npm.cmd run dev
+```
+
+日後重開 PowerShell 無須再次設定 `$env:`。開發 Migration 及核心關聯檢查使用同一檔案：
+
+```powershell
+npm.cmd run db:dev:status
+npm.cmd run db:dev:check-core
+# 確認目標 DB、異常資料及完成備份後，才在隔離環境執行：
+npm.cmd run db:dev:migrate
+```
+
+測試環境使用 `.env.test`、兩個 test 標記、獨立 DB、獨立 Session Secret、專案外獨立絕對 UPLOAD_DIR，搭配 `npm.cmd run db:test:status`、`db:test:check-core`、`db:test:migrate`。Linux/macOS 可將 `npm.cmd` 改為 `npm`。本機啟動器以私有檔案為唯一受管設定來源，不從 shell 補入缺少的 DB 或日曆設定；其他工具（如 `npm start`、`npm run admin:init`、直接 `npx sequelize-cli`）仍須自行明確注入對應環境變數。不可將任意 Node 選項或 Seeder 授權寫入本機設定檔。
+
+私有設定檔不執行 shell 命令，使用 Node 原生 `util.parseEnv` 解析。含 # 或空白的密碼請正確加引號。系統無法證明不同 DB 名稱或帳號沒有指向同一實體資源，請人工核對；不自動建立 DB、不轉換歷史時區。開發預設仍使用原 upload/ 和 temp/，自訂目錄應為專用且非 symlink；其他環境須明確指定獨立絕對路徑。
+
+現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，管理員總覽 `/admin/cramschool`。`npm start` 為一般啟動；`npm run dev` 讀取 `.env.development` 後使用 nodemon。已有管理員可直接進行登入驗收；空白 DB 完成 Migration 後，可使用下方 `admin:init`。禁止正式 DB 執行 Seeder。
 
 `SESSION_SECRET` 正式及測試環境須至少 32 bytes；開發環境缺少時可產生隨機值，重啟會影響 Session。正式 cookie 為 secure，`TRUST_PROXY_HOPS=1` 僅在確定單層可信反向代理時使用。不要將開發服務暴露至公網。
 

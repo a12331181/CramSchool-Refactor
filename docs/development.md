@@ -51,3 +51,7 @@ git show --stat HEAD
 ## 已導入：初始化與種子資料防護
 
 `npm run admin:init` 需確認目標 DB、從 stdin 接收密碼、以 named lock 序列化初始化，既有管理員跳過、既有同 email 一般帳號拒絕，不重設密碼。舊 seed 缺少 ownership，全部禁止 undo，僅允許明確確認的空白 disposable dev/test 表建立測試資料，不推定歷史資料歸屬。真實 DB 與 CLI 整合測試待驗收。
+
+## 本機環境載入補強
+
+`npm run dev` 使用 `scripts/local-env.js` 讀取 `.env.development`，`db:dev:status/migrate/check-core` 使用相同設定；`db:test:*` 明確使用 `.env.test`。啟動器只允許已知設定欄位，清除繼承的受管環境變數（含 Windows 大小寫變體），拒絕缺少檔案、環境標記不一致、必要欄位缺漏及額外 CLI 參數。正式 `npm start`、既有維運 CLI 與直接 Sequelize CLI 不改變；需明確注入環境。無新增套件，使用 Node 原生解析，不執行私有檔案為 shell 腳本。`.gitignore` 已涵蓋 `.env.*` 並保留 `.env.example`，不重複修改。實際 Windows、nodemon、MySQL/CLI 整合須人工驗收；設定檔不得提交，資料庫與時區須核對。

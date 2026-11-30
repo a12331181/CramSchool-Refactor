@@ -1,10 +1,11 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
+const os = require('node:os')
 const { getEnvironment, getDatabaseConfig, getStorageConfig, getAppConfig, getCalendarConfig } = require('../config/runtime')
 
 const dev = { NODE_ENV: 'development', CRAMSCHOOL_ENV: 'development', DB_HOST: 'localhost', DB_NAME: 'school_dev', DB_USER: 'dev', DB_PASSWORD: 'test-only' }
-const prod = { ...dev, NODE_ENV: 'production', CRAMSCHOOL_ENV: 'production', DB_NAME: 'school_prod', UPLOAD_DIR: '/srv/school/prod/upload', SESSION_SECRET: 'x'.repeat(32) }
+const prod = { ...dev, NODE_ENV: 'production', CRAMSCHOOL_ENV: 'production', DB_NAME: 'school_prod', UPLOAD_DIR: path.resolve(os.tmpdir(), 'cramschool-runtime-test', 'prod', 'upload'), SESSION_SECRET: 'x'.repeat(32) }
 
 test('reject missing or mismatched environment and invalid names', () => {
   assert.throws(() => getEnvironment({}), /CRAMSCHOOL_ENV/)
@@ -25,7 +26,7 @@ test('development preserves old upload and temp paths; other environments requir
   assert.throws(() => getStorageConfig({ ...prod, UPLOAD_DIR: undefined }))
   assert.throws(() => getStorageConfig({ ...prod, UPLOAD_DIR: storage.uploadDir }))
   assert.throws(() => getStorageConfig({ ...prod, UPLOAD_DIR: 'relative' }))
-  assert.equal(getStorageConfig(prod).tempDir, '/srv/school/prod/upload-temp')
+  assert.equal(getStorageConfig(prod).tempDir, `${prod.UPLOAD_DIR}-temp`)
 })
 test('production requires a strong-length secret and explicit proxy setting', () => {
   assert.equal(getAppConfig(prod).secureCookie, true)
