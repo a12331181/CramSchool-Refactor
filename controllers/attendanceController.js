@@ -115,17 +115,7 @@ const attendanceController = {
       return res.redirect(returnUrl(res.locals.workspaceNav, '/cramschool/attend'))
     }
 
-    const canCreate =
-      result.isAssignedTeacher &&
-      result.calendar.status === COURSE_SESSION_STATUS.SCHEDULED &&
-      Number(result.course.isActive) === 1
-
-    const canUpdate = result.isAdmin
-      ? [
-          COURSE_SESSION_STATUS.SCHEDULED,
-          COURSE_SESSION_STATUS.COMPLETED
-        ].includes(result.calendar.status)
-      : canCreate
+    const { canCreate, canUpdate, lateReasonRequired } = result
 
     return res.render('attendance/roster', {
       ...result,
@@ -141,8 +131,9 @@ const attendanceController = {
           ? ATTEND_STATUS_LABELS[student.attendStatus] ?? '舊紀錄待核對'
           : ATTEND_STATUS_LABELS[ATTEND_STATUS.UNMARKED],
         canCreateAttend: canCreate && !student.hasAttend && !student.needsEnrollmentReview,
+        lateReasonRequired,
         canUpdateAttend:
-          canUpdate && student.hasAttend &&
+          canUpdate && student.hasAttend && !student.needsEnrollmentReview &&
           [ATTEND_STATUS.PRESENT, ATTEND_STATUS.ABSENT, ATTEND_STATUS.EXCUSED]
             .includes(student.attendStatus) &&
           Number.isSafeInteger(student.attendVersion) &&
@@ -158,7 +149,7 @@ const attendanceController = {
     const courseId = readPositiveId(req.params.courseId)
     const calendarId = readPositiveId(req.params.calendarId)
     const studentId = readPositiveId(req.params.studentId)
-    const { calendarStartAt, calendarEndAt, status, reason } = req.body ?? {}
+    const { calendarStartAt, calendarEndAt, status, reason, correctionReason } = req.body ?? {}
 
     if (
       ![courseId, calendarId, studentId].every(id => Number.isSafeInteger(id) && id > 0) ||
@@ -175,7 +166,9 @@ const attendanceController = {
       calendarEndAt,
       status,
       reason,
-      userId: req.user.id
+      correctionReason,
+      userId: req.user.id,
+      sessionVersion: req.user.sessionVersion
     })
 
     const errors = responses.recordAttendanceErrors
@@ -221,6 +214,7 @@ const attendanceController = {
       attendId,
       attendVersion,
       userId: req.user.id,
+      sessionVersion: req.user.sessionVersion,
       calendarStartAt: body.calendarStartAt,
       calendarEndAt: body.calendarEndAt,
       status: body.status,
@@ -289,7 +283,7 @@ const attendanceController = {
         id: log.id,
         occurredAtText: formatTaipeiDateTime(log.occurredAt) ?? '待核對',
         actorName: actorNames.get(log.actorId) || `帳號 #${log.actorId}`,
-        beforeStatusText: ATTEND_STATUS_LABELS[log.before?.status] ?? '待核對',
+        beforeStatusText: log.action === 'create' ? '尚無點名' : (ATTEND_STATUS_LABELS[log.before?.status] ?? '待核對'),
         afterStatusText: ATTEND_STATUS_LABELS[log.after?.status] ?? '待核對',
         beforeReason: log.before?.reason,
         afterReason: log.after?.reason,

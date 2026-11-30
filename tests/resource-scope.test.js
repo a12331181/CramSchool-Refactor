@@ -6,8 +6,8 @@ const viewer = { id: 5, isActive: true, isAdmin: false }
 const Op = { ne: Symbol('ne'), gt: Symbol('gt') }
 const enroll = (CourseId, StudentId, more = {}) => ({ CourseId, StudentId, startsOn: '2026-11-01', endsOn: null, status: 'active', ...more })
 function fixture({ teachers = [{ id: 7 }], sessions = [
-  { id: 11, CourseId: 2, startAt: new Date('2026-11-26T10:00:00Z'), endAt: new Date('2026-11-26T11:00:00Z') },
-  { id: 12, CourseId: 3, startAt: new Date('2026-11-26T07:00:00Z'), endAt: now }
+  { id: 11, CourseId: 2, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T10:00:00Z'), endAt: new Date('2026-11-26T11:00:00Z') },
+  { id: 12, CourseId: 3, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T07:00:00Z'), endAt: now }
 ] } = {}) {
   const calls = []
   const rows = [enroll(1, 21), enroll(1, 22, { startsOn: '2026-11-27' }), enroll(1, 23, { startsOn: null }),

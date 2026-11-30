@@ -10,14 +10,17 @@ const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 
 const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
 const { getTeacherAccountInclude } = require('./teacherService')
+const { isEnabled, isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
+const { attendancePermissions, validSession } = require('../policies/sessionAccess')
 
 const { getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
-async function getAttendanceViewer(userId) {
-  const user = await User.findByPk(userId, { attributes: ['id', 'isAdmin', 'isActive'], raw: true })
-  if (!require('../utils/accountLifecycle').isEnabled(user)) return null
-  if (Number(user.isAdmin) === 1) return { userId: user.id, isAdmin: true }
-  const teachers = await Teacher.findAll({ attributes: ['id'], where: { UserId: userId }, raw: true, limit: 2 })
+async function getAttendanceViewer(userId, { transaction, sessionVersion } = {}) {
+  const locked = transaction ? { transaction, lock: transaction.LOCK.UPDATE } : {}
+  const user = await User.findByPk(userId, { ...locked, attributes: ['id', 'isAdmin', 'isActive', 'sessionVersion'], raw: true })
+  if (!isEnabled(user) || (transaction && (!Number.isSafeInteger(sessionVersion) || sessionVersion < 1 || user.sessionVersion !== sessionVersion))) return null
+  if (isEffectiveAdmin(user)) return { userId: user.id, isAdmin: true }
+  const teachers = await Teacher.findAll({ ...locked, attributes: ['id'], where: { UserId: userId }, raw: true, limit: 2 })
   return teachers.length === 1 ? { userId: user.id, teacherId: teachers[0].id, isAdmin: false } : null
 }
 
@@ -54,7 +57,6 @@ async function getAttendanceHome({ userId, limit, offset }) {
   if (!viewer) return { courses: [], count: 0, isAdmin: false }
 
   const accessQuery = {
-    ...(viewer.isAdmin ? {} : { where: { isActive: true } }),
     include: [getVisibleSessionJoin(viewer)]
   }
   const [courses, count] = await Promise.all([
@@ -86,7 +88,7 @@ async function getCourseAttendanceSessions({ courseId, userId, month, status, pa
   // Course visibility does not depend on a filter matching any rows.
   const course = await Course.findOne({
     attributes: ['id', 'courseNo', 'name'],
-    where: { id: courseId, ...(viewer.isAdmin ? {} : { isActive: true }) },
+    where: { id: courseId },
     ...(viewer.isAdmin ? {} : { include: [getVisibleSessionJoin(viewer)] }),
     subQuery: false,
     raw: true
@@ -116,7 +118,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   if (!viewer) return null
 
   const calendar = await Calendar.findOne({
-    attributes: ['id', 'CourseId', 'startAt', 'endAt', 'status', 'content'],
+    attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'content'],
     where: {
       id: calendarId,
       CourseId: courseId,
@@ -139,21 +141,14 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     nest: true
   })
 
-  if (
-    !calendar ||
-    !(calendar.startAt instanceof Date) ||
-    !Number.isFinite(calendar.startAt.getTime()) ||
-    !(calendar.endAt instanceof Date) ||
-    !Number.isFinite(calendar.endAt.getTime()) ||
-    calendar.startAt >= calendar.endAt
-  ) {
+  if (!validSession(calendar) || (!viewer.isAdmin && calendar.TeacherId !== viewer.teacherId)) {
     return null
   }
 
   const calendarDate = getTaipeiDate(calendar.startAt)
 
   const enrollments = await Enrollment.findAll({
-    attributes: ['StudentId', ...ENROLLMENT_PERIOD_FIELDS],
+    attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
     where: {
       CourseId: courseId,
       ...getCandidateEnrollmentWhere(calendar.startAt, Op)
@@ -168,31 +163,27 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     enrollmentsByStudent.set(enrollment.StudentId, candidates)
   }
 
-  const pendingIds = new Set(
-    [...enrollmentsByStudent]
-      .filter(([, candidates]) => !getConfirmedSessionEnrollment(candidates, calendar.startAt))
-      .map(([studentId]) => studentId)
-  )
-  const students = enrollmentsByStudent.size === 0
-    ? []
-    : await Student.findAll({
-        attributes: ['id', 'studentNo', 'name'],
-        where: {
-          id: { [Op.in]: [...enrollmentsByStudent.keys()] }
-        },
-        order: [['id', 'ASC']],
-        raw: true
-      })
-
+  const confirmedIds = new Set([...enrollmentsByStudent]
+    .filter(([, candidates]) => getConfirmedSessionEnrollment(candidates, calendar.startAt))
+    .map(([studentId]) => studentId))
   const attends = await Attend.findAll({
-    attributes: ['id', 'StudentId', 'status', 'reason', 'version'],
-    where: { CalendarId: calendarId },
-    raw: true
+    attributes: ['id', 'StudentId', 'EnrollmentId', 'status', 'reason', 'version'],
+    where: { CalendarId: calendarId }, raw: true
   })
-  
-  const attendByStudentId = new Map(
-    attends.map(attend => [attend.StudentId, attend])
-  )
+  const attendByStudentId = new Map(attends.map(attend => [attend.StudentId, attend]))
+  const visibleIds = [...new Set([
+    ...(viewer.isAdmin ? enrollmentsByStudent.keys() : confirmedIds),
+    ...attendByStudentId.keys()
+  ])]
+  const pendingIds = new Set(visibleIds.filter(id => {
+    const enrollment = getConfirmedSessionEnrollment(enrollmentsByStudent.get(id) || [], calendar.startAt)
+    const attend = attendByStudentId.get(id)
+    return !enrollment || (attend && enrollment.id !== attend.EnrollmentId)
+  }))
+  const students = visibleIds.length ? await Student.findAll({
+    attributes: ['id', 'studentNo', 'name'], where: { id: { [Op.in]: visibleIds } },
+    order: [['id', 'ASC']], raw: true
+  }) : []
 
   return {
     calendar,
@@ -201,6 +192,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     calendarDate,
     pendingCount: pendingIds.size,
     isAssignedTeacher: calendar.Teacher.UserId === viewer.userId,
+    ...attendancePermissions(viewer, calendar, calendar.Course.isActive),
     students: students.map(student => ({
       ...student,
       needsEnrollmentReview: pendingIds.has(student.id),
@@ -214,7 +206,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 }
 
 async function recordAttendance({
-  courseId, calendarId, studentId, userId, calendarStartAt, calendarEndAt, status, reason = ''
+  courseId, calendarId, studentId, userId, sessionVersion, calendarStartAt, calendarEndAt, status, reason = '', correctionReason
 }) {
   if (
     ![courseId, calendarId, studentId, userId].every(id => Number.isSafeInteger(id) && id > 0) ||
@@ -247,61 +239,20 @@ async function recordAttendance({
     return { ok: false, code: 'REASON_REQUIRED' }
   }
 
-  const viewer = await getAttendanceViewer(userId)
-  if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-
-  const target = await Calendar.findOne({
-    attributes: ['TeacherId'],
-    where: {
-      id: calendarId,
-      CourseId: courseId,
-      status: COURSE_SESSION_STATUS.SCHEDULED
-    },
-    include: [{
-      model: Teacher,
-      attributes: [],
-      where: { UserId: userId },
-      required: true
-    }],
-    raw: true
-  })
-
-  if (!target) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-
   try {
     return await sequelize.transaction(async transaction => {
       await lockScheduleWrites(sequelize, transaction)
       const locked = { transaction, lock: transaction.LOCK.UPDATE }
-
-      const student = await Student.findByPk(studentId, {
-        ...locked, attributes: ['id']
-      })
-      const course = await Course.findByPk(courseId, {
-        ...locked, attributes: ['id', 'isActive']
-      })
-      const teacher = await Teacher.findOne({
-        ...locked,
-        attributes: ['id'],
-        where: { id: target.TeacherId, UserId: userId }
-      })
-      const calendar = await Calendar.findOne({
-        ...locked,
-        where: {
-          id: calendarId,
-          CourseId: courseId,
-          TeacherId: target.TeacherId
-        }
-      })
-
-      if (
-        !student || Number(course?.isActive) !== 1 || !teacher || !calendar ||
-        calendar.status !== COURSE_SESSION_STATUS.SCHEDULED ||
-        !(calendar.startAt instanceof Date) || !Number.isFinite(calendar.startAt.getTime()) ||
-        !(calendar.endAt instanceof Date) || !Number.isFinite(calendar.endAt.getTime()) ||
-        calendar.startAt >= calendar.endAt
-      ) {
-        return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-      }
+      const viewer = await getAttendanceViewer(userId, { transaction, sessionVersion })
+      if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+      const student = await Student.findByPk(studentId, { ...locked, attributes: ['id'] })
+      const course = await Course.findByPk(courseId, { ...locked, attributes: ['id', 'isActive'] })
+      const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
+        ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
+      const permissions = attendancePermissions(viewer, calendar, course?.isActive)
+      if (!student || !permissions.canCreate) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+      const lateReason = permissions.lateReasonRequired ? readReason(correctionReason) : null
+      if (permissions.lateReasonRequired && !lateReason) return { ok: false, code: 'CORRECTION_REASON_REQUIRED' }
 
       if (
         calendar.startAt.toISOString() !== calendarStartAt ||
@@ -332,7 +283,7 @@ async function recordAttendance({
         return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
       }
 
-      await Attend.create({
+      const created = await Attend.create({
         CalendarId: calendarId,
         StudentId: studentId,
         EnrollmentId: enrollment.id,
@@ -343,6 +294,9 @@ async function recordAttendance({
         version: 0
       }, { transaction })
 
+      if (viewer.isAdmin) await AuditLog.create({ actorId: userId, entityType: 'Attend', entityId: created.id,
+        action: 'create', after: { status, reason: normalizedReason, version: 0, CalendarId: calendarId, TeacherId: calendar.TeacherId },
+        reason: lateReason || '管理員代點名' }, { transaction })
       return { ok: true, created: true }
     })
   } catch (error) {
@@ -357,7 +311,7 @@ async function recordAttendance({
 }
 
 async function updateAttendance({
-  courseId, calendarId, studentId, attendId, attendVersion, userId,
+  courseId, calendarId, studentId, attendId, attendVersion, userId, sessionVersion,
   calendarStartAt, calendarEndAt, status, reason = '', correctionReason
 }) {
   const allowedStatuses = [
@@ -385,9 +339,7 @@ async function updateAttendance({
   }
 
   if (
-    typeof correctionReason !== 'string' ||
-    !correctionReason.trim() ||
-    correctionReason.trim().length > 255
+    !readReason(correctionReason)
   ) {
     return { ok: false, code: 'CORRECTION_REASON_REQUIRED' }
   }
@@ -398,70 +350,16 @@ async function updateAttendance({
     return { ok: false, code: 'REASON_REQUIRED' }
   }
 
-  const viewer = await getAttendanceViewer(userId)
-  if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-  const { isAdmin } = viewer
-
-  const allowedCalendarStatuses = isAdmin
-    ? [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED]
-    : [COURSE_SESSION_STATUS.SCHEDULED]
-
-  const target = await Calendar.findOne({
-    attributes: ['TeacherId'],
-    where: {
-      id: calendarId,
-      CourseId: courseId,
-      status: { [Op.in]: allowedCalendarStatuses }
-    },
-    include: [{
-      model: Teacher,
-      attributes: [],
-      ...(isAdmin ? {} : { where: { UserId: userId } }),
-      required: true
-    }],
-    raw: true
-  })
-
-  if (!target) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
-
-    const student = await Student.findByPk(studentId, {
-      ...locked, attributes: ['id']
-    })
-    const course = await Course.findByPk(courseId, {
-      ...locked, attributes: ['id', 'isActive']
-    })
-
-    const teacher = await Teacher.findOne({
-      ...locked,
-      attributes: ['id'],
-      where: {
-        id: target.TeacherId,
-        ...(isAdmin ? {} : { UserId: userId })
-      }
-    })
-
-    const calendar = await Calendar.findOne({
-      ...locked,
-      where: {
-        id: calendarId,
-        CourseId: courseId,
-        TeacherId: target.TeacherId
-      }
-    })
-
-    if (
-      !student || Number(course?.isActive) !== 1 || !teacher || !calendar ||
-      calendar.status !== COURSE_SESSION_STATUS.SCHEDULED ||
-      !(calendar.startAt instanceof Date) ||
-      !Number.isFinite(calendar.startAt.getTime()) ||
-      !(calendar.endAt instanceof Date) ||
-      !Number.isFinite(calendar.endAt.getTime()) ||
-      calendar.startAt >= calendar.endAt
-    ) {
+    const viewer = await getAttendanceViewer(userId, { transaction, sessionVersion })
+    if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+    const student = await Student.findByPk(studentId, { ...locked, attributes: ['id'] })
+    const course = await Course.findByPk(courseId, { ...locked, attributes: ['id', 'isActive'] })
+    const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
+      ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
+    if (!student || !attendancePermissions(viewer, calendar, course?.isActive).canUpdate) {
       return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
     }
 
@@ -552,7 +450,7 @@ async function getAttendanceHistory({
   const { isAdmin, teacherId } = viewer
 
   const calendar = await Calendar.findOne({
-    attributes: ['id', 'startAt', 'endAt'],
+    attributes: ['id', 'TeacherId', 'startAt', 'endAt', 'status'],
     where: {
       id: calendarId,
       CourseId: courseId,
@@ -581,7 +479,7 @@ async function getAttendanceHistory({
     nest: true
   })
 
-  if (!calendar) return null
+  if (!validSession(calendar) || (!isAdmin && calendar.TeacherId !== teacherId)) return null
 
   const attend = await Attend.findOne({
     attributes: ['id', 'status'],
@@ -601,11 +499,11 @@ async function getAttendanceHistory({
   if (!attend) return null
 
   const logs = await AuditLog.findAll({
-    attributes: ['id', 'actorId', 'before', 'after', 'reason', 'occurredAt'],
+    attributes: ['id', 'actorId', 'action', 'before', 'after', 'reason', 'occurredAt'],
     where: {
       entityType: 'Attend',
       entityId: attend.id,
-      action: 'update'
+      action: { [Op.in]: ['create', 'update'] }
     },
     order: [['id', 'DESC']],
     limit: 50,

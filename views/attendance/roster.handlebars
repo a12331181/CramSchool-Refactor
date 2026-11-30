@@ -6,6 +6,7 @@
 <p>課堂內容：{{calendar.content}}</p>
 <p class="text-muted">名單以本堂開始時間及選課有效期間判定；舊日期制紀錄沿用原有日期規則。</p>
 
+<p class="text-muted">教師點名時間為開始前 30 分鐘至結束後 30 分鐘；超時只能查閱歷史。管理員逾時補登須填寫原因。</p>
 <p id="roster-remaining" class="fw-semibold">待點名 {{remainingCount}} 位</p>
 <p id="attendance-feedback" role="status" aria-live="polite"></p>
 {{#if pendingCount}}
@@ -65,6 +66,10 @@
           <input id="attend-reason-{{this.id}}" name="reason" type="text" class="form-control form-control-sm" maxlength="255"
             placeholder="請假時必填">
 
+          {{#if this.lateReasonRequired}}
+          <label for="late-reason-{{this.id}}" class="mt-2">逾時補登原因</label>
+          <input id="late-reason-{{this.id}}" name="correctionReason" type="text" class="form-control form-control-sm" maxlength="255" required>
+          {{/if}}
           <button type="submit" class="btn btn-sm btn-primary mt-2">送出點名</button>
         </form>
         {{else}}

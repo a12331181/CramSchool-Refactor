@@ -46,7 +46,7 @@ module.exports = Object.freeze({
     CALENDAR_NOT_FOUND: '找不到這門課程的課堂。',
     CALENDAR_NOT_COMPLETABLE: '只有已排定的正式課堂可以標記完成。',
     CALENDAR_REQUIRES_REVIEW: '課堂的教師或時間資料需要先核對。',
-    CALENDAR_NOT_ENDED: '尚未到這堂課的結束時間。',
+    CALENDAR_NOT_ENDED: '課堂結束滿 30 分鐘且完成點名後才可結束場次。',
     ENROLLMENT_UNCONFIRMED: '學生的選課期間有缺漏或重疊，請先核對。',
     ATTEND_REQUIRES_REVIEW: '點名紀錄與選課資料需要先核對。',
     ATTEND_INCOMPLETE: `尚有 ${result.unmarkedCount} 位學生未點名，請先完成點名。`

@@ -1,6 +1,7 @@
 // 依台北日期、教室、教師或學生查詢課堂與今日點名進度。
 
 const { overlapWhere } = require('../utils/scheduleInterval')
+const { canEditScheduledSession } = require('../policies/sessionAccess')
 const { Op } = require('sequelize')
 
 const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend } = require('../models')
@@ -47,7 +48,7 @@ function display(row) {
     teacherName: row.Teacher?.name,
     label: labels[row.status] || '時間待補',
     cancelled: row.status === STATUS.CANCELLED,
-    canMove: row.status === STATUS.SCHEDULED,
+    canMove: canEditScheduledSession(row),
     roster: '/cramschool/attend/courses/' + row.CourseId + '/calendar/' + row.id + '/students'
   }
 }

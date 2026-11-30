@@ -89,14 +89,14 @@ test('tuition session preview uses exact eligibility, not the date alone', async
   assert.equal(result.ok, true); assert.deepEqual(result.calendars.map(c => c.id), [17]); assert.equal(result.billableCount, 1); assert.equal(result.baseAmount, 500)
 })
 test('attendance roster uses exact start to exclude late joiners and retain students withdrawn during class', async () => {
-  const session = { id: 5, CourseId: 1, startAt: time('16:00'), endAt: time('17:00'), status: 'scheduled', Teacher: { UserId: 9 }, Course: { id: 1, isActive: true } }
+  const session = { id: 5, CourseId: 1, TeacherId: 8, startAt: time('16:00'), endAt: time('17:00'), status: 'scheduled', Teacher: { UserId: 9 }, Course: { id: 1, isActive: true } }
   const membership = [row({ StudentId: 1, startsAt: time('15:00'), status: 'ended', endsOn: day, endsAt: time('16:15') }), row({ StudentId: 2, startsAt: time('16:15') }), row({ StudentId: 3, startsOn: null })]
   const { getAttendanceRoster } = load('attendanceService', {
     User: { findByPk: async () => ({ id: 9, isAdmin: true, isActive: true }) },
     Calendar: { findOne: async () => session }, Course: {}, Teacher: {},
     Enrollment: { findAll: async () => membership },
     Student: { findAll: async q => { const ids = q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]]; assert.deepEqual(ids, [1, 3]); return ids.map(id => ({ id })) } },
-    Attend: { findAll: async () => [{ id: 11, StudentId: 1, status: 'present' }] }
+    Attend: { findAll: async () => [{ id: 11, StudentId: 1, EnrollmentId: 1, status: 'present' }] }
   }, { './teacherService': {} })
   const result = await getAttendanceRoster({ courseId: 1, calendarId: 5, userId: 9 })
   assert.equal(result.pendingCount, 1); assert.deepEqual(result.students.map(r => [r.id, r.hasAttend, r.needsEnrollmentReview]), [[1,true,false],[3,false,true]])

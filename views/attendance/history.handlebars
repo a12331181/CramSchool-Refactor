@@ -4,13 +4,13 @@
 <p class="ws-context">{{referenceLabel course.courseNo course.name}} · {{referenceLabel student.studentNo student.name}}</p>
 <p>台北時間：{{startAtText}} ～ {{endAtText}}</p>
 <p>目前點名結果：{{currentStatusText}}</p>
-<p class="text-muted">顯示最近 50 筆已記錄的更正。</p>
+<p class="text-muted">顯示最近 50 筆已記錄的代點名及更正。</p>
 
 <div class="table-responsive">
   <table class="table table-bordered">
     <thead>
       <tr>
-        <th scope="col">更正時間（台北）</th>
+        <th scope="col">操作時間（台北）</th>
         <th scope="col">修改人</th>
         <th scope="col">修改前</th>
         <th scope="col">修改後</th>
@@ -38,7 +38,7 @@
       </tr>
       {{else}}
       <tr>
-        <td colspan="5">目前沒有已記錄的更正。</td>
+        <td colspan="5">目前沒有已記錄的代點名或更正。</td>
       </tr>
       {{/each}}
     </tbody>

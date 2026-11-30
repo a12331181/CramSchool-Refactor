@@ -4,7 +4,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -19,6 +19,8 @@ const { overlapWhere, blockedDates } = require('../utils/scheduleInterval')
 const { confirmationKey, confirmationAccepted, validEdit } = require('../utils/scheduleConflictConfirmation')
 const { findStudentConflicts } = require('./scheduleConflictService')
 const { getTeacherAccountInclude } = require('./teacherService')
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
+const { canEditScheduledSession, canCompleteScheduledSession } = require('../policies/sessionAccess')
 
 const { isAllowedSessionDuration } = require('../utils/sessionDuration')
 const { parseTaipeiDateTime, getTaipeiDate } = require('../utils/date')
@@ -98,10 +100,10 @@ async function createCourseSession(courseId, sessionData = {}) {
   if (!prepared.ok) return prepared
 
   const slot = { ...prepared.data, date: getTaipeiDate(prepared.data.startAt) }
-  return saveCourseSessions(courseId, [slot], { batch: false, conflictKey: sessionData.conflictKey, conflictReason: sessionData.conflictReason, actorId: sessionData.actorId, editing: sessionData.editing })
+  return saveCourseSessions(courseId, [slot], { batch: false, conflictKey: sessionData.conflictKey, conflictReason: sessionData.conflictReason, actorId: sessionData.actorId, actorSessionVersion: sessionData.actorSessionVersion, editing: sessionData.editing })
 }
 
-async function createCourseSessionBatch(courseId, { dates, startTime, endTime, teacherId, content, classroomId, conflictKey, conflictReason, actorId } = {}) {
+async function createCourseSessionBatch(courseId, { dates, startTime, endTime, teacherId, content, classroomId, conflictKey, conflictReason, actorId, actorSessionVersion } = {}) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) {
     return { ok: false, code: 'INVALID_COURSE_ID' }
   }
@@ -129,10 +131,17 @@ async function createCourseSessionBatch(courseId, { dates, startTime, endTime, t
     slots.push({ ...prepared.data, date })
   }
 
-  return saveCourseSessions(courseId, slots, { batch: true, conflictKey, conflictReason, actorId })
+  return saveCourseSessions(courseId, slots, { batch: true, conflictKey, conflictReason, actorId, actorSessionVersion })
 }
 
-async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflictReason, actorId, editing }) {
+async function currentAdmin(actorId, actorSessionVersion, transaction) {
+  if (!Number.isSafeInteger(actorId) || actorId < 1 || !Number.isSafeInteger(actorSessionVersion) || actorSessionVersion < 1) return false
+  const actor = await User.findByPk(actorId, { transaction, lock: transaction.LOCK.UPDATE,
+    attributes: ['id', 'isActive', 'isAdmin', 'sessionVersion'], raw: true })
+  return isEffectiveAdmin(actor) && actor.sessionVersion === actorSessionVersion
+}
+
+async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflictReason, actorId, actorSessionVersion, editing }) {
   if (!validEdit(editing)) return { ok: false, code: 'SESSION_CHANGED' }
   const driverTimezone = sequelize.options.dialectOptions?.timezone
 
@@ -149,8 +158,10 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
     // 先取得校務課表寫入鎖，再建立交易的讀取快照，以便檢查同時新增的其他班級。
     await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
+    // AccountWrites 也先鎖 User 再鎖 Teacher；在排課鎖內核對目前管理員與 Session Version。
+    if (!await currentAdmin(actorId, actorSessionVersion, transaction)) return { ok: false, code: 'FORBIDDEN' }
     const course = await Course.findByPk(courseId, {
-      attributes: ['id', 'isActive'],
+      attributes: ['id', 'isActive', 'TeacherId'],
       ...locked
     })
     if (!course) return { ok: false, code: 'COURSE_NOT_FOUND' }
@@ -166,12 +177,13 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
 
     const room = classroomId ? await Classroom.findByPk(classroomId, locked) : null
     if (classroomId && (!room || room.isActive !== true)) return { ok: false, code: 'INVALID_ROOM' }
-    let current
+    let current, beforeAssignment
     if (editing) {
       current = await Calendar.findOne({ where: { id: editing.id, CourseId: courseId }, ...locked })
-      if (!current || current.status !== COURSE_SESSION_STATUS.SCHEDULED || current.version !== editing.version ||
+      if (!canEditScheduledSession(current) || slots[0].startAt <= new Date() || current.version !== editing.version ||
           await Attend.count({ where: { CalendarId: current.id }, transaction }) ||
           await findIssuedSessionBill(courseId, current.id, transaction)) return { ok: false, code: 'SESSION_CHANGED' }
+      beforeAssignment = { TeacherId: current.TeacherId, startAt: current.startAt, endAt: current.endAt, version: current.version }
     }
     const conflicts = await Calendar.findAll({
       attributes: ['startAt', 'endAt'],
@@ -218,6 +230,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
 
     let id
     if (current) {
+      if (!canEditScheduledSession(current) || slots[0].startAt <= new Date()) return { ok: false, code: 'SESSION_CHANGED' }
       await current.update({ ...rows[0], version: current.version + 1 }, { transaction })
       id = current.id
     } else if (batch) {
@@ -227,6 +240,15 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
       id = calendar.id
     }
 
+    if (current && beforeAssignment.TeacherId !== teacherId) {
+      await AuditLog.create({ actorId, entityType: 'Calendar', entityId: id, action: 'teacher_reassigned',
+        before: beforeAssignment, after: { TeacherId: teacherId, startAt: rows[0].startAt, endAt: rows[0].endAt, version: current.version },
+        reason: '調整實際授課教師' }, { transaction })
+    } else if (!current && course.TeacherId !== teacherId) {
+      await AuditLog.create({ actorId, entityType: batch ? 'Course' : 'Calendar', entityId: batch ? courseId : id, action: 'substitute_assigned',
+        after: { courseId, ownerTeacherId: course.TeacherId, TeacherId: teacherId, slots: slots.map(s => ({ startAt: s.startAt, endAt: s.endAt })) },
+        reason: '安排代課教師' }, { transaction })
+    }
     if (warnings) await AuditLog.create({ actorId, entityType: 'Course', entityId: courseId, action: 'student_conflict_override', reason: conflictReason.trim(),
       after: { teacherId, classroomId, sessionId: id ?? null, slots: slots.map(s => ({ startAt: s.startAt, endAt: s.endAt })), conflicts: warnings.evidence } }, { transaction })
     if (room && !room.hasBeenUsed) await room.update({ hasBeenUsed: true }, { transaction })
@@ -254,7 +276,7 @@ function findIssuedSessionBill(courseId, calendarId, transaction) {
     })
 }
 
-async function cancelCourseSession(courseId, calendarId) {
+async function cancelCourseSession(courseId, calendarId, { actorId, actorSessionVersion } = {}) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) {
     return { ok: false, code: 'INVALID_COURSE_ID' }
   }
@@ -265,6 +287,7 @@ async function cancelCourseSession(courseId, calendarId) {
 
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    if (!await currentAdmin(actorId, actorSessionVersion, transaction)) return { ok: false, code: 'FORBIDDEN' }
     const course = await Course.findByPk(courseId, {
       attributes: ['id', 'isActive'],
       transaction,
@@ -303,16 +326,16 @@ async function cancelCourseSession(courseId, calendarId) {
       return { ok: false, code: 'CALENDAR_ALREADY_BILLED', billId: billedItem.TuitionBillId }
     }
 
-    await calendar.update(
-      { status: COURSE_SESSION_STATUS.CANCELLED },
-      { transaction }
-    )
+    await calendar.update({ status: COURSE_SESSION_STATUS.CANCELLED }, { transaction })
+    await AuditLog.create({ actorId, entityType: 'Calendar', entityId: calendar.id, action: 'session_cancelled',
+      before: { status: COURSE_SESSION_STATUS.SCHEDULED, TeacherId: calendar.TeacherId },
+      after: { status: COURSE_SESSION_STATUS.CANCELLED, TeacherId: calendar.TeacherId }, reason: '管理員取消課堂' }, { transaction })
 
     return { ok: true, changed: true }
   })
 }
 
-async function completeCourseSession(courseId, calendarId) {
+async function completeCourseSession(courseId, calendarId, { actorId, actorSessionVersion } = {}) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) {
     return { ok: false, code: 'INVALID_COURSE_ID' }
   }
@@ -323,6 +346,7 @@ async function completeCourseSession(courseId, calendarId) {
 
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    if (!await currentAdmin(actorId, actorSessionVersion, transaction)) return { ok: false, code: 'FORBIDDEN' }
     const locked = {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -373,7 +397,7 @@ async function completeCourseSession(courseId, calendarId) {
       return { ok: false, code: 'CALENDAR_REQUIRES_REVIEW' }
     }
 
-    if (calendar.endAt.getTime() > Date.now()) {
+    if (!canCompleteScheduledSession(calendar)) {
       return { ok: false, code: 'CALENDAR_NOT_ENDED' }
     }
 
@@ -493,7 +517,7 @@ async function getCourseCalendarData(courseId, scope) {
   const all = scope.admin || scope.ownedCourseIds.includes(courseId)
   const course = await Course.findOne({
     attributes: ['id', 'courseNo', 'name'],
-    where: { id: courseId, isActive: true },
+    where: { id: courseId },
     raw: true
   })
 

@@ -6,6 +6,7 @@ const responses = require('../constants/messages/timetable')
 const calendars = require('../services/calendarService')
 const schedule = require('../services/timetableService')
 const { resourceScope, canReadStudent } = require('../policies/resourceScope')
+const { canEditScheduledSession } = require('../policies/sessionAccess')
 const { readPositiveId } = require('../utils/formNumbers')
 
 const { getTaipeiDate, parseTaipeiDateTime, formatTaipeiDateTime } = require('../utils/date')
@@ -74,7 +75,7 @@ async function editSession(req, res) {
   const { courseId, sessionId } = req.params
   const form = await calendars.getCreateCourseSessionFormData(Number(courseId))
   const row = await schedule.getSessionForEdit(courseId, sessionId)
-  if (!form.ok || !row?.startAt || !row.endAt)
+  if (!form.ok || !canEditScheduledSession(row))
     return sendPageError(res, 404, responses.editSessionNotFoundSession)
   return res.render('admin/calendars/create', {
     ...form,
@@ -102,7 +103,7 @@ async function moveSession(req, res) {
     content: b.content,
     teacherId: Number(b.teacherId),
     classroomId: b.classroomId ? Number(b.classroomId) : null,
-    conflictKey: b.conflictKey, conflictReason: b.conflictReason, actorId: req.user.id,
+    conflictKey: b.conflictKey, conflictReason: b.conflictReason, actorId: req.user.id, actorSessionVersion: req.user.sessionVersion,
     editing: { id: Number(req.params.sessionId), version: Number(b.version) }
   })
   if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)

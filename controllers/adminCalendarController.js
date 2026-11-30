@@ -8,6 +8,7 @@ const responses = require('../constants/messages/adminCalendar')
 const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 
 const calendarService = require('../services/calendarService')
+const { canCompleteScheduledSession } = require('../policies/sessionAccess')
 
 const { formatTaipeiDateTime, getTaipeiDate, parseTaipeiDateTime } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
@@ -81,7 +82,7 @@ const adminCalendarController = {
       startTime: body.startTime,
       endTime: body.endTime,
       teacherId: typeof body.teacherId === 'string' ? Number(body.teacherId) : NaN,
-      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id,
+      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id, actorSessionVersion: req.user.sessionVersion,
       content: body.content
     })
     if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)
@@ -152,11 +153,7 @@ const adminCalendarController = {
 
       canCancel: calendar.status === COURSE_SESSION_STATUS.SCHEDULED,
 
-      canComplete:
-        calendar.status === COURSE_SESSION_STATUS.SCHEDULED &&
-        calendar.endAt instanceof Date &&
-        Number.isFinite(calendar.endAt.getTime()) &&
-        calendar.endAt.getTime() <= Date.now(),
+      canComplete: canCompleteScheduledSession(calendar),
 
       startAtText:
         formatTaipeiDateTime(calendar.startAt) ?? '待核對',
@@ -227,7 +224,7 @@ const adminCalendarController = {
       startAt: body.startAt,
       endAt: body.endAt,
       teacherId,
-      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id,
+      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id, actorSessionVersion: req.user.sessionVersion,
       content: body.content
     })
     if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)
@@ -299,7 +296,7 @@ const adminCalendarController = {
 
     const result = await calendarService.completeCourseSession(
       courseId,
-      calendarId
+      calendarId, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion }
     )
 
     if (!result.ok) {
@@ -333,7 +330,7 @@ const adminCalendarController = {
   cancelCourseSession: async (req, res) => {
     const courseId = Number(req.params.courseId)
     const calendarId = Number(req.params.sessionId)
-    const result = await calendarService.cancelCourseSession(courseId, calendarId)
+    const result = await calendarService.cancelCourseSession(courseId, calendarId, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
 
     if (['INVALID_COURSE_ID', 'INVALID_CALENDAR_ID'].includes(result.code)) {
       return sendPageError(res, 400, responses.cancelCourseSessionInvalidCourseSession)

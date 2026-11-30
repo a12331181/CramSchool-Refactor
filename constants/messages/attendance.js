@@ -3,7 +3,8 @@ const common = require('./common')
 module.exports = Object.freeze({
   recordAttendanceErrors: {
     INVALID_INPUT: common.INVALID_INPUT,
-    CALENDAR_UNAVAILABLE: '找不到可登記的課堂。',
+    CALENDAR_UNAVAILABLE: '找不到可登記的課堂、授課資格已變更或不在點名時間內。',
+    CORRECTION_REASON_REQUIRED: '逾時代點名必須填寫補登原因。',
     CALENDAR_CHANGED: '上課時間已變更，請核對後再登記。',
     ENROLLMENT_UNCONFIRMED: '學生在本堂開始時的選課期間無法確認，請先核對。',
     INVALID_STATUS: common.INVALID_STATUS,
@@ -16,7 +17,7 @@ module.exports = Object.freeze({
     INVALID_REASON: common.INVALID_REASON,
     REASON_REQUIRED: common.REASON_REQUIRED,
     CORRECTION_REASON_REQUIRED: '請填寫 255 字以內的更正原因。',
-    CALENDAR_UNAVAILABLE: '這堂課目前無法更正，請回首頁確認。',
+    CALENDAR_UNAVAILABLE: '這堂課目前無法更正，請確認授課資格及點名時間。',
     CALENDAR_CHANGED: '上課時間已變更，請重新核對。',
     ATTEND_NOT_FOUND: '找不到這筆點名紀錄。',
     ATTEND_REQUIRES_REVIEW: '這筆舊紀錄需要先核對。',
