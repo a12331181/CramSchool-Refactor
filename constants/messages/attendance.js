@@ -5,7 +5,7 @@ module.exports = Object.freeze({
     INVALID_INPUT: common.INVALID_INPUT,
     CALENDAR_UNAVAILABLE: '找不到可登記的課堂。',
     CALENDAR_CHANGED: '上課時間已變更，請核對後再登記。',
-    ENROLLMENT_UNCONFIRMED: '學生當天的選課期間無法確認，請先核對。',
+    ENROLLMENT_UNCONFIRMED: '學生在本堂開始時的選課期間無法確認，請先核對。',
     INVALID_STATUS: common.INVALID_STATUS,
     INVALID_REASON: common.INVALID_REASON,
     REASON_REQUIRED: common.REASON_REQUIRED

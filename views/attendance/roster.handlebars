@@ -4,7 +4,7 @@
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
 <p>台北時間：{{startAtText}} ～ {{endAtText}}</p>
 <p>課堂內容：{{calendar.content}}</p>
-<p class="text-muted">名單以 {{calendarDate}} 的選課期間判定。</p>
+<p class="text-muted">名單以本堂開始時間及選課有效期間判定；舊日期制紀錄沿用原有日期規則。</p>
 
 <p id="roster-remaining" class="fw-semibold">待點名 {{remainingCount}} 位</p>
 <p id="attendance-feedback" role="status" aria-live="polite"></p>
@@ -114,7 +114,7 @@
     </tr>
     {{else}}
     <tr>
-      <td colspan="5">目前沒有日期已確認的學生。</td>
+      <td colspan="5">目前沒有可顯示的學生。</td>
     </tr>
     {{/each}}
   </tbody>

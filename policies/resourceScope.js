@@ -1,20 +1,15 @@
 // 由伺服器認證身分建立查閱範圍；缺少教師關聯時不授權任何學生。
-const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
 const { isEffectiveAdmin, isEnabled } = require('../utils/accountLifecycle')
-const { getConfirmedSessionEnrollment } = require('../services/courseSessionEnrollmentRules')
+const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('../services/courseSessionEnrollmentRules')
 
 function eligiblePairs(rows, day) {
   const groups = new Map()
   for (const row of rows) {
-    if (!['active', 'ended'].includes(row.status) || (row.startsOn && row.startsOn > day) || (row.endsOn && row.endsOn <= day)) continue
     const key = `${row.CourseId}:${row.StudentId}`
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key).push(row)
   }
-  return [...groups.values()].filter(group => {
-    const row = getConfirmedSessionEnrollment(group)
-    return row && isTaipeiDateKey(row.startsOn) && (row.endsOn == null || isTaipeiDateKey(row.endsOn))
-  }).map(group => group[0])
+  return [...groups.values()].map(group => getConfirmedSessionEnrollment(group, day)).filter(Boolean)
 }
 
 function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Attend, MakeupLesson, Student }) {
@@ -35,9 +30,9 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Attend
     const valid = sessions.filter(s => s.startAt instanceof Date && s.endAt instanceof Date && s.startAt < s.endAt && s.endAt > now)
     scope.substituteCourseIds = [...new Set(valid.map(s => s.CourseId))]
     const courseIds = [...new Set([...active, ...scope.substituteCourseIds])]
-    const rows = courseIds.length ? await Enrollment.findAll({ attributes: ['CourseId', 'StudentId', 'status', 'startsOn', 'endsOn'], where: { CourseId: courseIds }, raw: true }) : []
-    const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), getTaipeiDate(now)).filter(r => r.status === 'active')
-    for (const session of valid.filter(s => !active.includes(s.CourseId))) pairs.push(...eligiblePairs(rows.filter(r => r.CourseId === session.CourseId), getTaipeiDate(session.startAt)))
+    const rows = courseIds.length ? await Enrollment.findAll({ attributes: ['CourseId', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS], where: { CourseId: courseIds }, raw: true }) : []
+    const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), now).filter(r => r.status === 'active')
+    for (const session of valid.filter(s => !active.includes(s.CourseId))) pairs.push(...eligiblePairs(rows.filter(r => r.CourseId === session.CourseId), session.startAt))
     if (valid.length) {
       const byId = new Map(valid.map(s => [s.id, s]))
       const makeups = await MakeupLesson.findAll({ attributes: ['TargetCalendarId'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['StudentId'], where: { status: 'excused' }, required: true }], raw: true, nest: true })

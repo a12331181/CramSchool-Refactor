@@ -27,6 +27,9 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: true
     },
 
+    startsAt: { type: DataTypes.DATE(3), allowNull: true },
+    endsAt: { type: DataTypes.DATE(3), allowNull: true },
+
     status: {
       type: DataTypes.STRING(10),
       allowNull: false,

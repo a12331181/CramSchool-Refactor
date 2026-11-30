@@ -7,43 +7,11 @@ const { Attend, Calendar, Course, Enrollment, Student, sequelize } = require('..
 const ATTEND_STATUS = require('../constants/attendStatus')
 const { COURSE_TYPES, COURSE_PRICING_FIELDS, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
-const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 
 const { parseTaipeiDateTime, getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
-function getTuitionEnrollmentStateForMonth(row, { monthStart, nextMonthStart }) {
-  const isKnownDate = value =>
-    typeof value === 'string' &&
-    parseTaipeiDateTime(`${value}T00:00`) !== null
-
-  const { startsOn, endsOn, status } = row
-  const startKnown = isKnownDate(startsOn)
-  const endKnown = isKnownDate(endsOn)
-
-  if (startKnown && endKnown && startsOn > endsOn) return 'requires_review'
-  if (startKnown && endKnown && startsOn === endsOn) return 'outside_month'
-
-  if (
-    (startKnown && startsOn >= nextMonthStart) ||
-    (endKnown && endsOn <= monthStart)
-  ) {
-    return 'outside_month'
-  }
-
-  const validStatus =
-    status === ENROLLMENT_STATUS.ACTIVE || status === ENROLLMENT_STATUS.ENDED
-
-  if (
-    !validStatus ||
-    !startKnown ||
-    (endsOn !== null && !endKnown) ||
-    (status === ENROLLMENT_STATUS.ENDED && !endKnown)
-  ) {
-    return 'requires_review'
-  }
-
-  return 'in_month'
-}
+const { getMonthEnrollmentState, getSessionEnrollmentState, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const getTuitionEnrollmentStateForMonth = getMonthEnrollmentState
 
 async function getTuitionEnrollmentsForMonth({ courseId, studentId, billingMonth } = {}, transaction) {
   if (![courseId, studentId].every(id => Number.isSafeInteger(id) && id > 0)) {
@@ -54,7 +22,7 @@ async function getTuitionEnrollmentsForMonth({ courseId, studentId, billingMonth
   if (!range) return { ok: false, code: 'INVALID_BILLING_MONTH' }
 
   const rows = await Enrollment.findAll({
-    attributes: ['id', 'startsOn', 'endsOn', 'status'],
+    attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
     where: { CourseId: courseId, StudentId: studentId },
     raw: true,
     transaction
@@ -143,10 +111,7 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
     }
 
     const calendarDate = getTaipeiDate(calendar.startAt)
-    const matched = enrollments.filter(({ startsOn, endsOn }) =>
-      startsOn <= calendarDate &&
-      (endsOn === null || endsOn > calendarDate)
-    )
+    const matched = enrollments.filter(row => getSessionEnrollmentState(row, calendar.startAt) === 'eligible')
 
     if (matched.length === 0) continue
 

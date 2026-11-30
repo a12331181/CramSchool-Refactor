@@ -13,7 +13,7 @@ const TEACHER_STATUS = require('../constants/teacherStatus')
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
-const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { overlapWhere, blockedDates } = require('../utils/scheduleInterval')
 const { confirmationKey, confirmationAccepted, validEdit } = require('../utils/scheduleConflictConfirmation')
@@ -396,8 +396,6 @@ async function completeCourseSession(courseId, calendarId) {
 }
 
 async function checkCourseSessionAttendance({ calendar, transaction }) {
-  const calendarDate = getTaipeiDate(calendar.startAt)
-
   const locked = {
     transaction,
     lock: transaction.LOCK.UPDATE,
@@ -406,20 +404,20 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
 
   const enrollments = await Enrollment.findAll({
     ...locked,
-    attributes: ['id', 'StudentId', 'startsOn', 'endsOn', 'status'],
+    attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
     where: {
       CourseId: calendar.CourseId,
-      ...getCandidateEnrollmentWhere(calendarDate)
+      ...getCandidateEnrollmentWhere(calendar.startAt, Op)
     }
   })
 
   const enrollmentByStudentId = new Map()
 
-  for (const enrollment of enrollments) {
+  for (const enrollment of candidateEnrollments(enrollments, calendar.startAt)) {
     if (
       !Number.isSafeInteger(enrollment.StudentId) ||
       enrollment.StudentId < 1 ||
-      !isConfirmedSessionEnrollment(enrollment) ||
+      !isConfirmedSessionEnrollment(enrollment, calendar.startAt) ||
       enrollmentByStudentId.has(enrollment.StudentId)
     ) {
       return {

@@ -8,9 +8,11 @@ const { Enrollment, Student, Course, sequelize } = require('../models')
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
-const { getTaipeiDate } = require('../utils/date')
+const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 
 async function addEnrollment({ studentId, courseId }) {
+  assertEnrollmentUtc(sequelize)
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
@@ -55,9 +57,10 @@ async function addEnrollment({ studentId, courseId }) {
       return { allowed: true, created: false }
     }
 
-    const startsOn = getTaipeiDate()
+    const startsAt = new Date()
+    const startsOn = getTaipeiDate(startsAt)
 
-    // 新期間為 [今天, 無限期)，舊期間必須已在今天或之前結束。
+    // 新期間從實際操作時間開始；舊日期制結束日仍沿用原有不含當日規則。
     const historyNeedsReview = await Enrollment.findOne({
       attributes: ['id'],
       where: {
@@ -66,7 +69,8 @@ async function addEnrollment({ studentId, courseId }) {
         status: ENROLLMENT_STATUS.ENDED,
         [Op.or]: [
           { endsOn: null },
-          { endsOn: { [Op.gt]: startsOn } }
+          { endsOn: { [Op.gt]: startsOn } },
+          { endsAt: { [Op.gt]: startsAt } }
         ]
       },
       transaction
@@ -84,7 +88,9 @@ async function addEnrollment({ studentId, courseId }) {
       StudentId: studentId,
       CourseId: courseId,
       startsOn,
+      startsAt,
       endsOn: null,
+      endsAt: null,
       status: ENROLLMENT_STATUS.ACTIVE
     }, { transaction })
 
@@ -93,6 +99,7 @@ async function addEnrollment({ studentId, courseId }) {
 }
 
 async function removeEnrollment({ studentId, courseId, enrollmentId }) {
+  assertEnrollmentUtc(sequelize)
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const student = await Student.findByPk(studentId, {
@@ -129,14 +136,16 @@ async function removeEnrollment({ studentId, courseId, enrollmentId }) {
       return { removed: false, reason: 'ENROLLMENT_NOT_ACTIVE' }
     }
 
-    const endsOn = getTaipeiDate()
+    const endsAt = new Date()
+    const endsOn = getTaipeiDate(endsAt)
 
-    if (enrollment.startsOn && enrollment.startsOn > endsOn) {
+    if ((enrollment.startsOn && enrollment.startsOn > endsOn) || (enrollment.startsAt && enrollment.startsAt > endsAt)) {
       return { removed: false, reason: 'INVALID_END_DATE' }
     }
 
     await enrollment.update({
       endsOn,
+      endsAt,
       status: ENROLLMENT_STATUS.ENDED
     }, { transaction })
 
@@ -152,7 +161,7 @@ async function getEnrollmentPage(studentId) {
       as: 'EnrolledCourses',
       attributes: ['id'],
       through: {
-        attributes: ['id'],
+        attributes: ['id', 'startsOn', 'startsAt'],
         where: { status: ENROLLMENT_STATUS.ACTIVE }
       }
     }]
@@ -162,15 +171,13 @@ async function getEnrollmentPage(studentId) {
     return null
   }
 
-  const enrollmentIds = new Map(
-    student.EnrolledCourses.map(course => [course.id, course.Enrollment.id])
-  )
+  const memberships = new Map(student.EnrolledCourses.map(course => [course.id, course.Enrollment]))
 
   const courses = await Course.findAll({
     where: {
       [Op.or]: [
         { isActive: true },
-        { id: { [Op.in]: [...enrollmentIds.keys()] } }
+        { id: { [Op.in]: [...memberships.keys()] } }
       ]
     },
     attributes: ['id', 'courseNo', 'name', 'isActive'],
@@ -182,8 +189,9 @@ async function getEnrollmentPage(studentId) {
     student: { id: student.id, name: student.name, studentNo: student.studentNo },
     courses: courses.map(course => ({
       ...course,
-      isEnrolled: enrollmentIds.has(course.id),
-      enrollmentId: enrollmentIds.get(course.id) ?? null
+      isEnrolled: memberships.has(course.id),
+      enrollmentId: memberships.get(course.id)?.id ?? null,
+      effectiveStart: formatTaipeiDateTime(memberships.get(course.id)?.startsAt) || (memberships.get(course.id)?.startsOn ? `${memberships.get(course.id).startsOn}（舊日期制）` : '時間待核對')
     }))
   }
 }

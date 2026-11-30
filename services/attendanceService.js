@@ -7,9 +7,8 @@ const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, 
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
-const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 
-const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
 const { getTeacherAccountInclude } = require('./teacherService')
 
 const { getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
@@ -154,16 +153,16 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   const calendarDate = getTaipeiDate(calendar.startAt)
 
   const enrollments = await Enrollment.findAll({
-    attributes: ['StudentId', 'startsOn', 'endsOn', 'status'],
+    attributes: ['StudentId', ...ENROLLMENT_PERIOD_FIELDS],
     where: {
       CourseId: courseId,
-      ...getCandidateEnrollmentWhere(calendarDate)
+      ...getCandidateEnrollmentWhere(calendar.startAt, Op)
     },
     raw: true
   })
 
   const enrollmentsByStudent = new Map()
-  for (const enrollment of enrollments) {
+  for (const enrollment of candidateEnrollments(enrollments, calendar.startAt)) {
     const candidates = enrollmentsByStudent.get(enrollment.StudentId) ?? []
     candidates.push(enrollment)
     enrollmentsByStudent.set(enrollment.StudentId, candidates)
@@ -171,7 +170,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 
   const pendingIds = new Set(
     [...enrollmentsByStudent]
-      .filter(([, candidates]) => !getConfirmedSessionEnrollment(candidates))
+      .filter(([, candidates]) => !getConfirmedSessionEnrollment(candidates, calendar.startAt))
       .map(([studentId]) => studentId)
   )
   const students = enrollmentsByStudent.size === 0
@@ -318,19 +317,17 @@ async function recordAttendance({
 
       if (existing) return { ok: true, created: false }
 
-      const calendarDate = getTaipeiDate(calendar.startAt)
       const enrollments = await Enrollment.findAll({
         ...locked,
-        attributes: ['id', 'startsOn', 'endsOn', 'status'],
+        attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
         where: {
           StudentId: studentId,
           CourseId: courseId,
-          ...getCandidateEnrollmentWhere(calendarDate)
-        },
-        limit: 2
+          ...getCandidateEnrollmentWhere(calendar.startAt, Op)
+        }
       })
 
-      const enrollment = getConfirmedSessionEnrollment(enrollments)
+      const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
       if (!enrollment) {
         return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
       }
@@ -498,28 +495,13 @@ async function updateAttendance({
       return { ok: false, code: 'VERSION_CONFLICT' }
     }
 
-    const calendarDate = getTaipeiDate(calendar.startAt)
-    const enrollment = await Enrollment.findOne({
+    const enrollments = await Enrollment.findAll({
       ...locked,
-      attributes: ['id'],
-      where: {
-        id: attend.EnrollmentId,
-        StudentId: studentId,
-        CourseId: courseId,
-        startsOn: { [Op.lte]: calendarDate },
-        [Op.or]: [
-          { status: ENROLLMENT_STATUS.ACTIVE, endsOn: null },
-          {
-            status: {
-              [Op.in]: [ENROLLMENT_STATUS.ACTIVE, ENROLLMENT_STATUS.ENDED]
-            },
-            endsOn: { [Op.gt]: calendarDate }
-          }
-        ]
-      }
+      attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
+      where: { StudentId: studentId, CourseId: courseId, ...getCandidateEnrollmentWhere(calendar.startAt, Op) }
     })
-
-    if (!enrollment) {
+    const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
+    if (!enrollment || enrollment.id !== attend.EnrollmentId) {
       return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
     }
 

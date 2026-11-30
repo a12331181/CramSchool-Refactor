@@ -3,17 +3,17 @@ const { Op } = require('sequelize')
 const { Enrollment, Calendar, Student, Course, MakeupLesson, Attend } = require('../models')
 const STATUS = require('../constants/courseSessionStatus')
 const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
-const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { formatTaipeiDateTime } = require('../utils/date')
 const { overlapWhere } = require('../utils/scheduleInterval')
 
 async function rosterIds(courseId, startAt, calendarId, transaction) {
-  const rows = await Enrollment.findAll({ where: { CourseId: courseId, ...getCandidateEnrollmentWhere(getTaipeiDate(startAt)) }, raw: true, transaction })
+  const rows = await Enrollment.findAll({ where: { CourseId: courseId, ...getCandidateEnrollmentWhere(startAt, Op) }, raw: true, transaction })
   const grouped = new Map()
   for (const row of rows) {
     if (!grouped.has(row.StudentId)) grouped.set(row.StudentId, [])
     grouped.get(row.StudentId).push(row)
   }
-  const ids = new Set([...grouped].filter(([, group]) => getConfirmedSessionEnrollment(group)).map(([id]) => id))
+  const ids = new Set([...grouped].filter(([, group]) => getConfirmedSessionEnrollment(group, startAt)).map(([id]) => id))
   if (calendarId) {
     const makeups = await MakeupLesson.findAll({ attributes: ['id'], where: { TargetCalendarId: calendarId, state: { [Op.in]: ['scheduled', 'completed'] } },
       include: [{ model: Attend, attributes: ['StudentId'], where: { status: 'excused' }, required: true }], raw: true, nest: true, transaction })

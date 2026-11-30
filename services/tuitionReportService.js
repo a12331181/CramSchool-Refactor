@@ -263,7 +263,7 @@ async function getStudentTuitionHistory({ courseId, studentId } = {}) {
 
 function getCourseEnrollments(courseIds, transaction) {
   return Enrollment.findAll({
-    attributes: ['CourseId', 'StudentId', 'startsOn', 'endsOn', 'status'],
+    attributes: ['CourseId', 'StudentId', 'startsOn', 'endsOn', 'startsAt', 'endsAt', 'status'],
     where: { CourseId: { [Op.in]: courseIds } },
     raw: true,
     transaction

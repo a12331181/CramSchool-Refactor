@@ -28,15 +28,8 @@ function rangeFor(day, mode) {
   return { start, length, end: shiftDay(start, length) }
 }
 
-function approvedOn(rows, day) {
-  return getConfirmedSessionEnrollment(
-    rows.filter(
-      row =>
-        ['active', 'ended'].includes(row.status) &&
-        (!row.startsOn || row.startsOn <= day) &&
-        (!row.endsOn || row.endsOn > day)
-    )
-  )
+function approvedOn(rows, session) {
+  return getConfirmedSessionEnrollment(rows, session)
 }
 
 function display(row) {
@@ -85,7 +78,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
         ...(courseId && { CourseId: courseId }),
         [Op.and]: [
           { [Op.or]: [{ startsOn: null }, { startsOn: { [Op.lt]: range.end } }] },
-          { [Op.or]: [{ endsOn: null }, { endsOn: { [Op.gt]: range.start } }] }
+          { [Op.or]: [{ endsOn: null }, { endsOn: { [Op.gte]: range.start } }] }
         ]
       },
       raw: true
@@ -115,7 +108,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
   const visible = (row, date) =>
     !studentId || makeups.has(row.id) || approvedOn(membership.get(row.CourseId) || [], date)
   const sessions = rows
-    .filter(row => visible(row, getTaipeiDate(row.startAt)))
+    .filter(row => visible(row, row.startAt))
     .map(row => {
       const session = display(row)
       return makeups.has(row.id) ? { ...session, label: '補課 · ' + session.label } : session
@@ -175,7 +168,7 @@ async function getTodaySessions(user) {
     Enrollment.findAll({
       where: {
         CourseId: [...new Set(sessions.map(row => row.CourseId))],
-        [Op.or]: [...new Set(sessions.map(row => row.startDay))].map(getCandidateEnrollmentWhere)
+        [Op.or]: [...new Set(sessions.map(row => row.startDay))].map(day => getCandidateEnrollmentWhere(day, Op))
       },
       raw: true
     }),
@@ -195,7 +188,7 @@ async function getTodaySessions(user) {
       attendance.filter(entry => entry.CalendarId === row.id).map(entry => entry.StudentId)
     )
     const count = [...expected].filter(
-      ([id, rows]) => approvedOn(rows, row.startDay) && !marked.has(id)
+      ([id, rows]) => approvedOn(rows, row.startAt) && !marked.has(id)
     ).length
     return {
       ...row,

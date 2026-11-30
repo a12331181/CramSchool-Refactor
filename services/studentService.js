@@ -10,7 +10,7 @@ const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
-const { getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS, assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
@@ -177,15 +177,17 @@ async function updateStudent(studentId, studentData) {
       }
     }
 
-    const endsOn = getTaipeiDate()
+    const endsAt = new Date()
+    const endsOn = getTaipeiDate(endsAt)
 
     if (studentData.status === STUDENT_STATUS.LEFT) {
+      assertEnrollmentUtc(sequelize)
       const futureEnrollment = await Enrollment.findOne({
         attributes: ['id'],
         where: {
           StudentId: studentId,
           status: ENROLLMENT_STATUS.ACTIVE,
-          startsOn: { [Op.gt]: endsOn }
+          [Op.or]: [{ startsOn: { [Op.gt]: endsOn } }, { startsAt: { [Op.gt]: endsAt } }]
         },
         transaction
       })
@@ -223,6 +225,7 @@ async function updateStudent(studentId, studentData) {
     if (studentData.status === STUDENT_STATUS.LEFT) {
       await Enrollment.update({
         endsOn,
+        endsAt,
         status: ENROLLMENT_STATUS.ENDED
       }, {
         where: {
@@ -392,7 +395,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
       order: [['startAt', 'DESC'], ['id', 'DESC']]
     }),
     Enrollment.findAll({
-      attributes: ['startsOn', 'endsOn', 'status'],
+      attributes: ENROLLMENT_PERIOD_FIELDS,
       where: {
         CourseId: courseId,
         StudentId: studentId,
@@ -417,12 +420,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     if (!attend) {
       if (isCancelled || endAt.getTime() > now) continue
 
-      const sessionDate = getTaipeiDate(startAt)
-      const candidates = enrollments.filter(({ startsOn, endsOn }) =>
-        (startsOn == null || startsOn <= sessionDate) &&
-        (endsOn == null || endsOn > sessionDate)
-      )
-      if (!getConfirmedSessionEnrollment(candidates)) continue
+      if (!getConfirmedSessionEnrollment(enrollments, startAt)) continue
     }
 
     attends.push({

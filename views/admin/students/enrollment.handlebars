@@ -3,6 +3,7 @@
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel student.studentNo student.name}}</p>
 <h2>現有課程列表</h2>
+<p>新選課及退選以系統收到並鎖定資料後的實際時間生效；已開始的課堂不因新選課自動加入，退選前已開始的課堂仍保留。</p>
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">
       <thead>
@@ -22,6 +23,7 @@
           </td>
           <td class="ws-cell-actions" data-label="選課操作">
             {{#if this.isEnrolled }}
+              <span>生效：{{this.effectiveStart}}</span>
               <form action="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls?_method=DELETE"}}" method="POST" class="ws-inline">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
                 <input type="hidden" name="enrollmentId" value="{{this.enrollmentId}}">
