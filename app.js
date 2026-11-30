@@ -24,7 +24,6 @@ const app = express()
 app.disable('x-powered-by')
 app.use(requestContext)
 app.use(securityHeaders({ production: runtime.secureCookie }))
-app.locals.maxMoneyAmount = require('./constants/money').MAX_MONEY_AMOUNT
 app.locals.imageAccept = IMAGE_ACCEPT
 app.use('/assets/workspace', express.static(path.join(__dirname, 'public', 'workspace')))
 app.use(noStore)

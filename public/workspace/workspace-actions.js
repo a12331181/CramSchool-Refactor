@@ -9,3 +9,23 @@ document.addEventListener('change', event => {
 document.addEventListener('click', event => {
   if (event.target.closest('[data-print]')) window.print()
 })
+
+// 計費方式切換不得沿用另一種計費單位的價格；伺服器也驗證獨立欄位。
+const billingType = document.querySelector('[data-original-billing-type]')
+if (billingType) {
+  const oldPrice = document.getElementById('price')
+  const newPrice = document.getElementById('changed-type-price')
+  const group = document.getElementById('changed-type-price-group')
+  const synchronize = () => {
+    const changed = billingType.value !== billingType.dataset.originalBillingType
+    document.getElementById('original-price-group').hidden = changed
+    oldPrice.disabled = changed
+    oldPrice.required = !changed
+    newPrice.value = ''
+    newPrice.disabled = !changed
+    newPrice.required = changed
+    group.hidden = !changed
+  }
+  billingType.addEventListener('change', synchronize)
+  synchronize()
+}

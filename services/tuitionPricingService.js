@@ -5,7 +5,7 @@ const { Op } = require('sequelize')
 const { Attend, Calendar, Course, Enrollment, Student, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
-const { COURSE_TYPES, COURSE_PRICING_FIELDS } = require('../constants/courseOptions')
+const { COURSE_TYPES, COURSE_PRICING_FIELDS, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 
@@ -232,7 +232,7 @@ async function priceCourseSessions(course, studentId, result, transaction) {
     return { ok: false, code: 'INVALID_BILLING_TYPE' }
   }
 
-  if (!Number.isSafeInteger(course.price) || course.price < 0) {
+  if (!Number.isSafeInteger(course.price) || course.price < 0 || course.price > MAX_COURSE_PRICE) {
     return { ok: false, code: 'INVALID_PRICE' }
   }
 

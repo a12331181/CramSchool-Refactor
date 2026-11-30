@@ -18,6 +18,7 @@ function readCourseSettings(body) {
     time: body.time,
     type: body.type,
     price: readUnsignedInteger(body.price),
+    changedTypePrice: readUnsignedInteger(body.changedTypePrice),
     teacherId: readUnsignedInteger(body.teacherId)
   }
 }

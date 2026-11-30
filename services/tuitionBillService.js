@@ -8,9 +8,9 @@ const { Op, Transaction, UniqueConstraintError, ValidationError } = require('seq
 const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionLeaveReview, Payment, AuditLog, User, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
-const { COURSE_TYPES } = require('../constants/courseOptions')
+const { COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
-const { MAX_EXTRA_FEE_QUANTITY, MAX_EXTRA_FEE_BILL_AMOUNT } = require('../constants/extraFeeLimits')
+const { MAX_EXTRA_FEE_QUANTITY, MAX_EXTRA_FEE_PRICE, MAX_EXTRA_FEE_BILL_AMOUNT } = require('../constants/extraFeeLimits')
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const {
   MAX_TUITION_BILL_VERSION,
@@ -69,7 +69,7 @@ function buildDraftCourseFeeItems(preview) {
         Number.isSafeInteger(value) && value >= 0
       ) ||
       quantity > MAX_UNSIGNED_INT ||
-      unitPrice > MAX_TUITION_BILL_ITEM_AMOUNT ||
+      unitPrice > MAX_COURSE_PRICE ||
       baseAmount > MAX_TUITION_BILL_ITEM_AMOUNT ||
       baseAmount !== quantity * unitPrice
     ) {
@@ -806,7 +806,8 @@ async function addTuitionBillExtraFee({ billId, extraFeeId, quantity, billVersio
     const totalAmount = bill.totalAmount + amount
 
     if (
-      !Number.isInteger(bill.totalAmount) || bill.totalAmount < 0 ||
+      !Number.isSafeInteger(bill.totalAmount) || bill.totalAmount < 0 ||
+      !Number.isSafeInteger(totalAmount) || amount > MAX_TUITION_BILL_ITEM_AMOUNT ||
       totalAmount > MAX_EXTRA_FEE_BILL_AMOUNT ||
       billVersion >= MAX_TUITION_BILL_VERSION
     ) {
@@ -1689,7 +1690,7 @@ function isUsableBillExtraFee(fee) {
     fee.name.trim() !== '' &&
     Number.isInteger(fee.price) &&
     fee.price > 0 &&
-    fee.price <= MAX_EXTRA_FEE_BILL_AMOUNT
+    fee.price <= MAX_EXTRA_FEE_PRICE
 }
 
 module.exports = {

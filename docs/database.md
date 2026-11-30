@@ -45,3 +45,7 @@ Sequelize managed transaction，所有相關 query 明確傳 transaction；有�
 無異常才執行 `npx sequelize-cli db:migrate --env test`，再執行相同環境的 `npm run db:check-core`，預期 issues 與 additions 均為空。新增至多 11 個 RESTRICT FK（Enrollments、Calendars、Attends、Diaries、Meetings）及 Teachers.UserId 唯一索引；既有等價約束保留，選課及點名已存在的 NOT NULL/unique 不重建。Model 同步宣告相關約束。保留可為 NULL 的歷史關聯，不刪除或自動補寫資料；RecordAttachments 既有 XOR CHECK 與 CASCADE 保留。
 
 若 Schema 或歷史資料異常，停止並核對來源；不可關閉 foreign_key_checks 或強制清除孤兒。DDL 可能已部分提交，失敗後須先檢查實際 Schema，不盲目重跑。本 Migration 的 down 明確拒絕直接解除保護；採前向修復或停機後經驗證的整庫備份還原。純 Node 模擬測試不等同真實 MySQL 驗收。
+
+### 金額與計費方式（第 3 階段）
+
+課程單價 0–100,000、額外費用單價 1–100,000 元；額外費用數量維持 1–999。現有 `Payments.amount`、`TuitionPaymentGroups.amount`、`TuitionBillItems.amount` 為 signed INT，單筆正負明細絕對值、收退款及本階段新建/更新帳單淨額以 2,147,483,647 元為技術上限（整單付款仍需可儲存）。不是新的營運單價上限；第 8 階段部分付款及 Schema 實測時重新評估 unsigned 帳單總額的完整利用。折扣另受鎖定後可折抵淨額限制；舊正式帳單及交易不重新計價。計費方式切換須使用獨立新價格欄位，服務端依鎖定後課程類型判斷；免費須明確輸入 0。

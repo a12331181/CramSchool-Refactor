@@ -204,6 +204,7 @@ const tuitionBillController = {
     const discountForm = isDraft && (bill.totalAmount > 0 || discount)
       ? {
           amount: discount?.unitPrice,
+          maxAmount: Math.min(MAX_PAYMENT_AMOUNT, bill.totalAmount + (discount?.unitPrice ?? 0)),
           reason: discount?.reason,
           formToken: req.session.tuitionFormToken
         }

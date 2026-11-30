@@ -1,4 +1,4 @@
-const { MAX_MONEY_AMOUNT } = require('./money')
+const { MAX_UNIT_PRICE } = require('./money')
 
 const COURSE_TIMES = Object.freeze({
   MINUTES_60: '60',
@@ -12,7 +12,7 @@ const COURSE_TYPES = Object.freeze({
 })
 
 const COURSE_PRICING_FIELDS = Object.freeze(['id', 'courseNo', 'name', 'type', 'price'])
-const MAX_COURSE_PRICE = MAX_MONEY_AMOUNT
+const MAX_COURSE_PRICE = MAX_UNIT_PRICE
 
 module.exports = {
   COURSE_TIMES,

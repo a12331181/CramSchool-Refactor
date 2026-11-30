@@ -1,6 +1,6 @@
 // 列出超過現行上限的歷史紀錄，供管理員依原始單據核對。
 const { sequelize, Sequelize } = require('../models')
-const { MAX_MONEY_AMOUNT } = require('../constants/money')
+const { MAX_UNIT_PRICE, MAX_TRANSACTION_AMOUNT } = require('../constants/money')
 
 async function review() {
   const sources = {
@@ -24,7 +24,7 @@ async function review() {
         '` WHERE ' +
         columns.map(column => 'ABS(' + column + ') > :limit').join(' OR ') +
         ' ORDER BY id',
-      { replacements: { limit: MAX_MONEY_AMOUNT }, type: Sequelize.QueryTypes.SELECT }
+      { replacements: { limit: ['Courses', 'ExtraFees'].includes(table) ? MAX_UNIT_PRICE : MAX_TRANSACTION_AMOUNT }, type: Sequelize.QueryTypes.SELECT }
     )
     console.log(table + '　' + rows.length + ' 筆')
     for (const row of rows) console.log(JSON.stringify(row))

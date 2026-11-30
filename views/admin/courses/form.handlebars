@@ -52,7 +52,7 @@
 
   <div class="mb-3">
     <label for="type">計費方式</label>
-    <select class="form-control" name="type" id="type">
+    <select class="form-control" name="type" id="type" {{#if course}}data-original-billing-type="{{course.type}}"{{/if}}>
       {{#each typeList}}
       <option value="{{this.type}}" 
         {{#ifCond ../course.type this.type}} 
@@ -64,8 +64,17 @@
   </div>
 
   <div class="mb-3">
+    <div id="original-price-group">
     <label for="price">價格（NT$）</label>
     <input type="number" class="form-control" name="price" id="price" min="0" max="{{maxPrice}}" step="1" value="{{course.price}}" placeholder="輸入價格" required>
+    </div>
+    {{#if course}}
+    <div id="changed-type-price-group" hidden>
+      <label for="changed-type-price">新計費方式價格（NT$）</label>
+      <input type="number" class="form-control" name="changedTypePrice" id="changed-type-price" min="0" max="{{maxPrice}}" step="1" disabled>
+      <small class="form-text text-muted">切換計費方式後須重新輸入價格，免費請輸入 0。</small>
+    </div>
+    {{/if}}
     <small class="form-text text-muted">月費制填整月金額；堂數制填每堂單價，堂數依該月的正式排課計算。</small>
   </div>
 

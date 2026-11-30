@@ -209,9 +209,6 @@ async function getCourseEditData(courseId) {
 async function updateCourse(courseId, courseData = {}) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) return { ok: false, code: 'INVALID_COURSE_ID' }
 
-  const code = getCourseSettingsError(courseData)
-  if (code) return { ok: false, code }
-
   return sequelize.transaction(async transaction => {
     const course = await Course.findByPk(courseId, {
       transaction,
@@ -232,6 +229,10 @@ async function updateCourse(courseId, courseData = {}) {
       }
     }
 
+    const price = courseData.type === course.type ? courseData.price : courseData.changedTypePrice
+    const code = getCourseSettingsError({ ...courseData, price })
+    if (code) return { ok: false, code }
+
     if (courseData.teacherId !== course.TeacherId) {
       const teacher = await findActiveTeacherForAssignment(courseData.teacherId, transaction)
       if (!teacher) return { ok: false, code: 'TEACHER_UNAVAILABLE' }
@@ -240,7 +241,7 @@ async function updateCourse(courseId, courseData = {}) {
     await course.update({
       time: courseData.time,
       type: courseData.type,
-      price: courseData.price,
+      price,
       TeacherId: courseData.teacherId
     }, { transaction })
 
