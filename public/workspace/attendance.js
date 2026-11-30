@@ -2,6 +2,7 @@
   const feedback = document.getElementById('attendance-feedback')
   if (!feedback || !window.fetch) return
   document.addEventListener('submit', async event => {
+    if (event.defaultPrevented) return
     const form = event.target
     const row = form.closest('tr[id^="roster-"]')
     if (!row) return

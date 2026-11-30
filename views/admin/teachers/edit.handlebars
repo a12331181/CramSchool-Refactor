@@ -69,7 +69,9 @@
     <input type="text" name="reason" id="reason" maxlength="255" class="form-control">
     <p>離職會自動停用帳號；回任後仍須至使用者管理確認啟用。</p>
   </div>
-  <button type="submit" class="btn btn-primary">更新個人資料</button>
+  <div class="ws-form-actions">
+    {{> workspace/action-button label="更新個人資料" primary=true submit=true}}
+    {{> workspace/action-link href=(navBack @root "/admin/teachers") label="取消／返回列表" icon="chevron"}}
+  </div>
 </form>
-<a href="{{navBack @root "/admin/teachers"}}">返回列表</a>
 </div>

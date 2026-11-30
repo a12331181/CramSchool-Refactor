@@ -91,7 +91,9 @@
     </select>
   </div>
 
-  <button type="submit" class="btn btn-primary">送出資料</button>
+  <div class="ws-form-actions">
+    {{> workspace/action-button label="送出資料" primary=true submit=true}}
+    {{> workspace/action-link href=(navBack @root "/admin/courses") label="取消／返回列表" icon="chevron"}}
+  </div>
 </form>
-<a href="{{navBack @root "/admin/courses"}}">返回列表</a>
 </div>

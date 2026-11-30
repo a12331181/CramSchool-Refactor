@@ -1,6 +1,6 @@
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
-  {{#if user.isAdmin}}<a class="ws-btn ws-primary" href="{{navHref @root "/admin/students/create"}}">{{> workspace/icon name="plus"}}新增學生</a>{{/if}}
+  {{#if user.isAdmin}}{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{/if}}
 </div>
 
 <section class="ws-panel" aria-labelledby="students-title">
@@ -43,7 +43,7 @@
           <a class="ws-action" href="{{navHref @root "/admin/students/" id "/edit"}}">{{> workspace/icon name="edit"}}編輯</a>
           {{#ifCond status ../activeStatus}}
           <a class="ws-action" href="{{navHref @root "/admin/students/" id "/enrolls"}}">{{> workspace/icon name="book"}}選課</a>
-          <form method="post" action="{{navHref @root "/admin/students/" id "?_method=DELETE"}}">
+          <form method="post" action="{{navHref @root "/admin/students/" id "?_method=DELETE"}}" data-confirm="確定刪除這筆學生資料嗎？系統仍會檢查是否允許刪除。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button class="ws-action ws-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button></form>
           {{/ifCond}}
         </div></td>

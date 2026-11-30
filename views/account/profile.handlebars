@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-  {{#if userIsMatch}}<a class="ws-btn ws-primary" href="{{navHref @root "/users/" teacher.User.id "/edit"}}">{{> workspace/icon name="edit"}}編輯個人資料</a>{{/if}}
+  {{#if userIsMatch}}{{> workspace/action-link href=(navHref @root "/users/" teacher.User.id "/edit") label="編輯個人資料" icon="edit" primary=true}}{{/if}}
   {{#if fullProfile}}<a class="ws-btn" href="/cramschool/timetable?teacherId={{teacher.id}}">{{> workspace/icon name="calendar"}}授課課表</a>{{/if}}
 {{/workspace/page-heading}}
 

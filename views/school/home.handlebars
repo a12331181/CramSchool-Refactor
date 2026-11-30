@@ -1,6 +1,6 @@
 <div class="ws-heading">
   <div><h1>校務總覽</h1><p class="ws-date">{{today}}</p></div>
-  <a class="ws-btn ws-primary" href="/cramschool/attend">{{> workspace/icon name="checklist"}}開啟點名</a>
+  {{> workspace/action-link href="/cramschool/attend" label="開啟點名" icon="checklist" primary=true}}
 </div>
 
 <div class="ws-shortcuts">

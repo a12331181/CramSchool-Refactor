@@ -67,3 +67,7 @@ git show --stat HEAD
 `config/workspace-pages.js` 統一頁名及可存取區域的麵包屑，桌機及手機均可讀取。`utils/workspaceNavigation.js` / `navHref` / `navBack` / `navPage` 只傳遞已知列表的 `navFrom`（根列表）及 `navParent`（同課程父列表）；以路徑白名單、欄位白名單、角色及同課程 ID 驗證。無 session 全域返回狀態、無 Referer 或 history.back 依賴；直接開頁有固定安全路徑。所有目的 Route 仍執行原資源授權；導覽不授予權限。不可將使用者輸入當作 helper 的目標網址。保留既有學生詳細頁查詢及帳務的 billingMonth/backUrl；不重新定義收退款流程。
 
 已整合師生、課程、管理端編輯/選課/課堂行事曆、點名月份及會議/日誌的主要列表與表單。跨模組跳轉不擅自帶入別的列表條件；原帳務返回、課表調整及未改頁面保留原有行為，隨業務施工補齊。不在 URL 保存密碼、Token 或任意表單資料；既有學生搜尋字串仍使用原有查詢參數（勿將機密寫入搜尋欄）。瀏覽器渲染與手機實機驗收仍必要。
+
+### 共用操作元件
+
+新增 `workspace/action-link`（真正的連結）及 `workspace/action-button`（原生 button，依 submit/print 明確設定類型），保留可讀文字與既有 SVG；`ws-form-actions` 整合送出與取消。先遷移主要頁首、一般管理表單與列印工具，不全面改寫既有帳務、點名、批次排課或附件編輯器。`data-confirm` 於 submit 捕獲階段處理；後續非同步 handler 必須尊重 `defaultPrevented`。高風險刪除與關課增加操作確認，但 CSRF、授權、交易及業務判斷仍由後端處理，不用前端確認取代安全規則；不以通用鎖定按鈕阻止合法重試。手機共用操作提供 44px 高度、換行及鍵盤 focus；原列印樣式維持。第 13 階段覆蓋全站實際瀏覽器與無障礙驗收。

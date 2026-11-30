@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-  {{#if canCreate}}<a class="ws-btn ws-primary" href="{{navHref @root "/cramschool/courses/" course.id "/diaries/create"}}">{{> workspace/icon name="plus"}}建立教師日誌</a>{{/if}}
+  {{#if canCreate}}{{> workspace/action-link href=(navHref @root "/cramschool/courses/" course.id "/diaries/create") label="建立教師日誌" icon="plus" primary=true}}{{/if}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">

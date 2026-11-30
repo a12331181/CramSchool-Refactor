@@ -1,13 +1,20 @@
-// 共用操作：不需要 inline event handler，保留原表單確認及列印行為。
+// 以原生表單、按鈕及事件代理支援鍵盤操作，不使用 inline handler。
+// 捕獲階段先確認；非同步表單 handler 必須尊重 defaultPrevented。
 document.addEventListener('submit', event => {
+  if (event.defaultPrevented) return
   const message = event.target.dataset?.confirm
   if (message && !window.confirm(message)) event.preventDefault()
-})
+}, true)
 document.addEventListener('change', event => {
-  if (event.target.matches('[data-auto-submit]')) event.target.form?.requestSubmit()
+  if (event.defaultPrevented || !event.target.matches('[data-auto-submit]') || event.target.disabled) return
+  event.target.form?.requestSubmit()
 })
 document.addEventListener('click', event => {
-  if (event.target.closest('[data-print]')) window.print()
+  if (event.defaultPrevented) return
+  const button = event.target.closest?.('button[data-print]')
+  if (!button || button.disabled) return
+  event.preventDefault()
+  window.print()
 })
 
 // 計費方式切換不得沿用另一種計費單位的價格；伺服器也驗證獨立欄位。

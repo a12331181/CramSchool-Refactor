@@ -184,3 +184,25 @@
 .ws-session.ws-cancelled {background:#efefed;border-left-color:#888}
 
 .ws-session-meta {display:flex;align-items:baseline;justify-content:space-between;gap:.25rem;flex-wrap:wrap}
+
+/* 共用操作：保留原生連結與 submit 語意；窄螢幕可換行，列印不顯示工具。 */
+.ws .ws-control { min-width: 0; max-width: 100%; white-space: normal; text-align: center; }
+.ws-control > span { min-width: 0; overflow-wrap: anywhere; }
+.ws .ws-control-danger { color: #994438; border-color: #e2c5bf; }
+.ws .ws-control-danger:hover { background: #faeeeb; }
+.ws .ws-control:disabled { opacity: .65; cursor: not-allowed; }
+.ws-form-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+.ws-tools, .ws-actions { min-width: 0; max-width: 100%; }
+@media screen and (max-width: 700px) {
+  .ws .ws-control, .ws .ws-actions .ws-action, .ws .ws-cell-actions .btn { min-height: 44px; }
+  .ws .ws-actions .ws-action { padding: .4rem .25rem; }
+  .ws .ws-cell-actions .btn { display: inline-flex; align-items: center; white-space: normal; text-align: start; }
+  .ws .ws-form-actions > *, .ws .ws-page-heading .ws-tools > * { max-width: 100%; }
+  .ws .ws-form-actions .ws-control { flex: 1 1 9rem; }
+  .ws-directory tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ws-directory tbody :is(td, th), .ws-directory .ws-name a { min-width: 0; overflow-wrap: anywhere; }
+  .ws .ws-filters input[type=search] { min-width: 0; max-width: 100%; }
+}
+@media print {
+  .ws-form-actions, .ws-control[data-print] { display: none !important; }
+}

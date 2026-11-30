@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-  <a class="ws-btn ws-primary" href="{{navHref @root "/cramschool/meetings/create"}}">{{> workspace/icon name="plus"}}建立會議紀錄</a>
+  {{> workspace/action-link href=(navHref @root "/cramschool/meetings/create") label="建立會議紀錄" icon="plus" primary=true}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">

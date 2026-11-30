@@ -1,6 +1,6 @@
 {{#> workspace/page-heading}}
-  <a class="ws-btn ws-primary" href="{{navHref @root "/admin/courses/" course.id "/sessions/create"}}">{{> workspace/icon name="plus"}}新增課堂</a>
-  <a class="ws-btn" href="{{navHref @root "/admin/courses/" course.id "/sessions/batch/create"}}">{{> workspace/icon name="calendar"}}批次新增課堂</a>
+  {{> workspace/action-link href=(navHref @root "/admin/courses/" course.id "/sessions/create") label="新增課堂" icon="plus" primary=true}}
+  {{> workspace/action-link href=(navHref @root "/admin/courses/" course.id "/sessions/batch/create") label="批次新增課堂" icon="calendar"}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">
