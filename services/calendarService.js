@@ -80,7 +80,7 @@ async function getCreateCourseSessionFormData(courseId) {
   return {
     ok: true,
     course: course.toJSON(),
-    rooms: await Classroom.findAll({ order: [['name', 'ASC']], raw: true }),
+    rooms: await Classroom.findAll({ where: { isActive: true }, order: [['name', 'ASC']], raw: true }),
     teachers
   }
 }
@@ -160,7 +160,8 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
       return { ok: false, code: 'TEACHER_UNAVAILABLE' }
     }
 
-    if (classroomId && !await Classroom.findByPk(classroomId, locked)) return { ok: false, code: 'INVALID_ROOM' }
+    const room = classroomId ? await Classroom.findByPk(classroomId, locked) : null
+    if (classroomId && (!room || room.isActive !== true)) return { ok: false, code: 'INVALID_ROOM' }
     let current
     if (editing) {
       current = await Calendar.findOne({ where: { id: editing.id, CourseId: courseId }, ...locked })
@@ -224,6 +225,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
       id = calendar.id
     }
 
+    if (room && !room.hasBeenUsed) await room.update({ hasBeenUsed: true }, { transaction })
     const totalCount = await Calendar.count({ where: { CourseId: courseId }, transaction })
     return { ok: true, data: batch ? { createdCount: rows.length, totalCount } : { id, totalCount } }
   })

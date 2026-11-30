@@ -26,6 +26,7 @@ module.exports = (app, passport) => {
   app.use('/cramschool', tuitionRoutes)
   app.use('/admin', adminDashboardRoutes)
   app.use('/admin/users', adminUserRoutes)
+  app.use('/admin/classrooms', require('./adminClassroomRoutes'))
   app.use('/admin/courses', adminCourseRoutes)
   app.use('/admin/extrafees', adminExtraFeeRoutes)
   app.use('/', createAccountRoutes(passport))

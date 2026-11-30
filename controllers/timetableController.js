@@ -70,13 +70,6 @@ async function timetable(req, res) {
   })
 }
 
-async function addRoom(req, res) {
-  const name = typeof req.body.name === 'string' ? req.body.name.trim() : ''
-  if (!name || name.length > 80) return sendPageError(res, 400, responses.addRoomInvalidRoom)
-  if (!(await schedule.addRoom(name))) return sendPageError(res, 409, responses.addRoomUnchangedRoom)
-  return res.redirect(303, '/cramschool/timetable?mode=rooms')
-}
-
 async function editSession(req, res) {
   const { courseId, sessionId } = req.params
   const form = await calendars.getCreateCourseSessionFormData(Number(courseId))
@@ -125,4 +118,4 @@ async function moveSession(req, res) {
   if (res.locals.workspaceNav?.parent?.path === calendar) return res.redirect(303, returnUrl(res.locals.workspaceNav, calendar))
   return res.redirect(303, '/cramschool/timetable?date=' + b.startAt.slice(0, 10))
 }
-module.exports = { timetable, addRoom, editSession, moveSession }
+module.exports = { timetable, editSession, moveSession }

@@ -6,6 +6,7 @@ const fields = { page: id, courseId: id, q: value => value.length <= 80,
   month, billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
   status: value => ['1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
+  ['/admin/classrooms', 'admin-classrooms', '教室管理', []],
   ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
   ['/admin/courses', 'admin-courses', '課程管理', ['page']],
   ['/admin/teachers', 'admin-teachers', '教師管理', ['page', 'status']],

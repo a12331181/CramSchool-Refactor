@@ -17,7 +17,7 @@ router.get('/makeups', authenticatedAdmin, makeup.list)
 router.post('/makeups/:id', authenticatedAdmin, makeup.update)
 
 router.get('/timetable', authenticated, timetable.timetable)
-router.post('/timetable/rooms', authenticatedAdmin, timetable.addRoom)
+router.post('/timetable/rooms', authenticatedAdmin, require('../controllers/adminClassroomController').create)
 
 router.get('/', authenticated, schoolController.getHomePage)
 router.get('/introduction', authenticated, schoolController.getIntroductionPage)

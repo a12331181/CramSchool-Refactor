@@ -1,6 +1,6 @@
 // 依台北日期、教室、教師或學生查詢課堂與今日點名進度。
 
-const { Op, UniqueConstraintError } = require('sequelize')
+const { Op } = require('sequelize')
 
 const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend } = require('../models')
 
@@ -146,7 +146,7 @@ async function filterOptions(scope, ownOnly = false) {
   const [courses, teachers, rooms, students] = await Promise.all(
     [Course, Teacher, Classroom, Student].map(model =>
       model.findAll({
-        attributes: ['id', 'name', ...(model === Student ? ['studentNo'] : [])],
+        attributes: ['id', 'name', ...(model === Student ? ['studentNo'] : model === Classroom ? ['isActive'] : [])],
         ...(model === Student && !scope.admin ? { where: { id: studentIds(scope), status: 1 } } : {}),
         ...(model === Teacher && ownOnly ? { where: { id: scope.teacherId || 0 } } : {}),
         order: [
@@ -209,19 +209,8 @@ async function getTodaySessions(user) {
     }
   })
 }
-// 同名教室交由資料庫唯一索引處理，也涵蓋同時送出的表單。
-async function addRoom(name) {
-  try {
-    await Classroom.create({ name })
-    return true
-  } catch (error) {
-    if (error instanceof UniqueConstraintError) return false
-    throw error
-  }
-}
-
 function getSessionForEdit(courseId, sessionId) {
   return Calendar.findOne({ where: { id: sessionId, CourseId: courseId }, raw: true })
 }
 
-module.exports = { addRoom, getSessionForEdit, getSchedule, filterOptions, getTodaySessions, shiftDay }
+module.exports = { getSessionForEdit, getSchedule, filterOptions, getTodaySessions, shiftDay }

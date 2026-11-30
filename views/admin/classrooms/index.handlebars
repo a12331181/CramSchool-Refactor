@@ -1,0 +1,26 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet">
+  <p>新增教室使用兩個大寫英文字母。停用不會刪除歷史課堂；未結束課堂須先處理。舊教室因歷史不完整，不開放改名。</p>
+  <form method="post" action="/admin/classrooms" class="ws-form">
+    <input type="hidden" name="_csrf" value="{{csrfToken}}">
+    <label for="room-name">教室編號</label><input id="room-name" class="form-control" name="name" pattern="[A-Z]{2}" maxlength="2" required>
+    {{> workspace/action-button label="新增教室" primary=true submit=true}}
+  </form>
+  {{#each rooms}}
+  <hr><h2 class="h5">{{name}} · {{#if isActive}}啟用{{else}}停用{{/if}}</h2>
+  {{#unless hasBeenUsed}}
+  <form class="ws-form" method="post" action="/admin/classrooms/{{id}}">
+    <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}"><input type="hidden" name="action" value="rename">
+    <label for="room-{{id}}">新編號</label><input id="room-{{id}}" class="form-control" name="name" value="{{name}}" pattern="[A-Z]{2}" maxlength="2" required>
+    {{> workspace/action-button label="修改編號" submit=true}}
+  </form>
+  <form method="post" action="/admin/classrooms/{{id}}" data-confirm="確定刪除從未使用的教室？">
+    <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}"><button class="btn btn-outline-danger" name="action" value="delete">刪除未使用教室</button>
+  </form>
+  {{/unless}}
+  <form method="post" action="/admin/classrooms/{{id}}">
+    <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
+    {{#if isActive}}<button class="btn btn-outline-danger" name="action" value="disable">停用</button>{{else}}<button class="btn btn-outline-primary" name="action" value="enable">啟用</button>{{/if}}
+  </form>
+  {{else}}<p>尚未建立教室。</p>{{/each}}
+</section>
