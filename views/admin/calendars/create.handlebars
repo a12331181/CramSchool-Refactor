@@ -12,7 +12,8 @@
 </p>
 {{/unless}}
 
-<form class="ws-form" action="{{#if editId}}{{navHref @root "/admin/courses/" course.id "/sessions/" editId "/move"}}{{else}}{{navHref @root "/admin/courses/" course.id "/sessions"}}{{/if}}" method="POST">
+<p class="text-muted">正式課堂限 60、90 或 120 分鐘；課程預設 {{course.time}} 分鐘，單堂可另選合法時長。</p>
+<form class="ws-form" data-session-duration="{{course.time}}" action="{{#if editId}}{{navHref @root "/admin/courses/" course.id "/sessions/" editId "/move"}}{{else}}{{navHref @root "/admin/courses/" course.id "/sessions"}}{{/if}}" method="POST">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   {{#if editId}}<input type="hidden" name="version" value="{{version}}">{{/if}}
   <div class="mb-3">

@@ -17,6 +17,7 @@ const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment } = require('.
 const { findStudentConflicts } = require('./scheduleConflictService')
 const { getTeacherAccountInclude } = require('./teacherService')
 
+const { isAllowedSessionDuration } = require('../utils/sessionDuration')
 const { parseTaipeiDateTime, getTaipeiDate } = require('../utils/date')
 
 async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
@@ -57,7 +58,7 @@ async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
 
 async function getCreateCourseSessionFormData(courseId) {
   const course = await Course.findByPk(courseId, {
-    attributes: ['id', 'courseNo', 'name', 'TeacherId', 'isActive']
+    attributes: ['id', 'courseNo', 'name', 'TeacherId', 'isActive', 'time']
   })
 
   if (!course) {
@@ -615,6 +616,8 @@ function prepareCourseSessionData({ startAt, endAt, teacherId, classroomId = nul
   if (parsedEndAt.getTime() <= parsedStartAt.getTime()) {
     return { ok: false, code: 'INVALID_TIME_RANGE' }
   }
+
+  if (!isAllowedSessionDuration(parsedStartAt, parsedEndAt)) return { ok: false, code: 'INVALID_DURATION' }
 
   if (!Number.isSafeInteger(teacherId) || teacherId < 1) {
     return { ok: false, code: 'INVALID_TEACHER_ID' }

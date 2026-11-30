@@ -106,6 +106,7 @@ async function moveSession(req, res) {
     editing: { id: Number(req.params.sessionId), version: Number(b.version) }
   })
   if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)
+  if (result.code === 'INVALID_DURATION') return sendPageError(res, 400, '每堂課只能為 60、90 或 120 分鐘。')
   if (!result.ok)
     return sendPageError(
       res,
