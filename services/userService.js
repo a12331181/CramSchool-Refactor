@@ -13,6 +13,7 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { getActiveInvitation } = require('./teacherInvitationService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { teacherNumberPrefix, nextTeacherNumber } = require('../utils/teacherNumber')
 const { createAccountLifecycleService, lockAccountWrites } = require('./accountLifecycleService')
 const { validNewPassword } = require('../utils/accountTokens')
 const lifecycle = createAccountLifecycleService({ User, Teacher, AuditLog, sequelize, Op, Transaction })
@@ -73,18 +74,18 @@ async function signUp({ name, email, password, realName, phone, inviteToken } = 
         isAdmin: false
       }, { transaction })
 
-      const { userNo } = await assignUserNo({
-        userId: user.id,
-        schoolCode: SCHOOL_CODE,
-        transaction
-      })
-
       await Teacher.create({
         name: realName.trim(),
         phone: normalizedPhone,
         UserId: user.id,
         status: TEACHER_STATUS.ACTIVE
       }, { transaction })
+
+      const { userNo } = await assignUserNo({
+        userId: user.id,
+        schoolCode: SCHOOL_CODE,
+        transaction
+      })
 
       await invite.update({ usedAt: new Date() }, { transaction })
       return { ok: true, userId: user.id, userNo }
@@ -122,6 +123,8 @@ async function assignUserNo({ userId, schoolCode, transaction } = {}) {
     })
 
     if (!user) throw new Error('找不到指定帳號')
+    const teacher = await Teacher.findOne({ ...locked, where: { UserId: userId }, attributes: ['id'] })
+    if (!teacher) throw Error('只有教師帳號可以取得教師編號')
 
     if (user.userNo != null) {
       await user.validate({ fields: ['userNo'] })
@@ -147,29 +150,13 @@ async function assignUserNo({ userId, schoolCode, transaction } = {}) {
 
     await counter.validate()
 
-    const prefix = String(year) + schoolCode
+    const prefix = teacherNumberPrefix(year, schoolCode)
     const largestUserNo = await User.max('userNo', {
       where: { userNo: { [Op.like]: prefix + '%' } },
       transaction: currentTransaction
     })
 
-    if (largestUserNo != null) {
-      await User.build({ userNo: largestUserNo })
-        .validate({ fields: ['userNo'] })
-    }
-
-    const largestNumber = largestUserNo == null
-      ? 0
-      : Number(largestUserNo.slice(-3))
-
-    const lastNumber = Math.max(counter.lastNumber, largestNumber)
-
-    if (lastNumber >= 999) {
-      throw new Error('這個年度與補習班的帳號流水號已用完')
-    }
-
-    const nextNumber = lastNumber + 1
-    const userNo = prefix + String(nextNumber).padStart(3, '0')
+    const { userNo, nextNumber } = nextTeacherNumber(year, schoolCode, counter.lastNumber, largestUserNo)
 
     await counter.update(
       { lastNumber: nextNumber },
@@ -186,7 +173,10 @@ async function assignUserNo({ userId, schoolCode, transaction } = {}) {
 
   return transaction
     ? assign(transaction)
-    : sequelize.transaction(assign)
+    : sequelize.transaction(async tx => {
+        await lockAccountWrites(sequelize, tx)
+        return assign(tx)
+      })
 }
 
 
