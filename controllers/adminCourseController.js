@@ -4,7 +4,7 @@ const { returnUrl } = require('../utils/workspaceNavigation')
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const responses = require('../constants/messages/adminCourse')
 const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
-const { COURSE_PREFIX_LETTERS } = require('../constants/referenceNumbers')
+const { listPrefixes } = require('../services/coursePrefixService')
 
 const courseService = require('../services/courseService')
 
@@ -68,7 +68,7 @@ const adminCourseController = {
     }))
     return res.render('admin/courses/form', {
       teachers: formData.teachers,
-      prefixLetters: COURSE_PREFIX_LETTERS,
+      prefixes: (await listPrefixes()).filter(prefix => prefix.isActive),
       typeList,
       timeList,
       maxPrice: MAX_COURSE_PRICE
@@ -77,10 +77,7 @@ const adminCourseController = {
 
   createCourse: async (req, res) => {
     const body = req.body ?? {}
-    const { coursePrefixFirst, coursePrefixSecond } = body
-    const coursePrefix = [coursePrefixFirst, coursePrefixSecond].every(letter => COURSE_PREFIX_LETTERS.includes(letter))
-      ? coursePrefixFirst + coursePrefixSecond
-      : null
+    const coursePrefix = body.coursePrefix
 
     const result = await courseService.createCourse({
       name: body.name,

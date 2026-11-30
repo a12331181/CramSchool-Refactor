@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize')
 
-const {Course, Teacher, Student, Calendar, Enrollment, LegacyTuition, TuitionBillItem, Diary, Attend, sequelize} = require('../models')
+const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, LegacyTuition, TuitionBillItem, Diary, Attend, sequelize} = require('../models')
 
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const STUDENT_STATUS = require('../constants/studentStatus')
@@ -159,6 +159,8 @@ async function createCourse(courseData = {}) {
   if (reason) return { created: false, reason }
 
   return sequelize.transaction(async transaction => {
+    const prefix = await CoursePrefix.findOne({ where: { code: coursePrefix, isActive: true }, transaction, lock: transaction.LOCK.UPDATE })
+    if (!prefix) return { created: false, reason: 'COURSE_PREFIX_UNAVAILABLE' }
     const teacher = await findActiveTeacherForAssignment(teacherId, transaction)
     if (!teacher) return { created: false, reason: 'TEACHER_UNAVAILABLE' }
 

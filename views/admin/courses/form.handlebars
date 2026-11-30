@@ -11,26 +11,14 @@
   {{#if course}}
   <p>課程編號：<strong>{{#if course.courseNo}}{{course.courseNo}}{{else}}—{{/if}}</strong></p>
   {{else}}
-  <fieldset class="mb-3">
-    <legend class="h6">課程編號開頭</legend>
-    <div class="row g-2">
-      <div class="col">
-        <label for="course-prefix-first">第一個英文字母</label>
-        <select class="form-control" name="coursePrefixFirst" id="course-prefix-first" required>
-          <option value="">請選擇</option>
-          {{#each prefixLetters}}<option value="{{this}}">{{this}}</option>{{/each}}
-        </select>
-      </div>
-      <div class="col">
-        <label for="course-prefix-second">第二個英文字母</label>
-        <select class="form-control" name="coursePrefixSecond" id="course-prefix-second" required>
-          <option value="">請選擇</option>
-          {{#each prefixLetters}}<option value="{{this}}">{{this}}</option>{{/each}}
-        </select>
-      </div>
-    </div>
-    <small class="form-text text-muted">系統會接上補習班代碼與流水號，例如 MA0010001。</small>
-  </fieldset>
+  <div class="mb-3">
+    <label for="course-prefix">課程編號前綴</label>
+    <select class="form-select" name="coursePrefix" id="course-prefix" required>
+      <option value="">請選擇</option>
+      {{#each prefixes}}<option value="{{code}}">{{code}}{{#if name}} · {{name}}{{/if}}</option>{{/each}}
+    </select>
+    <small class="form-text text-muted">系統接上校碼及流水號，例如 MA0010001。<a href="/admin/course-prefixes">管理前綴</a></small>
+  </div>
   {{/if}}
   <div class="mb-3">
     <label for="name">課程名稱</label>

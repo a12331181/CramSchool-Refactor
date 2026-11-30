@@ -12,6 +12,7 @@ module.exports = Object.freeze({
   courseSettings,
   createCourseErrors: {
     INVALID_NAME: '課程名稱必填，且不可超過 255 字',
+    COURSE_PREFIX_UNAVAILABLE: '課程前綴尚未建立或已停用，請重新選擇。',
     INVALID_COURSE_PREFIX: '請選擇兩個大寫英文字母作為課程編號開頭',
     COURSE_NUMBER_EXHAUSTED: '這個課程前綴的編號已用完，請改用其他前綴',
     ...courseSettings,
