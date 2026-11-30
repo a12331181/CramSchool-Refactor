@@ -81,7 +81,7 @@ const adminCalendarController = {
       startTime: body.startTime,
       endTime: body.endTime,
       teacherId: typeof body.teacherId === 'string' ? Number(body.teacherId) : NaN,
-      classroomId: roomId(body), conflictKey: body.conflictKey,
+      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id,
       content: body.content
     })
     if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)
@@ -227,7 +227,7 @@ const adminCalendarController = {
       startAt: body.startAt,
       endAt: body.endAt,
       teacherId,
-      classroomId: roomId(body), conflictKey: body.conflictKey,
+      classroomId: roomId(body), conflictKey: body.conflictKey, conflictReason: body.conflictReason, actorId: req.user.id,
       content: body.content
     })
     if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)

@@ -1,3 +1,4 @@
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 維護學生資料，查詢學生、修課及出缺席記錄。
 
 const { Op } = require('sequelize')
@@ -163,6 +164,7 @@ async function updateStudent(studentId, studentData) {
 
   let previousImage
   const result = await sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const student = await Student.findByPk(studentId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -273,6 +275,7 @@ async function createStudent(studentData) {
 async function deleteStudent(studentId) {
   let previousImage
   const result = await sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const student = await Student.findByPk(studentId, {
       transaction,
       lock: transaction.LOCK.UPDATE

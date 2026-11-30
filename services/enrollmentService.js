@@ -1,5 +1,6 @@
 // 維護學生選課的生效與結束日期，避免重複選課。
 
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { Op } = require('sequelize')
 
 const { Enrollment, Student, Course, sequelize } = require('../models')
@@ -11,6 +12,7 @@ const { getTaipeiDate } = require('../utils/date')
 
 async function addEnrollment({ studentId, courseId }) {
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
     const student = await Student.findByPk(studentId, {
       attributes: ['id', 'status'],
@@ -92,6 +94,7 @@ async function addEnrollment({ studentId, courseId }) {
 
 async function removeEnrollment({ studentId, courseId, enrollmentId }) {
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const student = await Student.findByPk(studentId, {
       attributes: ['id'],
       transaction,

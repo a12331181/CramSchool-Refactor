@@ -1,3 +1,4 @@
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 查詢與維護課程、計價設定及啟用狀態。
 
 const { Op } = require('sequelize')
@@ -258,6 +259,7 @@ async function updateCourse(courseId, courseData = {}) {
 
 async function deleteCourse(courseId) {
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const course = await Course.findByPk(courseId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -376,6 +378,7 @@ async function setCourseActive(courseId, isActive) {
   }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const course = await Course.findByPk(courseId, {
       transaction,
       lock: transaction.LOCK.UPDATE

@@ -1,5 +1,6 @@
 // 依台北日期、教室、教師或學生查詢課堂與今日點名進度。
 
+const { overlapWhere } = require('../utils/scheduleInterval')
 const { Op } = require('sequelize')
 
 const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend } = require('../models')
@@ -97,8 +98,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
   }
   const where = {
     ...scoped,
-    startAt: { [Op.lt]: endAt },
-    endAt: { [Op.gt]: startAt }
+    ...overlapWhere(Op, { startAt, endAt })
   }
   const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date'] : undefined
   const rows = await Calendar.findAll({

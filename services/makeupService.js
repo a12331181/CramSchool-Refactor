@@ -1,5 +1,7 @@
 // 在交易內登記補課決定與目的課堂，連結原請假及折抵紀錄。
 
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
+const { overlapWhere } = require('../utils/scheduleInterval')
 const { Op } = require('sequelize')
 
 const {
@@ -109,6 +111,7 @@ async function list({ offset, limit, attendId, date }) {
 async function update({ attendId, version, state, targetId, actorId }) {
   if (!Object.hasOwn(STATES, state) || !Number.isSafeInteger(version) || version < 0) return false
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const lock = { transaction, lock: transaction.LOCK.UPDATE }
     const a = await Attend.findByPk(attendId, lock)
     if (!a || (a.status !== 'excused' && state !== 'closed')) return false
@@ -171,7 +174,7 @@ async function getStudentMakeupIds(studentId, startAt, endAt) {
         as: 'target',
         required: true,
         attributes: [],
-        where: { startAt: { [Op.lt]: endAt }, endAt: { [Op.gt]: startAt } }
+        where: overlapWhere(Op, { startAt, endAt })
       }
     ],
     raw: true

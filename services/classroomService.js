@@ -2,6 +2,7 @@ const { Op, UniqueConstraintError } = require('sequelize')
 const { Classroom, Calendar, AuditLog, sequelize } = require('../models')
 const { runWriteTransaction } = require('../utils/writeTransaction')
 const { isWritableVersion } = require('../utils/writeRequest')
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const STATUS = require('../constants/courseSessionStatus')
 
 const validName = name => typeof name === 'string' && /^[A-Z]{2}$/.test(name)
@@ -9,8 +10,7 @@ const validId = id => Number.isInteger(id) && id > 0 && id <= 2147483647
 async function withScheduleLock(work) {
   try {
     return await runWriteTransaction(sequelize, {}, async transaction => {
-      const [rows] = await sequelize.query('SELECT id FROM ScheduleWrites WHERE id = 1 FOR UPDATE', { transaction })
-      if (rows.length !== 1 || Number(rows[0].id) !== 1) throw new Error('Schedule write lock is missing.')
+      await lockScheduleWrites(sequelize, transaction)
       return work(transaction)
     })
   } catch (error) {

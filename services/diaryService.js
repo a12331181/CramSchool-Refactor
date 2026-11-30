@@ -1,3 +1,4 @@
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 日誌未具有 CalendarId 前保留舊資料並採保守授權；第 9 階段完成正式場次關聯。
 const { Op } = require('sequelize')
 const { Course, Calendar, Diary, Teacher, User, sequelize } = require('../models')
@@ -70,8 +71,7 @@ async function createDiary({ courseId, viewer, date, subject, content, attachmen
   if (!Number.isSafeInteger(id) || !range || !scope || scope.admin) return false
   return sequelize.transaction(async transaction => {
     // 與現有排課入口共用鎖，並在鎖內重新核對課程、教師及實際授課場次。
-    const [locks] = await sequelize.query('SELECT id FROM ScheduleWrites WHERE id = 1 FOR UPDATE', { transaction })
-    if (locks.length !== 1) throw Error('排課交易鎖尚未初始化。')
+    await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
     const course = await Course.findOne({ ...locked, attributes: ['id'], where: { id, isActive: true } })
     if (!course) return false

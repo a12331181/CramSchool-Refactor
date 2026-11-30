@@ -1,3 +1,4 @@
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 依授課權限與選課有效日期讀寫點名，記錄更正前後的狀態。
 
 const { Op, col, UniqueConstraintError } = require('sequelize')
@@ -270,6 +271,7 @@ async function recordAttendance({
 
   try {
     return await sequelize.transaction(async transaction => {
+      await lockScheduleWrites(sequelize, transaction)
       const locked = { transaction, lock: transaction.LOCK.UPDATE }
 
       const student = await Student.findByPk(studentId, {
@@ -426,6 +428,7 @@ async function updateAttendance({
   if (!target) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
 
     const student = await Student.findByPk(studentId, {

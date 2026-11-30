@@ -4,7 +4,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, Enrollment, Attend, TuitionBill, TuitionBillItem, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -14,6 +14,9 @@ const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
 const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
+const { overlapWhere, blockedDates } = require('../utils/scheduleInterval')
+const { confirmationKey, confirmationAccepted, validEdit } = require('../utils/scheduleConflictConfirmation')
 const { findStudentConflicts } = require('./scheduleConflictService')
 const { getTeacherAccountInclude } = require('./teacherService')
 
@@ -95,10 +98,10 @@ async function createCourseSession(courseId, sessionData = {}) {
   if (!prepared.ok) return prepared
 
   const slot = { ...prepared.data, date: getTaipeiDate(prepared.data.startAt) }
-  return saveCourseSessions(courseId, [slot], { batch: false, conflictKey: sessionData.conflictKey, editing: sessionData.editing })
+  return saveCourseSessions(courseId, [slot], { batch: false, conflictKey: sessionData.conflictKey, conflictReason: sessionData.conflictReason, actorId: sessionData.actorId, editing: sessionData.editing })
 }
 
-async function createCourseSessionBatch(courseId, { dates, startTime, endTime, teacherId, content, classroomId, conflictKey } = {}) {
+async function createCourseSessionBatch(courseId, { dates, startTime, endTime, teacherId, content, classroomId, conflictKey, conflictReason, actorId } = {}) {
   if (!Number.isSafeInteger(courseId) || courseId < 1) {
     return { ok: false, code: 'INVALID_COURSE_ID' }
   }
@@ -126,10 +129,11 @@ async function createCourseSessionBatch(courseId, { dates, startTime, endTime, t
     slots.push({ ...prepared.data, date })
   }
 
-  return saveCourseSessions(courseId, slots, { batch: true, conflictKey })
+  return saveCourseSessions(courseId, slots, { batch: true, conflictKey, conflictReason, actorId })
 }
 
-async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing }) {
+async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflictReason, actorId, editing }) {
+  if (!validEdit(editing)) return { ok: false, code: 'SESSION_CHANGED' }
   const driverTimezone = sequelize.options.dialectOptions?.timezone
 
   if (
@@ -143,8 +147,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
 
   return runWriteTransaction(sequelize, {}, async transaction => {
     // 先取得校務課表寫入鎖，再建立交易的讀取快照，以便檢查同時新增的其他班級。
-    const [scheduleLocks] = await sequelize.query('SELECT id FROM ScheduleWrites WHERE id = 1 FOR UPDATE', { transaction })
-    if (scheduleLocks.length !== 1 || Number(scheduleLocks[0].id) !== 1) throw new Error('Schedule write lock is missing.')
+    await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
     const course = await Course.findByPk(courseId, {
       attributes: ['id', 'isActive'],
@@ -178,10 +181,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
           { [Op.or]: [{ CourseId: courseId }, { TeacherId: teacherId }, ...(classroomId ? [{ ClassroomId: classroomId }] : [])] },
           ...(editing ? [{ id: { [Op.ne]: editing.id } }] : []),
           {
-            [Op.or]: slots.map(slot => ({
-              startAt: { [Op.lt]: slot.endAt },
-              endAt: { [Op.gt]: slot.startAt }
-            }))
+            [Op.or]: slots.map(slot => overlapWhere(Op, slot))
           }
         ]
       },
@@ -190,18 +190,19 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
     })
 
     if (conflicts.length > 0) {
-      const blockedDates = slots.filter(slot => conflicts.some(conflict =>
-        conflict.startAt < slot.endAt && conflict.endAt > slot.startAt
-      )).map(slot => slot.date)
+      const dates = blockedDates(slots, conflicts)
       return {
         ok: false,
         code: 'TIME_CONFLICT',
-        ...(batch ? { conflictDates: blockedDates.length ? blockedDates : slots.map(slot => slot.date) } : {})
+        ...(batch ? { conflictDates: dates.length ? dates : slots.map(slot => slot.date) } : {})
       }
     }
 
-    const warnings = await findStudentConflicts(courseId, slots, transaction)
-    if (warnings && warnings.key !== conflictKey) return { ok: false, code: 'STUDENT_CONFLICT', ...warnings }
+    const warnings = await findStudentConflicts(courseId, slots, transaction, editing?.id)
+    if (warnings) {
+      const key = confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts: warnings.evidence })
+      if (!confirmationAccepted(key, conflictKey, conflictReason, actorId)) return { ok: false, code: 'STUDENT_CONFLICT', key, conflicts: warnings.conflicts }
+    }
 
     const rows = slots.map(({ startAt, endAt, content }) => ({
       CourseId: courseId,
@@ -226,6 +227,8 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
       id = calendar.id
     }
 
+    if (warnings) await AuditLog.create({ actorId, entityType: 'Course', entityId: courseId, action: 'student_conflict_override', reason: conflictReason.trim(),
+      after: { teacherId, classroomId, sessionId: id ?? null, slots: slots.map(s => ({ startAt: s.startAt, endAt: s.endAt })), conflicts: warnings.evidence } }, { transaction })
     if (room && !room.hasBeenUsed) await room.update({ hasBeenUsed: true }, { transaction })
     const totalCount = await Calendar.count({ where: { CourseId: courseId }, transaction })
     return { ok: true, data: batch ? { createdCount: rows.length, totalCount } : { id, totalCount } }
@@ -261,6 +264,7 @@ async function cancelCourseSession(courseId, calendarId) {
   }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const course = await Course.findByPk(courseId, {
       attributes: ['id', 'isActive'],
       transaction,
@@ -318,6 +322,7 @@ async function completeCourseSession(courseId, calendarId) {
   }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const locked = {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -559,6 +564,7 @@ async function updateLegacyCalendar(courseId, calendarId, { date, content }) {
   }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const course = await Course.findByPk(courseId, {
       attributes: ['id', 'isActive'],
       transaction,

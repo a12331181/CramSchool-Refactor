@@ -102,7 +102,7 @@ async function moveSession(req, res) {
     content: b.content,
     teacherId: Number(b.teacherId),
     classroomId: b.classroomId ? Number(b.classroomId) : null,
-    conflictKey: b.conflictKey,
+    conflictKey: b.conflictKey, conflictReason: b.conflictReason, actorId: req.user.id,
     editing: { id: Number(req.params.sessionId), version: Number(b.version) }
   })
   if (result.code === 'STUDENT_CONFLICT') return showWarnings(req, res, result)

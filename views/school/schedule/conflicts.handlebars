@@ -4,5 +4,5 @@
 {{#each conflicts}}<tr><td>{{name}}</td><td>{{requested}}</td><td>{{course}}</td><td>{{start}} ～ {{end}}</td></tr>{{/each}}</tbody></table>
 <form method="post" action="{{action}}"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
 {{#each fields}}<input type="hidden" name="{{name}}" value="{{value}}">{{/each}}
-<input type="hidden" name="conflictKey" value="{{key}}"><button class="btn btn-warning">已核對學生，確認排課</button>
+<input type="hidden" name="conflictKey" value="{{key}}"><label for="conflict-reason">確認原因（必填）</label><input id="conflict-reason" class="form-control" name="conflictReason" maxlength="255" required><button class="btn btn-warning">已核對學生，確認排課</button>
 <a class="btn btn-secondary" href="{{back}}">返回排課</a></form></section>
