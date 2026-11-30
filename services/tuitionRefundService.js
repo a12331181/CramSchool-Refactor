@@ -1,5 +1,7 @@
 // 驗證退款原因與金額，在交易內建立退款及稽核紀錄。
 
+const { runWriteTransaction } = require('../utils/writeTransaction')
+
 const { Op, Transaction, json } = require('sequelize')
 
 const { TuitionBill, TuitionBillItem, TuitionBillRefund, TuitionBillRefundAllocation, AuditLog, sequelize } = require('../models')
@@ -14,6 +16,7 @@ const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./
 const { getRefundLedger } = require('./tuitionRefundLedgerService')
 
 const { isTaipeiDateKey, getTaipeiDate } = require('../utils/date')
+const { isWritableVersion } = require('../utils/writeRequest')
 
 async function hasTuitionBillRefund(billId, transaction) {
   const refund = await TuitionBillRefund.findOne({
@@ -110,7 +113,7 @@ function selectRefundAllocations(summary, { amount, refundItems }) {
 async function recordTuitionBillRefund({ billId, billVersion, actorId, amount, refundItems, refundedOn, reason } = {}) {
   if (
     ![billId, actorId].every(isPositiveInteger) ||
-    !Number.isSafeInteger(billVersion) || billVersion < 0 || billVersion >= MAX_TUITION_BILL_VERSION
+    !isWritableVersion(billVersion, MAX_TUITION_BILL_VERSION)
   ) return { ok: false, code: 'INVALID_INPUT' }
 
   const request = readRefundAmount(amount, refundItems)
@@ -122,7 +125,7 @@ async function recordTuitionBillRefund({ billId, billVersion, actorId, amount, r
     !isTaipeiDateKey(refundedOn) || refundedOn > getTaipeiDate()
   ) return { ok: false, code: 'INVALID_REFUND_DATE' }
 
-  return sequelize.transaction({
+  return runWriteTransaction(sequelize, {
     isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
   }, async transaction => {
     // 收款、退費和請假折抵共用這張來源帳單的鎖。

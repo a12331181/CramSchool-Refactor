@@ -1,5 +1,7 @@
 // 在交易內檢查教師、教室與時段，建立、調整或取消課堂。
 
+const { runWriteTransaction } = require('../utils/writeTransaction')
+
 const { Op, col, fn, literal, where } = require('sequelize')
 
 const { Classroom, Course, Calendar, Teacher, Enrollment, Attend, TuitionBill, TuitionBillItem, sequelize } = require('../models')
@@ -138,9 +140,10 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, editing
 
   const { teacherId, classroomId } = slots[0]
 
-  return sequelize.transaction(async transaction => {
+  return runWriteTransaction(sequelize, {}, async transaction => {
     // 先取得校務課表寫入鎖，再建立交易的讀取快照，以便檢查同時新增的其他班級。
-    await sequelize.query('SELECT id FROM ScheduleWrites WHERE id = 1 FOR UPDATE', { transaction })
+    const [scheduleLocks] = await sequelize.query('SELECT id FROM ScheduleWrites WHERE id = 1 FOR UPDATE', { transaction })
+    if (scheduleLocks.length !== 1 || Number(scheduleLocks[0].id) !== 1) throw new Error('Schedule write lock is missing.')
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
     const course = await Course.findByPk(courseId, {
       attributes: ['id', 'isActive'],

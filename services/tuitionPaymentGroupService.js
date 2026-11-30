@@ -1,6 +1,6 @@
 // 將同一學生的多張帳單合併收款，防止重複入帳。
 
-const { createHash } = require('node:crypto')
+const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, Transaction, UniqueConstraintError } = require('sequelize')
 
@@ -13,11 +13,9 @@ const { isPaymentAmount, isPaymentVersion, prepareBillPayment, saveBillPayment }
 
 const { getTaipeiDate, getTaipeiMonthRange, isTaipeiDateKey } = require('../utils/date')
 
-const isId = n => Number.isSafeInteger(n) && n > 0
-const isRequestKey = value =>
-  typeof value === 'string' && value.length === 36 &&
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value)
+const { isRequestKey, digestOrderedRequest } = require('../utils/writeRequest')
 
+const isId = n => Number.isSafeInteger(n) && n > 0
 function readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId }) {
   if (
     ![studentId, actorId].every(isId) || !getTaipeiMonthRange(billingMonth) ||
@@ -34,9 +32,9 @@ function readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note
   }
   const normalizedNote = note?.trim() ?? ''
   const sortedBills = bills.map(({ id, version }) => ({ id, version })).sort((a, b) => a.id - b.id)
-  const requestDigest = createHash('sha256').update(JSON.stringify([
+  const requestDigest = digestOrderedRequest([
     studentId, billingMonth, amount, paidOn, normalizedNote, sortedBills
-  ])).digest('hex')
+  ])
   return { ok: true, note: normalizedNote, sortedBills, requestDigest }
 }
 
@@ -60,7 +58,7 @@ async function recordTuitionPaymentGroup({
   })
 
   try {
-    return await sequelize.transaction({
+    return await runWriteTransaction(sequelize, {
       isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
     }, async transaction => {
       const locked = { transaction, lock: transaction.LOCK.UPDATE }

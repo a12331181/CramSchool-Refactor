@@ -19,6 +19,16 @@ Sequelize managed transaction，所有相關 query 明確傳 transaction；有�
 
 隔離層級按操作確認；既有現金流一致讀採 Repeatable Read（read-only 方向），一般寫操作可評估 READ COMMITTED，不全域盲改。外部 API 不在業務交易中；日曆採既有 CalendarExports 持久化待處理、穩定識別及 fingerprint；background job 以唯一來源/月份保護冪等。
 
+### 共用寫入保護（第 3 階段）
+
+`utils/writeTransaction.js` 集中管理 Result 型寫入：成功才 COMMIT，`ok:false` 或例外一律回滾；最多三次總嘗試（首次加兩次重試），以 25–50 / 50–75 ms 隨機退避。僅對 MySQL `ER_LOCK_DEADLOCK`、`ER_LOCK_WAIT_TIMEOUT` 且確認整筆已回滾的操作重試，重新建立 transaction、取得鎖及檢查最新版本。開始交易、回滾失敗、COMMIT 結果不明、業務拒絕及唯一性衝突均不由共用工具重試。一般操作仍採 managed transaction；此工具是為確認回滾結果而集中使用 unmanaged transaction 的例外。InnoDB deadlock 已回滾整筆交易，若 Sequelize 已標記 rollback，避免重複呼叫；lock timeout 預設只回滾失敗 statement，仍須完整 rollback 成功。此 ORM 行為需以專案版本及真實 MySQL 驗收。
+
+首批套用 `saveCourseSessions`（單堂／批次建立及調整）、單筆收款、合併收款、退款。保留既有隔離層級及 lock/version 查詢；ScheduleWrites 鎖列缺失時停止寫入。合併收款保留既有 UUID v4 / SHA-256 digest 與唯一 key；`utils/writeRequest.js` 抽出相同序列化及 version 邊界規則，不改既有 key 格式及內容。callback 僅允許交易內 DB 操作、不得 DDL／外部 API／檔案寫入／自行結束交易、不得跨次保留可變 ORM instance。稽核須同交易。未知提交結果以 Request ID 追蹤，先查實際帳務、課堂、版本及既有 key 再決定是否補送；不得盲重送。
+
+本次不新增 Schema，不全面改寫所有 transaction，也不新增單筆付款、退款等其他業務的 requestKey 資料表；其持久化冪等保護、權限再驗證及完整鎖定順序仍隨各功能階段落實。其他未改寫的 managed transaction 若已寫入後回傳業務失敗，仍須逐項審查。純 Node 模擬測試不代表真實 MySQL 併發結果，需在隔離 DB 驗收。
+
+參考：MySQL 8.0 InnoDB Error Handling（https://dev.mysql.com/doc/refman/8.0/en/innodb-error-handling.html）；Sequelize 6 Transactions（https://sequelize.org/docs/v6/other-topics/transactions/）。
+
 ## Migration 驗收
 
 1. 查 `SELECT VERSION()`、`@@session.time_zone`、`@@global.time_zone`，核對 `SequelizeMeta`、SHOW CREATE TABLE、索引/FK、NULL、重複及孤兒。異常列出並停下，不默默刪除。

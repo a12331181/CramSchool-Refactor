@@ -1,5 +1,7 @@
 // 核對帳單版本與待收金額，在交易內登記單筆付款。
 
+const { runWriteTransaction } = require('../utils/writeTransaction')
+
 const { AuditLog, Payment, TuitionBill, TuitionBillItem, sequelize } = require('../models')
 
 const { MAX_TUITION_BILL_VERSION } = require('../constants/tuitionBillLimits')
@@ -10,9 +12,10 @@ const { getAllocationState, createAllocations } = require('./tuitionPaymentAlloc
 const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
+const { isWritableVersion } = require('../utils/writeRequest')
 
 const isPositiveInteger = n => Number.isSafeInteger(n) && n > 0
-const isPaymentVersion = n => Number.isSafeInteger(n) && n >= 0 && n < MAX_TUITION_BILL_VERSION
+const isPaymentVersion = n => isWritableVersion(n, MAX_TUITION_BILL_VERSION)
 const isPaymentAmount = n => isPositiveInteger(n) && n <= MAX_PAYMENT_AMOUNT
 
 function canReceiveBillPayment(bill, financial) {
@@ -134,7 +137,7 @@ async function recordTuitionBillPayment({ billId, billVersion, amount, selectedI
     return { ok: false, code: 'INVALID_PAYMENT_DATE' }
   }
 
-  return sequelize.transaction(async transaction => {
+  return runWriteTransaction(sequelize, {}, async transaction => {
     const bill = await TuitionBill.findByPk(billId, {
       attributes: ['id', 'status', 'totalAmount', 'version'],
       transaction,
