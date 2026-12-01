@@ -66,6 +66,7 @@ module.exports = Object.freeze({
     INVALID_AMOUNT: `折扣後的總額超出金額上限 ${MAX_PAYMENT_AMOUNT} 元。`
   },
   addLeaveCreditToDraftErrors: {
+    MAKEUP_RESERVED: '已有有效補課決定，不能加入折抵。',
     BILL_NOT_DRAFT: '只有草稿可以加入折抵。',
     BILL_VERSION_CONFLICT: '草稿已更新，請核對目前明細後再試。',
     LEAVE_UNAVAILABLE: '找不到這筆可折抵的請假紀錄。',
@@ -89,6 +90,7 @@ module.exports = Object.freeze({
     LEAVE_CREDIT_VALIDATION_FAILED: '折抵明細未通過資料檢查。'
   },
   issueTuitionBillErrors: {
+    LEAVE_COMPENSATION_CONFLICT: '既有補課與折抵互相衝突，須先核對再出帳。',
     BILL_NUMBER_EXHAUSTED: '今年的正式帳單編號已用完，暫時無法出帳。',
     BILL_NOT_DRAFT: '只有草稿可以正式出帳。',
     BILL_VERSION_CONFLICT: '草稿已更新，請核對目前明細後再出帳。',

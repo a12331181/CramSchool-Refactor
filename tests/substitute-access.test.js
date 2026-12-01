@@ -58,7 +58,7 @@ function load(name, models, deps = {}) {
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false } = {}) {
+function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {} } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }, now = new Date()
   const begin = shift(now, phase === 'late' ? -180 : -15), end = shift(begin, 60)
   const session = { ...formal, startAt: begin, endAt: end, status, Course: { id: 3, isActive: courseActive }, Teacher: { UserId: 5 } }
@@ -71,6 +71,7 @@ function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, vers
     Calendar: { findOne: async q => { calls.push(['calendar', q.where]); return session } }, Student: { findByPk: async () => ({ id: 2 }), findAll: async q => q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]].map(id => ({ id })) },
     Enrollment: { findAll: async () => [period, { ...period, id: 13, StudentId: 3, startsOn: null, startsAt: null }].filter(r => r.StudentId === 2) },
     Attend: { findOne: async q => q.where.id ? attend : null, findAll: async () => [attend], create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['create', v]); return { id: 9 } } },
+    MakeupLesson: {findOne:async()=>compensation.makeup}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {} })
   const input = { courseId: 3, calendarId: 8, studentId: 2, userId: 5, sessionVersion: 3, calendarStartAt: begin.toISOString(), calendarEndAt: end.toISOString(), status: 'present' }
@@ -146,4 +147,10 @@ test('completion service enforces the post-session buffer and current admin', as
 test('unresolved approved leave blocks completion inside schedule write transaction', async () => {
   const now = new Date(); const current = { ...formal, startAt: shift(now,-105), endAt:shift(now,-45), update: async () => assert.fail('conflicting session completed') }
   const f=scheduleFixture({current,approvedLeave:{id:6}}); assert.equal((await f.service.completeCourseSession(3,8,{actorId:5,actorSessionVersion:3})).code,'TEACHER_LEAVE_CONFLICT')
+})
+
+test('attendance correction cannot invalidate an existing compensation reservation', async () => {
+  for (const compensation of [{makeup:{state:'scheduled'}},{review:{decision:'approved',attendVersion:0}},{credit:{id:1}}]) {
+    const f=attendanceFixture({isAdmin:true,compensation}); assert.equal((await f.update()).code,'COMPENSATION_RESERVED'); assert.ok(!f.calls.some(c=>c[0]==='update'))
+  }
 })

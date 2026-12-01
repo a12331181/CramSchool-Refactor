@@ -34,6 +34,8 @@ module.exports = Object.freeze({
     ATTENDANCE_REQUIRES_REVIEW: '有點名項目需要人工核對。'
   },
   recordLeaveReviewErrors: {
+    MAKEUP_RESERVED: '已有有效補課決定，請先核對或結案再核准折抵。',
+    LEAVE_CREDIT_ALREADY_IN_USE: '折抵已列帳，不能直接更改審核。',
     UTC_REQUIRED: '系統時間設定異常，暫時無法儲存審核。',
     LEAVE_UNAVAILABLE: '這筆請假已無法審核，請先核對點名資料。',
     ATTEND_CHANGED: '老師已更正點名，請核對新的請假原因。',

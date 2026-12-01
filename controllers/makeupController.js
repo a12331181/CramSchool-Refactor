@@ -41,7 +41,9 @@ async function update(req, res) {
     version,
     state: b.state,
     targetId,
-    actorId: req.user.id
+    actorId: req.user.id,
+    actorSessionVersion: req.user.sessionVersion,
+    reason: b.reason
   })
   if (!ok) return sendPageError(res, 409, responses.updateUnavailableSessionAttendanceStatus)
   return res.redirect(

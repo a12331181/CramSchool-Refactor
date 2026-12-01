@@ -13,9 +13,12 @@ const {
   Student,
   MakeupLesson,
   TuitionBillItem,
-  TuitionLeaveReview
+  TuitionLeaveReview, User, AuditLog
 } = require('../models')
 
+const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
+const { validSession } = require('../policies/sessionAccess')
+const { compensationState, readCompensation } = require('./absenceCompensationRules')
 const { STATES } = require('../constants/makeup')
 
 const { formatTaipeiDateTime, parseTaipeiDateTime } = require('../utils/date')
@@ -77,7 +80,9 @@ async function list({ offset, limit, attendId, date }) {
       const a = raw.toJSON(),
         m = a.MakeupLesson,
         bill = items.find(item => item.ActiveLeaveAttendId === a.id)
-      const review = reviews.find(item => item.AttendId === a.id && item.attendVersion === a.version)
+      const latest = reviews.find(item => item.AttendId === a.id)
+      const review = latest?.attendVersion === a.version ? latest : null
+      const compensation = compensationState(a, { makeup: m, review, credit: bill })
       return {
         id: a.id,
         name: a.Student.name,
@@ -95,6 +100,9 @@ async function list({ offset, limit, attendId, date }) {
         targetId: m?.TargetCalendarId,
         target: m?.target && sessionLabel(m.target),
         corrected: a.status !== 'excused',
+        compensationConflict: compensation.conflict,
+        canChange: m?.state !== 'completed',
+        creditReserved: compensation.creditReserved,
         billId: bill?.TuitionBillId,
         credit: bill
           ? '已列帳折抵'
@@ -108,34 +116,37 @@ async function list({ offset, limit, attendId, date }) {
   }
 }
 
-async function update({ attendId, version, state, targetId, actorId }) {
-  if (!Object.hasOwn(STATES, state) || !Number.isSafeInteger(version) || version < 0) return false
+async function update({ attendId, version, state, targetId, actorId, actorSessionVersion, reason }) {
+  const note = readReason(reason)
+  if (!['pending', 'scheduled', 'closed'].includes(state) || !Number.isSafeInteger(version) || version < 0 || version >= 2147483647 || !note) return false
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const lock = { transaction, lock: transaction.LOCK.UPDATE }
+    const actor = await User.findByPk(actorId, lock)
+    if (!isEffectiveAdmin(actor) || !Number.isSafeInteger(actorSessionVersion) || actor.sessionVersion !== actorSessionVersion) return false
     const a = await Attend.findByPk(attendId, lock)
     if (!a || (a.status !== 'excused' && state !== 'closed')) return false
+    const original = await Calendar.findByPk(a.CalendarId, lock)
+    const course = original && await Course.findByPk(original.CourseId, lock)
+    if (!validSession(original) || !['scheduled', 'completed'].includes(original.status) || original.endAt > new Date() || Number(course?.isActive) !== 1) return false
     const current = await MakeupLesson.findOne({ where: { AttendId: attendId }, ...lock })
-    if ((current?.version ?? 0) !== version || (!current && a.status !== 'excused')) return false
+    if ((current?.version ?? 0) !== version || (!current && a.status !== 'excused') || (current && !['pending', 'scheduled', 'closed'].includes(current.state))) return false
+    const compensation = await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, a, transaction, { makeup: current })
+    if (state !== 'closed' && compensation.creditReserved) return false
     let target = null
-    if (state === 'scheduled' || state === 'completed') {
+    if (state === 'scheduled') {
       const id = targetId || current?.TargetCalendarId
       if (!id || id === a.CalendarId) return false
       const dest = await Calendar.findByPk(id, lock)
-      const original = await Calendar.findByPk(a.CalendarId, { transaction })
-      if (!dest?.startAt || !original?.endAt || dest.startAt < original.endAt || dest.status === 'cancelled')
-        return false
-      if (
-        state === 'completed' &&
-        (current?.state !== 'scheduled' || id !== current.TargetCalendarId || dest.startAt > new Date())
-      )
-        return false
-      if (state === 'scheduled' && dest.status !== 'scheduled') return false
+      const destCourse = dest && await Course.findByPk(dest.CourseId, lock)
+      if (!validSession(dest) || dest.startAt < original.endAt || dest.startAt <= new Date() || dest.status !== 'scheduled' || Number(destCourse?.isActive) !== 1) return false
       target = id
     }
+    const before = current ? { state: current.state, TargetCalendarId: current.TargetCalendarId, version: current.version } : null
     const data = { state, TargetCalendarId: target, version: version + 1, updatedBy: actorId }
-    if (current) await current.update(data, { transaction })
-    else await MakeupLesson.create({ ...data, AttendId: attendId }, { transaction })
+    const saved = current ? await current.update(data, { transaction }) : await MakeupLesson.create({ ...data, AttendId: attendId }, { transaction })
+    await AuditLog.create({ actorId, entityType: 'MakeupLesson', entityId: current?.id ?? saved.id,
+      action: 'decide', before, after: { ...data, AttendId: attendId }, reason: note }, { transaction })
     return true
   })
 }

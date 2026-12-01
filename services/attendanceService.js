@@ -3,8 +3,9 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op, col, UniqueConstraintError } = require('sequelize')
 
-const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, sequelize } = require('../models')
+const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
+const { readCompensation } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 
@@ -412,6 +413,9 @@ async function updateAttendance({
     ) {
       return { ok: true, changed: false }
     }
+
+    const compensation = await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, attend, transaction)
+    if (compensation.makeupReserved || compensation.creditReserved) return { ok: false, code: 'COMPENSATION_RESERVED' }
 
     const before = {
       status: attend.status,

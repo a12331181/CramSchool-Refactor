@@ -229,6 +229,7 @@ const tuitionBillController = {
       : null
 
     const creditMessages = {
+      MAKEUP_RESERVED: '已有有效補課決定，不能加入折抵。',
       UTC_REQUIRED: '系統時間設定異常，暫時無法取得折抵。',
       INVALID_BILL_AMOUNT: '草稿金額需要核對。',
       SOURCE_BILL_NOT_FOUND: '找不到上期帳單。',

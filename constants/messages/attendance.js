@@ -20,6 +20,7 @@ module.exports = Object.freeze({
     CALENDAR_UNAVAILABLE: '這堂課目前無法更正，請確認授課資格及點名時間。',
     CALENDAR_CHANGED: '上課時間已變更，請重新核對。',
     ATTEND_NOT_FOUND: '找不到這筆點名紀錄。',
+    COMPENSATION_RESERVED: '已有補課安排、核准或列帳折抵，須先依業務流程解除或核對補償，再更正點名。',
     ATTEND_REQUIRES_REVIEW: '這筆舊紀錄需要先核對。',
     VERSION_CONFLICT: '其他分頁已修改這筆點名，請核對重新載入的結果。',
     ENROLLMENT_UNCONFIRMED: '選課期間無法確認，請先核對。'

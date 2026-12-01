@@ -1,0 +1,71 @@
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const Module = require('node:module')
+const { compensationState, readCompensation } = require('../services/absenceCompensationRules')
+function load(name, models, deps = {}) {
+  const file = require.resolve('../services/' + name)
+  delete require.cache[file]
+  const original = Module._load
+  const Op = Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k => [k, Symbol(k)]))
+  Module._load = function (request, parent, ...rest) {
+    if (parent?.filename === file) {
+      if (request === 'sequelize') return { Op, Transaction: { ISOLATION_LEVELS: { READ_COMMITTED: 'READ COMMITTED' } }, UniqueConstraintError: class extends Error {}, ValidationError: class extends Error {} }
+      if (request === '../models') return models
+      if (Object.hasOwn(deps, request)) return deps[request]
+    }
+    return original.call(this, request, parent, ...rest)
+  }
+  try { return require(file) } finally { Module._load = original; delete require.cache[file] }
+}
+const a = { id: 4, version: 2, status: 'excused', reason: '請假', StudentId: 3, CalendarId: 5 }
+const approved = { id: 9, attendVersion: 2, decision: 'approved', reason: '核准' }
+const reserved = { id: 8, AttendId: 4, state: 'scheduled', version: 1, TargetCalendarId: 6 }
+const listed = { id: 10, TuitionBillId: 11 }
+function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed' } = {}) {
+  const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
+  const original = { id: 5, CourseId: 7, TeacherId: 2, status: originalStatus, startAt: new Date('2020-11-10T08:00:00Z'), endAt: new Date('2020-11-10T09:00:00Z') }
+  const future = { id: 6, CourseId: 7, TeacherId: 2, status: 'scheduled', startAt: new Date(Date.now()+3600000), endAt: new Date(Date.now()+7200000) }
+  const row = makeup && { ...makeup, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]) } }
+  const models = {
+    sequelize: { options: { timezone: '+00:00' }, transaction: async fn => fn(tx), query: async (sql,o) => { assert.match(sql, /ScheduleWrites/); assert.equal(o.transaction, tx); calls.push('lock'); return [[{id:1}]] } },
+    User: { findByPk: async () => actor }, Attend: { findByPk: async () => a, findOne: async () => a }, Student: { findByPk: async () => ({ id:3 }) },
+    Calendar: { findByPk: async id => id === 5 ? original : future, findOne: async () => original }, Course: { findByPk: async () => ({isActive:true}) },
+    MakeupLesson: { findOne: async q => { assert.equal(q.transaction,tx); return row }, create: async(v,o) => { assert.equal(o.transaction,tx); calls.push(['create',v]); return {id:8} } },
+    TuitionLeaveReview: { findOne: async q => { assert.equal(q.transaction,tx); return review }, create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['review',v]) } },
+    TuitionBillItem: { findOne: async q => { assert.equal(q.transaction,tx); return credit } },
+    AuditLog: { create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['audit',v]) } }
+  }
+  const m = load('makeupService', models)
+  const b = load('tuitionBillService', models, Object.fromEntries(['referenceNumberService','tuitionCourseChargeService','tuitionPaymentAllocationService','tuitionPaymentStateService','tuitionPricingService','tuitionRefundService','tuitionReportService'].map(s=>['./'+s,{}])))
+  return { calls, update: extra => m.update({ attendId:4, version:makeup?.version??0, state:'scheduled', targetId:6, actorId:1, actorSessionVersion:3, reason:'確認補課安排',...extra }), review: extra=>b.recordPreviousMonthLeaveReview({ studentId:3,billingMonth:'2020-12',attendId:4,attendVersion:2,reviewId:review?.id??0,decision:'approved',reason:'核准',actorId:1,...extra }) }
+}
+test('pending, scheduled, completed and unknown makeup states reserve compensation; closed releases it', () => {
+  for(const state of ['pending','scheduled','completed','unknown']) assert.equal(compensationState(a,{makeup:{state}}).makeupReserved,true)
+  assert.equal(compensationState(a,{makeup:{state:'closed'}}).makeupReserved,false)
+})
+test('current approval and any active bill item reserve credit; stale approval alone does not', () => {
+  assert.equal(compensationState(a,{review:approved}).creditReserved,true)
+  assert.equal(compensationState(a,{review:{...approved,attendVersion:1}}).creditReserved,false)
+  assert.equal(compensationState(a,{review:{...approved,decision:'rejected'},credit:listed}).creditReserved,true)
+  assert.equal(compensationState(a,{makeup:reserved,credit:listed}).conflict,true)
+})
+test('makeup write rejects approved or listed credit under schedule lock; writes neither decision nor audit', async () => {
+  for(const options of [{review:approved},{credit:listed},{review:{...approved,attendVersion:1},credit:listed}]) {
+    const f=fixture(options); assert.equal(await f.update(),false); assert.deepEqual(f.calls,['lock'])
+  }
+})
+test('credit approval refuses reserved makeup; rejection may release reservation when no bill item exists', async () => {
+  const f=fixture({makeup:reserved}); assert.equal((await f.review()).code,'MAKEUP_RESERVED'); assert.deepEqual(f.calls,['lock'])
+  assert.equal((await f.review({decision:'rejected'})).ok,true); assert.equal(f.calls.at(-1)[0],'review')
+  const g=fixture({credit:listed,review:approved}); assert.equal((await g.review({decision:'rejected'})).code,'LEAVE_CREDIT_ALREADY_IN_USE'); assert.deepEqual(g.calls,['lock'])
+})
+test('decision requires current admin, reason, ended original and future target; completed records cannot be overwritten', async () => {
+  for(const options of [{actor:{isActive:true,isAdmin:false,sessionVersion:3}},{actor:{isActive:true,isAdmin:true,sessionVersion:4}},{originalStatus:'cancelled'},{makeup:{...reserved,state:'completed'}}]) {
+    const f=fixture(options); assert.equal(await f.update(),false); assert.deepEqual(f.calls,['lock'])
+  }
+  const f=fixture(); assert.equal(await f.update({reason:''}),false); assert.equal(await f.update({state:'completed'}),false); assert.deepEqual(f.calls,[])
+})
+test('allowed decision saves audit in same transaction; closing pending makeup does not release listed credit', async () => {
+  const f=fixture(); assert.equal(await f.update(),true); assert.equal(f.calls[0],'lock'); assert.equal(f.calls[1][0],'create'); assert.equal(f.calls[2][0],'audit'); assert.equal(f.calls[2][1].after.AttendId,4)
+  const g=fixture({makeup:reserved,credit:listed}); assert.equal(await g.update({state:'closed'}),true); assert.equal(g.calls[1][1].state,'closed'); assert.equal(g.calls[2][1].before.TargetCalendarId,6)
+})

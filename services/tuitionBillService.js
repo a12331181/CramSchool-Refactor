@@ -5,8 +5,10 @@ const { isDeepStrictEqual } = require('node:util')
 
 const { Op, Transaction, UniqueConstraintError, ValidationError } = require('sequelize')
 
-const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionLeaveReview, Payment, AuditLog, User, sequelize } = require('../models')
+const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
 
+const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
+const { readCompensation, compensationState } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
 const { COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
@@ -866,6 +868,8 @@ async function getPreviousMonthLeaveReviews({ studentId, billingMonth, courseId 
   })
 
   const latestReviewByAttendId = new Map()
+  const makeupByAttendId = new Map()
+  const creditByAttendId = new Map()
 
   if (attends.length > 0) {
     const reviews = await TuitionLeaveReview.findAll({
@@ -875,6 +879,11 @@ async function getPreviousMonthLeaveReviews({ studentId, billingMonth, courseId 
       raw: true
     })
 
+    const ids = attends.map(attend => attend.id)
+    const makeups = await MakeupLesson.findAll({ where: { AttendId: { [Op.in]: ids } }, raw: true, transaction })
+    const credits = await TuitionBillItem.findAll({ where: { ActiveLeaveAttendId: { [Op.in]: ids } }, attributes: ['id', 'TuitionBillId', 'ActiveLeaveAttendId'], raw: true, transaction })
+    for (const makeup of makeups) makeupByAttendId.set(makeup.AttendId, makeup)
+    for (const credit of credits) creditByAttendId.set(credit.ActiveLeaveAttendId, credit)
     for (const review of reviews) {
       if (!latestReviewByAttendId.has(review.AttendId)) {
         latestReviewByAttendId.set(review.AttendId, review)
@@ -903,7 +912,11 @@ async function getPreviousMonthLeaveReviews({ studentId, billingMonth, courseId 
         decisionText = '點名已更正，待重審'
       }
 
+      const compensation = compensationState(attend, { makeup: makeupByAttendId.get(attend.id), review: latest, credit: creditByAttendId.get(attend.id) })
+      if (compensation.conflict) decisionText += '・補課與折抵衝突，待核對'
+      else if (compensation.makeupReserved) decisionText += '・已有補課決定'
       return {
+        compensationConflict: compensation.conflict,
         attendId: attend.id,
         attendVersion: attend.version,
         reviewId: latest?.id ?? 0,
@@ -952,6 +965,7 @@ async function recordPreviousMonthLeaveReview({
   if (!target) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
 
     // 與正式出帳共用學生鎖，讓同一位學生的審核和出帳依序處理。
@@ -992,11 +1006,10 @@ async function recordPreviousMonthLeaveReview({
       return { ok: false, code: 'ATTEND_CHANGED' }
     }
 
-    const latest = await TuitionLeaveReview.findOne({
-      where: { AttendId: attend.id },
-      order: [['id', 'DESC']],
-      transaction
-    })
+    const compensation = await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, attend, transaction)
+    const latest = compensation.review
+    if (decision === 'approved' && compensation.makeupReserved) return { ok: false, code: 'MAKEUP_RESERVED' }
+    if (compensation.credit && (decision !== 'approved' || latest?.attendVersion !== attendVersion || latest.decision !== decision || latest.reason !== note)) return { ok: false, code: 'LEAVE_CREDIT_ALREADY_IN_USE' }
 
     if ((latest?.id ?? 0) !== reviewId) {
       return { ok: false, code: 'REVIEW_CHANGED' }
@@ -1043,13 +1056,9 @@ async function findPreviousMonthLeaveBillSource({ studentId, attendId, billingMo
     return { ok: false, code: 'LEAVE_UNAVAILABLE' }
   }
 
-  const review = await TuitionLeaveReview.findOne({
-    attributes: ['id', 'attendVersion', 'decision'],
-    where: { AttendId: attend.id },
-    order: [['id', 'DESC']],
-    raw: true,
-    transaction
-  })
+  const compensation = await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, attend, transaction)
+  if (compensation.makeupReserved) return { ok: false, code: 'MAKEUP_RESERVED' }
+  const review = compensation.review
 
   if (review?.decision !== 'approved' || review.attendVersion !== attend.version) {
     return { ok: false, code: 'LEAVE_NOT_APPROVED' }
@@ -1229,8 +1238,11 @@ async function addLeaveCreditToDraft({ billId, attendId, billVersion } = {}) {
 
   try {
     return await sequelize.transaction(async transaction => {
+      await lockScheduleWrites(sequelize, transaction)
       const locked = { transaction, lock: transaction.LOCK.UPDATE }
 
+      const student = await Student.findByPk(info.StudentId, { ...locked, attributes: ['id'] })
+      if (!student) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
       const attend = await Attend.findOne({
         ...locked,
         attributes: ['id'],
@@ -1441,6 +1453,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
   }, async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const owner = await TuitionBill.findByPk(billId, {
       attributes: ['StudentId', 'billingMonth'],
       raw: true,
@@ -1530,6 +1543,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
       return { ok: false, code: 'LEAVE_REVIEW_UNAVAILABLE' }
     }
 
+    if (leaveData.rows.some(row => row.compensationConflict)) return { ok: false, code: 'LEAVE_COMPENSATION_CONFLICT' }
     const pendingCount = leaveData.rows.filter(row =>
       !['approved', 'rejected'].includes(row.reviewDecision)
     ).length
