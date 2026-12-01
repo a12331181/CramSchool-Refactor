@@ -382,6 +382,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
       attributes: ['id', 'startAt', 'endAt', 'status', 'content'],
       where: {
         CourseId: courseId,
+        sessionKind: 'regular',
         status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) },
         startAt: { [Op.ne]: null },
         endAt: { [Op.ne]: null }

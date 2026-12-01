@@ -1,3 +1,4 @@
+const { isStandaloneMakeup } = require('../utils/sessionKind')
 // 在交易內檢查教師、教室與時段，建立、調整或取消課堂。
 
 const { runWriteTransaction } = require('../utils/writeTransaction')
@@ -180,7 +181,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
     let current, beforeAssignment
     if (editing) {
       current = await Calendar.findOne({ where: { id: editing.id, CourseId: courseId }, ...locked })
-      if (!canEditScheduledSession(current) || slots[0].startAt <= new Date() || current.version !== editing.version ||
+      if (isStandaloneMakeup(current) || !canEditScheduledSession(current) || slots[0].startAt <= new Date() || current.version !== editing.version ||
           await Attend.count({ where: { CalendarId: current.id }, transaction }) ||
           await findIssuedSessionBill(courseId, current.id, transaction)) return { ok: false, code: 'SESSION_CHANGED' }
       if ((await loadSessionMakeups({MakeupLesson,Attend},current.id,Op,transaction)).length) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
@@ -233,7 +234,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
 
     let id
     if (current) {
-      if (!canEditScheduledSession(current) || slots[0].startAt <= new Date()) return { ok: false, code: 'SESSION_CHANGED' }
+      if (isStandaloneMakeup(current) || !canEditScheduledSession(current) || slots[0].startAt <= new Date()) return { ok: false, code: 'SESSION_CHANGED' }
       await current.update({ ...rows[0], version: current.version + 1 }, { transaction })
       id = current.id
     } else if (batch) {
@@ -465,7 +466,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     raw: true
   }
 
-  const enrollments = await Enrollment.findAll({
+  const enrollments = isStandaloneMakeup(calendar) ? [] : await Enrollment.findAll({
     ...locked,
     attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
     where: {
@@ -480,6 +481,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     where: { CalendarId: calendar.id }
   })
   const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendar.id, Op, transaction)
+  if (isStandaloneMakeup(calendar) && (!makeups.length || attends.length)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
   const roster = resolveSessionRoster({ enrollments, attends, makeups, startAt: calendar.startAt })
   if (makeups.some(m=>m.state!=='scheduled'||!Number.isSafeInteger(m.id)) || roster.entries.some(row=>row.makeupReview)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
   if (roster.orphanCount || roster.entries.some(row => row.candidates.length && !row.formalEnrollment)) return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
@@ -524,7 +526,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     if (!result) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
     const original=await Calendar.findByPk(source.CalendarId,locked)
     const originalCourse=original&&await Course.findByPk(original.CourseId,locked)
-    if (!original||!['scheduled','completed'].includes(original.status)||!(original.endAt instanceof Date)||original.endAt>calendar.startAt||Number(originalCourse?.isActive)!==1) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    if (!original||isStandaloneMakeup(original)||!['scheduled','completed'].includes(original.status)||!(original.endAt instanceof Date)||original.endAt>calendar.startAt||Number(originalCourse?.isActive)!==1) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
     const originalEnrollments=await Enrollment.findAll({...locked,where:{StudentId:source.StudentId,CourseId:original.CourseId,...getCandidateEnrollmentWhere(original.startAt,Op)}})
     if (!resolveSessionRoster({enrollments:originalEnrollments,attends:[source],startAt:original.startAt}).entries[0]?.canMarkFormal) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
     if ((await readCompensation({MakeupLesson,TuitionLeaveReview,TuitionBillItem},source,transaction,{makeup:lesson})).creditReserved) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
@@ -545,7 +547,7 @@ async function getCourseCalendarData(courseId, scope) {
   if (!course) return null
 
   const sessions = await Calendar.findAll({
-    attributes: ['startAt', 'endAt', 'status', 'content'],
+    attributes: ['startAt', 'endAt', 'status', 'content', 'sessionKind'],
     where: {
       CourseId: courseId,
       ...(all ? {} : { TeacherId: scope.teacherId }),

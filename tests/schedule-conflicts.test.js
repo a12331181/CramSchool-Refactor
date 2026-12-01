@@ -73,3 +73,12 @@ test('calendar writes block approved leave and require fresh workforce confirmat
   const hard = fixture({ leaves: [leave] }); assert.equal((await hard.batch()).code,'TEACHER_LEAVE_CONFLICT'); assert.deepEqual(hard.calls,['lock'])
   const soft = fixture({ leaves: [{...leave,status:'pending'}] }); const warning=await soft.single(); assert.equal(warning.code,'SCHEDULE_WARNING'); assert.equal((await soft.single({conflictKey:warning.key,conflictReason:'已確認'})).ok,true); assert.equal(soft.calls.find(c=>c[0]==='audit'&&c[1].action==='workforce_conflict_override')[1].reason,'已確認')
 })
+
+test('standalone conflict roster uses assigned makeup students rather than anchor class enrollment',async()=>{
+ const other={id:7,CourseId:4,sessionKind:'standalone_makeup',version:0,startAt:first.startAt,endAt:first.endAt,Course:{name:'B班'}}
+ let assigned=[]
+ const s=load('scheduleConflictService',{Calendar:{findAll:async()=>[other]},Course:{},Enrollment:{findAll:async q=>{assert.equal(q.where.CourseId,1);return[{id:1,StudentId:3,startsOn:'2020-01-01',status:'active'}]}},MakeupLesson:{findAll:async()=>assigned},Attend:{},Student:{findAll:async()=>[{id:3,name:'學生'}]}})
+ assert.equal(await s.findStudentConflicts(1,[first],{}),null)
+ assigned=[{id:1,AttendId:2,state:'scheduled',Attend:{StudentId:3,status:'excused'}}]
+ assert.equal((await s.findStudentConflicts(1,[first],{})).evidence[0].studentId,3)
+})

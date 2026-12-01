@@ -1,3 +1,4 @@
+const { isStandaloneMakeup } = require('../utils/sessionKind')
 // 由伺服器認證身分建立查閱範圍；缺少教師關聯時不授權任何學生。
 const { isEffectiveAdmin, isEnabled } = require('../utils/accountLifecycle')
 const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('../services/courseSessionEnrollmentRules')
@@ -23,18 +24,18 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Attend
     scope.teacherId = teachers[0].id
     const [owned, sessions] = await Promise.all([
       Course.findAll({ attributes: ['id', 'isActive'], where: { TeacherId: scope.teacherId }, raw: true }),
-      Calendar.findAll({ attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status'], where: {
+      Calendar.findAll({ attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'sessionKind'], where: {
         TeacherId: scope.teacherId, status: 'scheduled', startAt: { [Op.ne]: null }, endAt: { [Op.gt]: now }
       }, include: [{ model: Course, attributes: [], required: true, where: { isActive: true } }], raw: true })
     ])
     scope.ownedCourseIds = owned.map(c => c.id)
     const active = owned.filter(c => c.isActive === true || c.isActive === 1).map(c => c.id)
     const valid = sessions.filter(s => hasSessionPersonalAccess(scope, s, now))
-    scope.substituteCourseIds = [...new Set(valid.map(s => s.CourseId))]
+    scope.substituteCourseIds = [...new Set(valid.filter(s=>!isStandaloneMakeup(s)).map(s => s.CourseId))]
     const courseIds = [...new Set([...active, ...scope.substituteCourseIds])]
     const rows = courseIds.length ? await Enrollment.findAll({ attributes: ['CourseId', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS], where: { CourseId: courseIds }, raw: true }) : []
     const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), now).filter(r => r.status === 'active')
-    for (const session of valid.filter(s => !active.includes(s.CourseId))) pairs.push(...eligiblePairs(rows.filter(r => r.CourseId === session.CourseId), session.startAt))
+    for (const session of valid.filter(s => !isStandaloneMakeup(s) && !active.includes(s.CourseId))) pairs.push(...eligiblePairs(rows.filter(r => r.CourseId === session.CourseId), session.startAt))
     if (valid.length) {
       const byId = new Map(valid.map(s => [s.id, s]))
       const makeups = await MakeupLesson.findAll({ attributes: ['TargetCalendarId', 'unexcusedApproved'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['StudentId', 'status'], where: { status: ['excused', 'absent'] }, required: true }], raw: true, nest: true })

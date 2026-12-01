@@ -56,7 +56,7 @@
           {{/if}}
 
           {{#if this.canCancel}}
-          <a class="btn btn-sm btn-outline-secondary" href="{{navHref @root "/admin/courses/" ../course.id "/sessions/" id "/move"}}">調整本堂課</a>
+          {{#unless standaloneMakeup}}<a class="btn btn-sm btn-outline-secondary" href="{{navHref @root "/admin/courses/" ../course.id "/sessions/" id "/move"}}">調整本堂課</a>{{/unless}}
           <form action="{{navHref @root "/admin/courses/" ../course.id "/sessions/" this.id "/cancel?_method=PUT&page=" ../page}}"
             method="POST" class="ws-inline" data-confirm="確定取消這堂課嗎？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">

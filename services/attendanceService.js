@@ -1,3 +1,4 @@
+const { isStandaloneMakeup } = require('../utils/sessionKind')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 依授課權限與選課有效日期讀寫點名，記錄更正前後的狀態。
 
@@ -105,7 +106,7 @@ async function getCourseAttendanceSessions({ courseId, userId, month, status, pa
   if (range) where.startAt = { [Op.gte]: range.monthStartAt, [Op.lt]: range.nextMonthStartAt }
 
   const { rows, count } = await Calendar.findAndCountAll({
-    attributes: ['id', 'startAt', 'endAt', 'status', 'content'],
+    attributes: ['id', 'startAt', 'endAt', 'status', 'content', 'sessionKind'],
     where,
     include: [getVisibleTeacherJoin(viewer, ['name'])],
     order: [['startAt', 'DESC'], ['id', 'DESC']],
@@ -123,7 +124,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   if (!viewer) return null
 
   const calendar = await Calendar.findOne({
-    attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'content'],
+    attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'content', 'sessionKind'],
     where: {
       id: calendarId,
       CourseId: courseId,
@@ -152,7 +153,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 
   const calendarDate = getTaipeiDate(calendar.startAt)
 
-  const enrollments = await Enrollment.findAll({
+  const enrollments = isStandaloneMakeup(calendar) ? [] : await Enrollment.findAll({
     attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
     where: {
       CourseId: courseId,
@@ -169,7 +170,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   const roster = resolveSessionRoster({ enrollments, attends, makeups: makeupRows, startAt: calendar.startAt })
   const attemptRows = makeupRows.some(m=>Number.isSafeInteger(m.id)) ? await MakeupAttempt.findAll({where:{CalendarId:calendarId,activeMarker:1},raw:true}) : []
   const permissions = attendancePermissions(viewer,calendar,calendar.Course.isActive)
-  const formalRows = roster.entries.filter(row => row.formalCandidate && (viewer.isAdmin || row.formalEnrollment || row.attend))
+  const formalRows = roster.entries.filter(row => row.formalCandidate && (viewer.isAdmin || (!isStandaloneMakeup(calendar) && (row.formalEnrollment || row.attend))))
   // 歷史資格不明者只向管理員顯示；實際授課教師可讀已核准補課的基本名單。
   const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(isMakeupSource)))
   const history = calendar.status === 'completed' || (viewer.isAdmin && calendar.status === 'cancelled') ? await MakeupAttempt.findAll({where:{CalendarId:calendarId,state:viewer.isAdmin?{[Op.in]:['completed','missed','cancelled']}:{[Op.in]:['completed','missed']}},raw:true,order:[['id','DESC']]}) : []
@@ -192,6 +193,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 
   return {
     calendar,
+    standaloneMakeup:isStandaloneMakeup(calendar),
     course: calendar.Course,
     isAdmin: viewer.isAdmin,
     calendarDate,
@@ -255,7 +257,7 @@ async function recordAttendance({
     const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
       ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
     const permissions = attendancePermissions(viewer, calendar, course?.isActive)
-    if (!student || !permissions.canCreate) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+    if (!student || isStandaloneMakeup(calendar) || !permissions.canCreate) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
     const lateReason = permissions.lateReasonRequired ? readReason(correctionReason) : null
     if (permissions.lateReasonRequired && !lateReason) return { ok: false, code: 'CORRECTION_REASON_REQUIRED' }
 
@@ -361,7 +363,7 @@ async function updateAttendance({
     const course = await Course.findByPk(courseId, { ...locked, attributes: ['id', 'isActive'] })
     const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
       ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
-    if (!student || !attendancePermissions(viewer, calendar, course?.isActive).canUpdate) {
+    if (!student || isStandaloneMakeup(calendar) || !attendancePermissions(viewer, calendar, course?.isActive).canUpdate) {
       return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
     }
 
@@ -456,7 +458,7 @@ async function getAttendanceHistory({
   const { isAdmin, teacherId } = viewer
 
   const calendar = await Calendar.findOne({
-    attributes: ['id', 'TeacherId', 'startAt', 'endAt', 'status'],
+    attributes: ['id', 'TeacherId', 'startAt', 'endAt', 'status', 'sessionKind'],
     where: {
       id: calendarId,
       CourseId: courseId,
@@ -485,7 +487,7 @@ async function getAttendanceHistory({
     nest: true
   })
 
-  if (!validSession(calendar) || (!isAdmin && calendar.TeacherId !== teacherId)) return null
+  if (!validSession(calendar) || isStandaloneMakeup(calendar) || (!isAdmin && calendar.TeacherId !== teacherId)) return null
 
   const attend = await Attend.findOne({
     attributes: ['id', 'status'],

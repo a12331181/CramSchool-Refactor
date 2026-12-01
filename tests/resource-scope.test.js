@@ -5,10 +5,11 @@ const now = new Date('2026-11-26T09:00:00Z')
 const viewer = { id: 5, isActive: true, isAdmin: false }
 const Op = { ne: Symbol('ne'), gt: Symbol('gt') }
 const enroll = (CourseId, StudentId, more = {}) => ({ CourseId, StudentId, startsOn: '2026-11-01', endsOn: null, status: 'active', ...more })
-function fixture({ teachers = [{ id: 7 }], sessions = [
+function fixture({ standalone=false, teachers = [{ id: 7 }], sessions = [
   { id: 11, CourseId: 2, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T10:00:00Z'), endAt: new Date('2026-11-26T11:00:00Z') },
   { id: 12, CourseId: 3, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T07:00:00Z'), endAt: now }
 ] } = {}) {
+  if(standalone)sessions[0].sessionKind='standalone_makeup'
   const calls = []
   const rows = [enroll(1, 21), enroll(1, 22, { startsOn: '2026-11-27' }), enroll(1, 23, { startsOn: null }),
     enroll(1, 24, { endsOn: '2026-11-26', status: 'ended' }), enroll(2, 31), enroll(2, 32), enroll(3, 41), enroll(4, 51)]
@@ -16,7 +17,7 @@ function fixture({ teachers = [{ id: 7 }], sessions = [
     Teacher: { async findAll(q) { calls.push('teacher'); assert.equal(q.where.UserId, viewer.id); assert.equal(q.limit, 2); return teachers } },
     Course: { async findAll(q) { assert.equal(q.where.TeacherId, 7); return [{ id: 1, isActive: true }, { id: 4, isActive: false }] } },
     Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt], now); assert.equal(q.include[0].where.isActive, true); return sessions } },
-    Enrollment: { async findAll(q) { assert.deepEqual(q.where.CourseId.sort(), [1, 2]); return rows.filter(r => q.where.CourseId.includes(r.CourseId)) } },
+    Enrollment: { async findAll(q) { assert.deepEqual(q.where.CourseId.sort(), standalone?[1]:[1, 2]); return rows.filter(r => q.where.CourseId.includes(r.CourseId)) } },
     Attend: {}, MakeupLesson: { async findAll(q) { assert.deepEqual(q.where.TargetCalendarId, [11]); assert.equal(q.where.state, 'scheduled'); assert.deepEqual(q.include[0].where.status, ['excused','absent']); return [{ TargetCalendarId: 11, Attend: { StudentId: 33, status:'excused' } }, {TargetCalendarId:11, Attend:{StudentId:34,status:'absent'}}, {TargetCalendarId:11,unexcusedApproved:true,Attend:{StudentId:35,status:'absent'}}] } },
     Student: { async findAll(q) { assert.equal(q.where.status, 1); return q.where.id.filter(id => id !== 32).map(id => ({ id })) } }
   })
@@ -67,4 +68,8 @@ test('authorized photo returns private no-store and rejects missing file/symlink
   const res = response(); await serve(req, res); assert.equal(res.code, 200); assert.deepEqual(res.data, bytes); assert.equal(res.headers['Cache-Control'], 'private, no-store')
   await fs.unlink(path.join(dir, filename)); const missing = response(); await serve(req, missing); assert.equal(missing.code, 404)
   await fs.writeFile(path.join(dir, 'other.png'), bytes); await fs.symlink(path.join(dir, 'other.png'), path.join(dir, filename)); const symlink = response(); await serve(req, symlink); assert.equal(symlink.code, 404)
+})
+
+test('standalone substitute gets only assigned makeup students, not anchor class roster',async()=>{
+ const s=await fixture({standalone:true}).get(viewer,now);assert.deepEqual(studentIds(s),[21,33,35]);assert.equal(canReadCourseRoster(s,2),false);assert.equal(canReadStudent(s,31),false);assert.equal(canReadStudent(s,33),true)
 })

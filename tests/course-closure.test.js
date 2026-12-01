@@ -47,3 +47,10 @@ test('draft warning binds the currently observed version, reopening needs curren
   assert.equal((await f.open({reason:''})).code,'REASON_REQUIRED');assert.equal((await f.open()).changed,true);assert.equal(f.calls.at(-1)[1].action,'reopen')
   assert.equal((await fixture({actor:{isAdmin:false,isActive:true,sessionVersion:3}}).close()).code,'FORBIDDEN')
 })
+
+test('standalone scheduled anchor session prevents closure and completed shared evidence resolves original absence',async()=>{
+ const standalone={...target,sessionKind:'standalone_makeup',CourseId:3}
+ assert.equal((await fixture({sessions:[calendar,{...standalone,status:'scheduled'}],makeup:lesson,evidence:attempt}).close()).code,'UNFINISHED_SESSIONS')
+ assert.equal(completedMakeupEvidence(lesson,attempt,source,standalone),true)
+ assert.equal((await fixture({sessions:[calendar,standalone],makeup:lesson,evidence:attempt}).close()).changed,true)
+})

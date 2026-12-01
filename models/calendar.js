@@ -16,6 +16,7 @@ module.exports = (sequelize, DataTypes) => {
   };
   Calendar.init({
     ClassroomId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Classrooms', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },
+    sessionKind: { type: DataTypes.ENUM('regular', 'standalone_makeup'), allowNull: false, defaultValue: 'regular' },
     date: DataTypes.STRING,
     content: DataTypes.TEXT,
     CourseId: { type: DataTypes.INTEGER, allowNull: true, references: { model: 'Courses', key: 'id' }, onDelete: 'RESTRICT', onUpdate: 'RESTRICT' },

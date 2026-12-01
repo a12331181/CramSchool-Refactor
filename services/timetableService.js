@@ -1,15 +1,17 @@
+const { isStandaloneMakeup } = require('../utils/sessionKind')
 // 依台北日期、教室、教師或學生查詢課堂與今日點名進度。
 
 const { overlapWhere } = require('../utils/scheduleInterval')
 const { canEditScheduledSession } = require('../policies/sessionAccess')
 const { Op } = require('sequelize')
 
-const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend } = require('../models')
+const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend, MakeupLesson, MakeupAttempt } = require('../models')
 
 const STATUS = require('../constants/courseSessionStatus')
 const labels = require('../constants/courseSessionStatusLabels')
 
 const { getStudentMakeupIds } = require('./makeupService')
+const { isMakeupSource } = require('./makeupEligibility')
 const {
   getCandidateEnrollmentWhere,
   getConfirmedSessionEnrollment
@@ -43,12 +45,12 @@ function display(row) {
       start && end
         ? start.slice(11) + '–' + (start.slice(0, 10) === end.slice(0, 10) ? end.slice(11) : end)
         : '時間待補',
-    courseName: row.Course?.name,
+    courseName: isStandaloneMakeup(row) ? `獨立免費補課（${row.Course?.name || "原課程"}）` : row.Course?.name,
     roomName: row.Classroom?.name || '尚未指定教室',
     teacherName: row.Teacher?.name,
     label: labels[row.status] || '時間待補',
     cancelled: row.status === STATUS.CANCELLED,
-    canMove: canEditScheduledSession(row),
+    canMove: !isStandaloneMakeup(row) && canEditScheduledSession(row),
     roster: '/cramschool/attend/courses/' + row.CourseId + '/calendar/' + row.id + '/students'
   }
 }
@@ -94,7 +96,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     ...scoped,
     ...overlapWhere(Op, { startAt, endAt })
   }
-  const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date'] : undefined
+  const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date', 'sessionKind'] : undefined
   const rows = await Calendar.findAll({
     ...(attributes ? { attributes } : {}),
     where,
@@ -107,7 +109,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     nest: true
   })
   const visible = (row, date) =>
-    !studentId || makeups.has(row.id) || approvedOn(membership.get(row.CourseId) || [], date)
+    !studentId || makeups.has(row.id) || (!isStandaloneMakeup(row) && approvedOn(membership.get(row.CourseId) || [], date))
   const sessions = rows
     .filter(row => visible(row, row.startAt))
     .map(row => {
@@ -165,7 +167,7 @@ async function getTodaySessions(user) {
     home: true
   })
   if (!sessions.length) return []
-  const [enrollments, attendance] = await Promise.all([
+  const [enrollments, attendance, makeups, attempts] = await Promise.all([
     Enrollment.findAll({
       where: {
         CourseId: [...new Set(sessions.map(row => row.CourseId))],
@@ -177,11 +179,13 @@ async function getTodaySessions(user) {
       attributes: ['CalendarId', 'StudentId'],
       where: { CalendarId: sessions.map(row => row.id) },
       raw: true
-    })
+    }),
+    MakeupLesson.findAll({where:{TargetCalendarId:sessions.map(row=>row.id),state:{[Op.in]:['scheduled','completed']}},attributes:['id','TargetCalendarId','version','unexcusedApproved'],include:[{model:Attend,attributes:['StudentId','status'],required:false}],raw:true,nest:true}),
+    MakeupAttempt.findAll({where:{CalendarId:sessions.map(row=>row.id)},attributes:['CalendarId','MakeupLessonId','assignmentVersion','state','activeMarker','attendanceStatus'],raw:true})
   ])
   return sessions.map(row => {
     const expected = new Map()
-    for (const entry of enrollments.filter(entry => entry.CourseId === row.CourseId)) {
+    for (const entry of (isStandaloneMakeup(row) ? [] : enrollments.filter(entry => entry.CourseId === row.CourseId))) {
       if (!expected.has(entry.StudentId)) expected.set(entry.StudentId, [])
       expected.get(entry.StudentId).push(entry)
     }
@@ -191,20 +195,24 @@ async function getTodaySessions(user) {
     const count = [...expected].filter(
       ([id, rows]) => approvedOn(rows, row.startAt) && !marked.has(id)
     ).length
+    const assigned=makeups.filter(m=>m.TargetCalendarId===row.id)
+    const completedCount=attempts.filter(a=>a.CalendarId===row.id&&['completed','missed'].includes(a.state)).length
+    const makeupPending=assigned.filter(m=>!isMakeupSource(m)||!attempts.some(a=>a.CalendarId===row.id&&a.MakeupLessonId===m.id&&a.assignmentVersion===m.version&&a.activeMarker===1&&['present','excused','absent'].includes(a.attendanceStatus))).length
+    const pending=count+makeupPending
     return {
       ...row,
-      attendanceText: row.cancelled
+      attendanceText: row.cancelled || row.status===STATUS.COMPLETED
         ? row.label
-        : count
-          ? '待點 ' + count + ' 位'
-          : marked.size
+        : pending
+          ? '待點或核對 ' + pending + ' 位'
+          : marked.size || assigned.length || completedCount
             ? '已點名'
             : '尚無可點名學生'
     }
   })
 }
 function getSessionForEdit(courseId, sessionId) {
-  return Calendar.findOne({ where: { id: sessionId, CourseId: courseId }, raw: true })
+  return Calendar.findOne({ where: { id: sessionId, CourseId: courseId, sessionKind:'regular' }, raw: true })
 }
 
 module.exports = { getSessionForEdit, getSchedule, filterOptions, getTodaySessions, shiftDay }

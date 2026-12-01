@@ -8,14 +8,15 @@ function load(name,models,deps={}){
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,col:x=>x,fn:()=>({}),where:()=>({}),literal:x=>x};if(request==='../models')return models;if(Object.hasOwn(deps,request))return deps[request]}return original.call(this,request,parent,...rest)}
   try{return require(file)}finally{Module._load=original;delete require.cache[file]}
 }
-function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false}={}){
+function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false,standalone=false,empty=false,formalTarget=false}={}){
   const now=new Date(), offset=m=>new Date(now.getTime()+m*60000), calls=[], tx={LOCK:{UPDATE:'UPDATE'}}
   const target={id:10,CourseId:3,TeacherId:7,version:0,status:'scheduled',startAt:offset(nowPhase==='late'?-110:-15),endAt:offset(nowPhase==='late'?-50:45)}
+  if(standalone)target.sessionKind='standalone_makeup'
   const original={id:11,CourseId:4,TeacherId:7,version:0,status:'completed',startAt:offset(-1440),endAt:offset(-1380)}
   const originals=[],lessons=[],attempts=[]
   function writable(row,label){return Object.assign(row,{update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push([label,v]);Object.assign(row,v);return row}})}
   writable(target,'calendar')
-  for(const [i,mark] of [status,...(secondStatus!==undefined?[secondStatus]:[])].entries()){
+  for(const [i,mark] of (empty?[]:[status,...(secondStatus!==undefined?[secondStatus]:[])]).entries()){
     const source={id:20+i,CalendarId:11,StudentId:30+i,EnrollmentId:40+i,version:2,status:'excused'}
     const lesson=writable({id:50+i,AttendId:source.id,TargetCalendarId:10,version:3,state:'scheduled'},'lesson')
     const attempt=writable({...attemptData(lesson,source,target,'assignment'),id:60+i,attendanceStatus:mark,attendanceReason:mark==='excused'?'再次請假':'',recordedAt:mark?offset(-20):null,recordedBy:mark?1:null},'attempt')
@@ -24,8 +25,8 @@ function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=tru
   }
   const models={sequelize:{transaction:fn=>fn(tx),query:async(sql,o)=>{assert.match(sql,/ScheduleWrites/);assert.equal(o.transaction,tx);calls.push(['lock']);return [[{id:1}]]}},
     User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
-    Enrollment:{findAll:async q=>q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]},
-    Attend:{findAll:async()=>sourceReserved?originals:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},
+    Enrollment:{findAll:async q=>{if(standalone&&q.where.CourseId===3)throw Error('must not read anchor enrollment');return q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]}},
+    Attend:{findAll:async()=>sourceReserved?originals:formalTarget?[{StudentId:99,EnrollmentId:42,status:'present'}]:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},
     MakeupAttempt:{findOne:async q=>attempts.find(a=>a.MakeupLessonId===q.where.MakeupLessonId&&a.activeMarker===1),create:async(v,o)=>{assert.equal(o.transaction,tx);const row=writable({...v,id:99},'attempt');attempts.push(row);calls.push(['createAttempt',v]);return row}},
     TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async q=>q.where.ActiveLeaveAttendId&&credit?{id:9}:null},TeacherLeaveRequest:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}}}
   const calendar=load('calendarService',models,{'./teacherService':{},'./scheduleConflictService':{}})
@@ -56,4 +57,11 @@ test('legacy current assignment may capture actual mark but never invent complet
   const f=fixture({legacy:true,nowPhase:'current'});assert.equal(await f.mark(),true);assert.equal(f.attempts[0].provenance,'legacy_current');assert.equal(f.attempts[0].attendanceStatus,'present')
   assert.equal((await f.cancel()).changed,true);assert.equal(f.target.status,'cancelled');assert.equal(f.lessons[0].state,'pending');assert.equal(f.attempts[0].state,'cancelled');assert.equal(f.attempts[0].attendanceStatus,'present')
   const g=fixture({sourceReserved:true});assert.equal((await g.cancel()).ok,false);assert.deepEqual(g.calls,[['lock']])
+})
+
+test('standalone completion relies on each makeup attempt, not anchor class enrollment; empty or corrupted standalone is blocked',async()=>{
+ const f=fixture({standalone:true,status:'present',secondStatus:'excused'});assert.equal((await f.complete()).ok,true);assert.deepEqual(f.lessons.map(l=>l.state),['completed','pending']);assert.equal(f.target.sessionKind,'standalone_makeup');assert.equal(f.originals[0].status,'excused')
+ for(const g of [fixture({standalone:true,empty:true}),fixture({standalone:true,status:'present',formalTarget:true})]){assert.equal((await g.complete()).ok,false);assert.deepEqual(g.calls,[['lock']])}
+ const h=fixture({standalone:true,nowPhase:'current',admin:false});assert.equal(await h.mark(),true);assert.equal((await h.cancel()).ok,false)
+ const j=fixture({standalone:true,nowPhase:'current',status:'present'});assert.equal((await j.cancel()).changed,true);assert.equal(j.attempts[0].state,'cancelled')
 })

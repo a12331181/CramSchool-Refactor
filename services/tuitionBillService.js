@@ -1,3 +1,4 @@
+const { REGULAR, isStandaloneMakeup } = require('../utils/sessionKind')
 // 建立與核發學費帳單，在交易內處理草稿明細及請假折抵。
 
 const { createHash } = require('node:crypto')
@@ -855,6 +856,7 @@ async function getPreviousMonthLeaveReviews({ studentId, billingMonth, courseId 
       attributes: ['startAt'],
       where: {
         ...(courseId === undefined ? {} : { CourseId: courseId }),
+        sessionKind: REGULAR,
         status: { [Op.in]: [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED] },
         startAt: { [Op.gte]: range.from, [Op.lt]: range.until },
         endAt: { [Op.lte]: new Date() }
@@ -976,6 +978,7 @@ async function recordPreviousMonthLeaveReview({
       ...locked,
       where: {
         id: target.CalendarId,
+        sessionKind: REGULAR,
         status: { [Op.in]: [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED] },
         startAt: { [Op.gte]: range.from, [Op.lt]: range.until },
         endAt: { [Op.lte]: new Date() }
@@ -983,7 +986,7 @@ async function recordPreviousMonthLeaveReview({
     })
 
     if (
-      !calendar || !(calendar.startAt instanceof Date) ||
+      !calendar || isStandaloneMakeup(calendar) || !(calendar.startAt instanceof Date) ||
       !(calendar.endAt instanceof Date) || !(calendar.startAt < calendar.endAt)
     ) {
       return { ok: false, code: 'LEAVE_UNAVAILABLE' }
@@ -1065,11 +1068,11 @@ async function findPreviousMonthLeaveBillSource({ studentId, attendId, billingMo
   }
 
   const calendar = await Calendar.findByPk(attend.CalendarId, {
-    attributes: ['CourseId'],
+    attributes: ['CourseId', 'sessionKind'],
     raw: true,
     transaction
   })
-  if (!isId(calendar?.CourseId)) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
+  if (isStandaloneMakeup(calendar) || !isId(calendar?.CourseId)) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
 
   const bills = await TuitionBill.findAll({
     attributes: ['id', 'status'],

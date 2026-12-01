@@ -7,6 +7,7 @@ const makeup = require('../services/makeupService')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
 const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
+const { WARNING_LABELS } = require('../utils/workforceSchedule')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 
@@ -55,7 +56,14 @@ async function update(req, res) {
   if (!Number.isInteger(attendId) || !Number.isInteger(version) || !Number.isInteger(attendVersion) ||
       (targetId !== null && !Number.isInteger(targetId)))
     return sendPageError(res, 400, responses.updateInvalidProfile)
+  let standalone = null
+  if (b.createStandalone === '1') {
+    const teacherId=readPositiveId(b.teacherId), classroomId=readPositiveId(b.classroomId)
+    if (![teacherId,classroomId].every(Number.isInteger) || targetId !== null || b.state!=='scheduled') return sendPageError(res,400,responses.updateInvalidProfile)
+    standalone={teacherId,classroomId,startAt:b.startAt,endAt:b.endAt,content:b.content,conflictKey:b.conflictKey}
+  }
   const ok = await makeup.update({
+    standalone,
     attendId,
     attendVersion,
     approveUnexcused: b.approveUnexcused === '1',
@@ -67,7 +75,12 @@ async function update(req, res) {
     actorSessionVersion: req.user.sessionVersion,
     reason: b.reason
   })
-  if (!ok) return sendPageError(res, 409, responses.updateUnavailableSessionAttendanceStatus)
+  if (ok?.requiresConfirmation) return res.status(409).render('school/makeup-confirm', {
+    attendId, attendVersion, version, standalone, key:ok.key,
+    warnings:ok.warnings.map(w=>({date:w.date,label:WARNING_LABELS[w.code]})),
+    approveUnexcused:b.approveUnexcused==='1',date:isTaipeiDateKey(b.date)?b.date:getTaipeiDate()
+  })
+  if (ok !== true) return sendPageError(res, 409, responses.updateUnavailableSessionAttendanceStatus)
   return res.redirect(
     303,
     '/cramschool/makeups?attendId=' + req.params.id + (isTaipeiDateKey(b.date) ? '&date=' + b.date : '')

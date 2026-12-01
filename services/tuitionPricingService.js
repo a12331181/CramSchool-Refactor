@@ -1,3 +1,4 @@
+const { REGULAR, isStandaloneMakeup } = require('../utils/sessionKind')
 // 依月份計算學費試算、出席及可折抵請假。
 
 const { Op } = require('sequelize')
@@ -77,9 +78,10 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
   const { monthStartAt, nextMonthStartAt, enrollments } = result
 
   const rows = await Calendar.findAll({
-    attributes: ['id', 'startAt', 'endAt', 'status'],
+    attributes: ['id', 'startAt', 'endAt', 'status', 'sessionKind'],
     where: {
       CourseId: courseId,
+      sessionKind: REGULAR,
       status: {
         [Op.in]: [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED]
       },
@@ -96,6 +98,7 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
   const calendars = []
 
   for (const calendar of rows) {
+    if (isStandaloneMakeup(calendar)) continue
     if (
       !(calendar.startAt instanceof Date) ||
       !Number.isFinite(calendar.startAt.getTime()) ||
@@ -133,6 +136,7 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
   const calendarReviewCount = await Calendar.count({
     where: {
       CourseId: courseId,
+      sessionKind: REGULAR,
       [Op.or]: [
         { startAt: null, status: null },
         {

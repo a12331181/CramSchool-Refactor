@@ -1,3 +1,4 @@
+const { isStandaloneMakeup, sessionContent } = require('../utils/sessionKind')
 const { returnUrl, navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 管理員建立、調整及結束課堂，並處理衝堂提示與舊紀錄。
 
@@ -147,6 +148,8 @@ const adminCalendarController = {
 
     const calendars = result.rows.map(calendar => ({
       ...calendar,
+      content: sessionContent(calendar),
+      standaloneMakeup: isStandaloneMakeup(calendar),
       rowClass: calendar.isLegacy && !calendar.isActive
         ? 'table-secondary'
         : 'table-light',

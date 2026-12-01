@@ -116,13 +116,13 @@ test('meeting and diary services apply author filter to list, count, homepage an
   assert.equal(calls.length, before)
 })
 test('legacy diary create is read-only for admins, and validates session and duplicate before saving', async () => {
-  let saved = 0, duplicate = false, ended = true
+  let saved = 0, duplicate = false, ended = true, standalone=false, multiple=false
   const tx = { LOCK: { UPDATE: 'update' } }
   const current = { ...teacher, sessionVersion: 2 }
   const models = { Teacher: { async findAll(q) { return [{ id: 7 }] } },
     User: { async findByPk(id, opts) { assert.equal(opts.transaction, tx); assert.equal(opts.lock, 'update'); return current } },
     Course: { async findOne(q) { assert.equal(q.where.isActive, true); return { id: 3 } } },
-    Calendar: { async findAll(q) { assert.equal(q.where.CourseId, 3); assert.equal(q.where.TeacherId, 7); return ended ? [{ id: 1, status: 'completed', startAt: new Date('2024-11-26T02:00:00Z'), endAt: new Date('2024-11-26T03:00:00Z') }] : [] } },
+    Calendar: { async findAll(q) { assert.equal(q.where.CourseId, 3); assert.equal(q.where.TeacherId, 7); const session={id:1,status:'completed',startAt:new Date('2024-11-26T02:00:00Z'),endAt:new Date('2024-11-26T03:00:00Z'),sessionKind:standalone?'standalone_makeup':'regular'};return ended ? [session,...(multiple?[{...session,id:2,sessionKind:'regular'}]:[])] : [] } },
     Diary: { async findOne(q) { assert.equal(q.where.TeacherId, 7); return duplicate ? { id: 4 } : null } },
     sequelize: { async query(sql, q) { assert.match(sql, /ScheduleWrites.*FOR UPDATE/); assert.equal(q.transaction, tx); return [[{ id: 1 }]] }, async transaction(callback) { return callback(tx) } }
   }
@@ -133,4 +133,6 @@ test('legacy diary create is read-only for admins, and validates session and dup
   ended = false; assert.equal(await service.createDiary(input), false)
   ended = true; duplicate = true; assert.equal(await service.createDiary(input), false)
   duplicate = false; assert.deepEqual(await service.createDiary(input), { id: 3 }); assert.equal(saved, 1)
+  standalone=true;assert.deepEqual(await service.createDiary(input),{id:3});assert.equal(saved,2)
+  multiple=true;assert.equal(await service.createDiary(input),false);assert.equal(saved,2)
 })

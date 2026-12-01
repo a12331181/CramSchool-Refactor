@@ -1,3 +1,4 @@
+const { sessionContent } = require('../utils/sessionKind')
 // 提供課程目錄、課堂行事曆與學生名單頁面。
 
 const COURSE_SESSION_STATUS_LABELS = require('../constants/courseSessionStatusLabels')
@@ -56,7 +57,7 @@ const courseController = {
         startAtText: formatTaipeiDateTime(session.startAt) ?? '待核對',
         endAtText: formatTaipeiDateTime(session.endAt) ?? '待核對',
         statusText: COURSE_SESSION_STATUS_LABELS[session.status] ?? '待核對',
-        content: session.content
+        content: sessionContent(session)
       }))
     })
   },

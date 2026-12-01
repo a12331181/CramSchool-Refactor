@@ -1,3 +1,4 @@
+const { sessionContent } = require('../utils/sessionKind')
 const { returnUrl, navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 呈現課堂點名名單，處理出缺席登記及更正紀錄。
 
@@ -80,7 +81,7 @@ const attendanceController = {
       startAtText: formatTaipeiDateTime(session.startAt) ?? '待核對',
       endAtText: formatTaipeiDateTime(session.endAt) ?? '待核對',
       statusText: COURSE_SESSION_STATUS_LABELS[session.status] ?? '待核對',
-      content: session.content,
+      content: sessionContent(session),
       canViewStudents: [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED].includes(session.status)
     }))
     const statusOptions = Object.entries(COURSE_SESSION_STATUS_LABELS).map(([value, label]) => ({

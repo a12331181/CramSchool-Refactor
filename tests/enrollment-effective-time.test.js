@@ -111,3 +111,19 @@ test('student timetable same-day eligibility uses startAt, legacy date-only sess
   const result = await getSchedule({ day, mode: 'day', studentId: 1 })
   assert.deepEqual(result.sessions.map(r => r.id), [2]); assert.deepEqual(result.legacy, [])
 })
+
+test('standalone makeup is never billed even for anchor-course enrolled student; monthly policy stays unchanged',async()=>{
+ const queried=[];let type='依堂數計費';const service=load('tuitionPricingService',{
+ sequelize:{options:{timezone:'+00:00'}},Enrollment:{findAll:async()=>[row()]},Course:{findByPk:async()=>({id:1,type,price:500})},Attend:{findAll:async()=>[]},Calendar:{findAll:async q=>{queried.push(q.where.sessionKind);return[{id:1,sessionKind:'regular',startAt:time('15:00'),endAt:time('16:00'),status:'scheduled'},{id:2,sessionKind:'standalone_makeup',startAt:time('16:00'),endAt:time('17:00'),status:'scheduled'}]},count:async q=>{queried.push(q.where.sessionKind);return 0}}
+ });const params={courseId:1,studentId:2,billingMonth:'2026-12'};const per=await service.getTuitionPreview(params);assert.equal(per.baseAmount,500);assert.deepEqual(per.calendars.map(c=>c.id),[1]);type='依月計費';const monthly=await service.getTuitionPreview(params);assert.equal(monthly.baseAmount,500);assert.deepEqual(monthly.calendars.map(c=>c.id),[1]);assert.deepEqual(queried,['regular','regular','regular','regular'])
+})
+test('standalone timetable is visible only to assigned student and marked as free makeup',async()=>{
+ let assigned=new Set();const session={id:2,CourseId:1,sessionKind:'standalone_makeup',startAt:time('17:00'),endAt:time('18:00'),status:'scheduled',Course:{name:'A'}}
+ const {getSchedule}=load('timetableService',{Calendar:{findAll:async q=>q.where.date?[]:[session]},Course:{},Classroom:{},Teacher:{},Student:{},Attend:{},Enrollment:{findAll:async()=>[row({CourseId:1})]}},{'./makeupService':{getStudentMakeupIds:async()=>assigned}})
+ const query={day,mode:'day',studentId:1,metadataOnly:true};assert.deepEqual((await getSchedule(query)).sessions,[]);assigned=new Set([2]);const {sessions}=await getSchedule(query);assert.equal(sessions.length,1);assert.match(sessions[0].courseName,/獨立免費補課/);assert.equal(sessions[0].canMove,false)
+})
+test('standalone attendance roster never reads anchor enrollment',async()=>{
+ const session={id:5,CourseId:1,TeacherId:8,sessionKind:'standalone_makeup',startAt:time('16:00'),endAt:time('17:00'),status:'scheduled',Teacher:{UserId:9},Course:{id:1,isActive:true}}
+ const {getAttendanceRoster}=load('attendanceService',{User:{findByPk:async()=>({id:9,isAdmin:true,isActive:true})},Calendar:{findOne:async()=>session},Course:{},Teacher:{},Enrollment:{findAll:async()=>{throw Error('anchor enrollment must not be loaded')}},Student:{findAll:async()=>[{id:2}]},MakeupLesson:{findAll:async()=>[{id:3,AttendId:4,state:'scheduled',version:1,Attend:{StudentId:2,status:'excused'}}]},MakeupAttempt:{findAll:async()=>[]},Attend:{findAll:async()=>[]}},{'./teacherService':{}})
+ const result=await getAttendanceRoster({courseId:1,calendarId:5,userId:9});assert.equal(result.standaloneMakeup,true);assert.deepEqual(result.students,[]);assert.equal(result.makeups[0].id,2)
+})

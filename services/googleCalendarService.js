@@ -1,3 +1,4 @@
+const { isStandaloneMakeup } = require('../utils/sessionKind')
 // 將課堂異動單向送至校方指定的日曆，保存同步狀態以供重試。
 
 const { createHash } = require('node:crypto')
@@ -83,7 +84,7 @@ async function synchronize({ calendarId, namespace, request = googleClient(calen
         const event = cancelled
           ? null
           : {
-              summary: session.Course.name,
+              summary: isStandaloneMakeup(session) ? `獨立免費補課（${session.Course.name}）` : session.Course.name,
               location: session.Classroom?.name || '',
               start: { dateTime: session.startAt.toISOString(), timeZone: 'Asia/Taipei' },
               end: { dateTime: session.endAt.toISOString(), timeZone: 'Asia/Taipei' }

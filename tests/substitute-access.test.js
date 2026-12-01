@@ -58,10 +58,11 @@ function load(name, models, deps = {}) {
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false } = {}) {
+function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false, standalone=false } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }, now = new Date()
   const begin = shift(now, phase === 'late' ? -180 : -15), end = shift(begin, 60)
   const session = { ...formal, startAt: begin, endAt: end, status, Course: { id: 3, isActive: courseActive }, Teacher: { UserId: 5 } }
+  if(standalone)session.sessionKind='standalone_makeup'
   const period = { id: 12, StudentId: 2, startsOn: getTaipeiDate(shift(begin, lateJoin ? 1 : -10)), startsAt: shift(begin, lateJoin ? 1 : -10), endsOn: null, status: 'active' }
   const attend = { id: 9, StudentId: 2, EnrollmentId: 12, status: 'absent', reason: '', version: 0, isAttend: false, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]); Object.assign(attend, v) } }
   const service = load('attendanceService', {
@@ -183,4 +184,10 @@ test('teacher creation is audited; duplicate identical request is read-only and 
 })
 test('correction version cannot overflow signed INT', async () => {
   const f=attendanceFixture(); assert.equal((await f.update({attendVersion:2147483647})).code,'INVALID_INPUT'); assert.deepEqual(f.calls,[])
+})
+
+test('standalone ordinary attendance writes and ordinary session move cannot bypass makeup-only protections',async()=>{
+ for(const isAdmin of [true,false]){const f=attendanceFixture({standalone:true,isAdmin,existing:true});assert.equal((await f.record()).ok,false);assert.equal((await f.update()).ok,false);assert.ok(!f.calls.some(c=>['create','update','audit'].includes(c[0])))}
+ const now=new Date(), current={...formal,sessionKind:'standalone_makeup',startAt:shift(now,1440),endAt:shift(now,1500),update:async()=>assert.fail('standalone overwritten')}
+ const f=scheduleFixture({current});assert.equal((await f.save({editing:{id:8,version:0}})).code,'SESSION_CHANGED');assert.deepEqual(f.calls,[])
 })
