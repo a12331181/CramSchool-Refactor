@@ -71,11 +71,11 @@ function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, vers
     Calendar: { findOne: async q => { calls.push(['calendar', q.where]); return session } }, Student: { findByPk: async () => ({ id: 2 }), findAll: async q => q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]].map(id => ({ id })) },
     Enrollment: { findAll: async () => [period, { ...period, id: 13, StudentId: 3, startsOn: null, startsAt: null }].filter(r => r.StudentId === 2) },
     Attend: { findOne: async q => q.where.id ? attend : null, findAll: async () => [attend], create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['create', v]); return { id: 9 } } },
-    MakeupLesson: {findOne:async()=>compensation.makeup}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
+    MakeupLesson: {findOne:async()=>compensation.makeup,findAll:async()=>compensation.roster??[]}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {} })
   const input = { courseId: 3, calendarId: 8, studentId: 2, userId: 5, sessionVersion: 3, calendarStartAt: begin.toISOString(), calendarEndAt: end.toISOString(), status: 'present' }
-  return { service, calls, record: extra => service.recordAttendance({ ...input, ...extra }), update: extra => service.updateAttendance({ ...input, attendId: 9, attendVersion: 0, correctionReason: '核對後更正', ...extra }) }
+  return { service, calls, roster: () => service.getAttendanceRoster({courseId:3,calendarId:8,userId:5}), record: extra => service.recordAttendance({ ...input, ...extra }), update: extra => service.updateAttendance({ ...input, attendId: 9, attendVersion: 0, correctionReason: '核對後更正', ...extra }) }
 }
 test('attendance write rechecks locked user version and actual teacher; owner, revoked session and late joiner cannot create', async () => {
   for (const args of [{ teacherId: 6 }, { active: false }, { version: 4 }, { phase: 'late' }, { status: 'cancelled' }, { courseActive: false }, { lateJoin: true }]) {
@@ -96,13 +96,13 @@ test('admin can correct completed active session; teacher cannot and closed cour
   const f = attendanceFixture({ isAdmin: true, status: 'completed', phase: 'late' }); assert.equal((await f.update()).changed, true)
   assert.equal(f.calls.find(c => c[0] === 'audit')[1].reason, '核對後更正')
 })
-function scheduleFixture({ actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null, approvedLeave = null } = {}) {
+function scheduleFixture({ actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null, approvedLeave = null, makeups = [] } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
   const db = { options: { timezone: '+00:00' }, query: async () => [[{ id: 1 }]], transaction: async fn => fn(tx) }
   const service = load('calendarService', { sequelize: db, User: { findByPk: async (id,q) => { assert.equal(q.lock, 'UPDATE'); return actor } },
     Course: { findByPk: async () => ({ id: 3, isActive: true, TeacherId: 6 }) }, Teacher: { findByPk: async () => ({ status: 1 }) }, Classroom: {},
     TeacherLeaveRequest:{findAll:async()=>[],findOne:async()=>approvedLeave},TeacherWorkPolicy:{findAll:async()=>[{id:1,effectiveOn:'2000-01-01',mode:'teaching_only'}]},TeacherShift:{findAll:async()=>[]}, Calendar: { findAll: async () => [], findOne: async () => current, create: async v => { calls.push(['create', v]); return { id: 8 } }, count: async () => 1 },
-    Attend: { count: async () => 0, findAll: async () => [] }, Enrollment: { findAll: async () => [] }, TuitionBillItem: { findOne: async () => null }, AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
+    MakeupLesson: {findAll:async()=>makeups}, Attend: { count: async () => 0, findAll: async () => [] }, Enrollment: { findAll: async () => [] }, TuitionBillItem: { findOne: async () => null }, AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {}, './scheduleConflictService': { findStudentConflicts: async () => null }, '../utils/writeTransaction': { runWriteTransaction: (s,o,fn) => fn(tx) } })
   const future = shift(new Date(), 1440); future.setSeconds(0, 0); const form = d => formatTaipeiDateTime(d).replace(' ', 'T')
   const input = { startAt: form(future), endAt: form(shift(future, 60)), teacherId: 7, classroomId: null, content: '', actorId: 5, actorSessionVersion: 3 }
@@ -153,4 +153,24 @@ test('attendance correction cannot invalidate an existing compensation reservati
   for (const compensation of [{makeup:{state:'scheduled'}},{review:{decision:'approved',attendVersion:0}},{credit:{id:1}}]) {
     const f=attendanceFixture({isAdmin:true,compensation}); assert.equal((await f.update()).code,'COMPENSATION_RESERVED'); assert.ok(!f.calls.some(c=>c[0]==='update'))
   }
+})
+test('regular point entry and correction reject a student with a makeup assignment in the same session', async () => {
+  const f=attendanceFixture({isAdmin:true,compensation:{roster:[{AttendId:18,state:'scheduled',Attend:{StudentId:2,status:'excused'}}]}})
+  assert.equal((await f.record()).code,'ROSTER_REQUIRES_REVIEW'); assert.equal((await f.update()).code,'ROSTER_REQUIRES_REVIEW')
+  assert.ok(!f.calls.some(c=>['create','update'].includes(c[0])))
+})
+test('scheduled or legacy manually completed makeup cannot silently satisfy target session completion', async () => {
+  const now = new Date(); const current = { ...formal, startAt: shift(now,-105), endAt:shift(now,-45), update:async()=>assert.fail('unverified makeup completed') }
+  for(const state of ['scheduled','completed']) {
+    const f=scheduleFixture({current,makeups:[{AttendId:18,state,Attend:{StudentId:2,status:'excused'}}]})
+    assert.equal((await f.service.completeCourseSession(3,8,{actorId:5,actorSessionVersion:3})).code,'MAKEUP_ATTENDANCE_REQUIRES_REVIEW')
+  }
+})
+
+test('authorized roster shows makeup-only students without creating regular rows; admin sees source links', async () => {
+  const compensation={roster:[{AttendId:18,state:'scheduled',Attend:{StudentId:3,status:'excused'}}]}
+  const admin=await attendanceFixture({isAdmin:true,compensation}).roster()
+  assert.deepEqual(admin.students.map(r=>r.id),[2]); assert.deepEqual(admin.makeups.map(r=>r.id),[3]); assert.equal(admin.makeupPendingCount,1); assert.deepEqual(admin.makeups[0].sources,[{attendId:18}])
+  const teacher=await attendanceFixture({compensation}).roster(); assert.deepEqual(teacher.makeups[0].sources,[])
+  assert.equal(await attendanceFixture({teacherId:6,compensation}).roster(),null)
 })

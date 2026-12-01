@@ -4,7 +4,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, MakeupLesson, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -13,7 +13,8 @@ const TEACHER_STATUS = require('../constants/teacherStatus')
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
-const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { getCandidateEnrollmentWhere, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { loadScheduleWarnings, WARNING_LABELS } = require('../utils/workforceSchedule')
 const { overlapWhere, blockedDates } = require('../utils/scheduleInterval')
@@ -440,50 +441,17 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     }
   })
 
-  const enrollmentByStudentId = new Map()
-
-  for (const enrollment of candidateEnrollments(enrollments, calendar.startAt)) {
-    if (
-      !Number.isSafeInteger(enrollment.StudentId) ||
-      enrollment.StudentId < 1 ||
-      !isConfirmedSessionEnrollment(enrollment, calendar.startAt) ||
-      enrollmentByStudentId.has(enrollment.StudentId)
-    ) {
-      return {
-        ok: false,
-        code: 'ENROLLMENT_UNCONFIRMED'
-      }
-    }
-
-    enrollmentByStudentId.set(enrollment.StudentId, enrollment)
-  }
-
   const attends = await Attend.findAll({
     ...locked,
     attributes: ['StudentId', 'EnrollmentId', 'status'],
-    where: {
-      CalendarId: calendar.id
-    }
+    where: { CalendarId: calendar.id }
   })
-
-  const attendByStudentId = new Map()
-
-  for (const attend of attends) {
-    const enrollment = enrollmentByStudentId.get(attend.StudentId)
-
-    if (
-      !enrollment ||
-      attend.EnrollmentId !== enrollment.id ||
-      attendByStudentId.has(attend.StudentId)
-    ) {
-      return {
-        ok: false,
-        code: 'ATTEND_REQUIRES_REVIEW'
-      }
-    }
-
-    attendByStudentId.set(attend.StudentId, attend)
-  }
+  const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendar.id, Op, transaction)
+  const roster = resolveSessionRoster({ enrollments, attends, makeups, startAt: calendar.startAt })
+  // 直到獨立補課出席及 attempt 歷史完成前，不將排定/手工完成的補課當成有效出席。
+  if (makeups.length) return { ok: false, code: 'MAKEUP_ATTENDANCE_REQUIRES_REVIEW' }
+  if (roster.orphanCount || roster.entries.some(row => row.candidates.length && !row.formalEnrollment)) return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
+  if (roster.entries.some(row => row.formalReview)) return { ok: false, code: 'ATTEND_REQUIRES_REVIEW' }
 
   const allowedStatuses = [
     ATTEND_STATUS.PRESENT,
@@ -493,9 +461,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
 
   let unmarkedCount = 0
 
-  for (const studentId of enrollmentByStudentId.keys()) {
-    const attend = attendByStudentId.get(studentId)
-
+  for (const { attend } of roster.entries) {
     if (!attend || attend.status === ATTEND_STATUS.UNMARKED) {
       unmarkedCount += 1
     } else if (!allowedStatuses.includes(attend.status)) {

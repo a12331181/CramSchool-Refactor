@@ -5,11 +5,13 @@ const { Op, col, UniqueConstraintError } = require('sequelize')
 
 const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
+const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
+const { STATES } = require('../constants/makeup')
 const { readCompensation } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 
-const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
 const { getTeacherAccountInclude } = require('./teacherService')
 const { isEnabled, isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { attendancePermissions, validSession } = require('../policies/sessionAccess')
@@ -157,52 +159,46 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     raw: true
   })
 
-  const enrollmentsByStudent = new Map()
-  for (const enrollment of candidateEnrollments(enrollments, calendar.startAt)) {
-    const candidates = enrollmentsByStudent.get(enrollment.StudentId) ?? []
-    candidates.push(enrollment)
-    enrollmentsByStudent.set(enrollment.StudentId, candidates)
-  }
-
-  const confirmedIds = new Set([...enrollmentsByStudent]
-    .filter(([, candidates]) => getConfirmedSessionEnrollment(candidates, calendar.startAt))
-    .map(([studentId]) => studentId))
   const attends = await Attend.findAll({
     attributes: ['id', 'StudentId', 'EnrollmentId', 'status', 'reason', 'version'],
     where: { CalendarId: calendarId }, raw: true
   })
-  const attendByStudentId = new Map(attends.map(attend => [attend.StudentId, attend]))
-  const visibleIds = [...new Set([
-    ...(viewer.isAdmin ? enrollmentsByStudent.keys() : confirmedIds),
-    ...attendByStudentId.keys()
-  ])]
-  const pendingIds = new Set(visibleIds.filter(id => {
-    const enrollment = getConfirmedSessionEnrollment(enrollmentsByStudent.get(id) || [], calendar.startAt)
-    const attend = attendByStudentId.get(id)
-    return !enrollment || (attend && enrollment.id !== attend.EnrollmentId)
-  }))
+  const makeupRows = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op)
+  const roster = resolveSessionRoster({ enrollments, attends, makeups: makeupRows, startAt: calendar.startAt })
+  const formalRows = roster.entries.filter(row => row.formalCandidate && (viewer.isAdmin || row.formalEnrollment || row.attend))
+  // 歷史資格不明者只向管理員顯示；實際授課教師可讀已核准補課的基本名單。
+  const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(m => m.Attend?.status === 'excused')))
+  const visibleIds = [...new Set([...formalRows, ...makeupEntries].map(row => row.studentId))]
   const students = visibleIds.length ? await Student.findAll({
     attributes: ['id', 'studentNo', 'name'], where: { id: { [Op.in]: visibleIds } },
     order: [['id', 'ASC']], raw: true
   }) : []
+  const studentById = new Map(students.map(student => [student.id, student]))
+  const rowById = new Map(formalRows.map(row => [row.studentId, row]))
+  const makeupList = makeupEntries.filter(row => studentById.has(row.studentId)).map(row => ({
+    ...studentById.get(row.studentId),
+    needsReview: row.makeupReview,
+    status: row.makeupReview ? '資格待核對' : row.makeups[0].state === 'completed' ? '歷史已補課（出席證據待核對）' : STATES.scheduled,
+    sources: row.makeups.filter(m => viewer.isAdmin).map(m => ({ attendId: m.AttendId }))
+  }))
 
   return {
     calendar,
     course: calendar.Course,
     isAdmin: viewer.isAdmin,
     calendarDate,
-    pendingCount: pendingIds.size,
+    pendingCount: formalRows.filter(row => !row.canMarkFormal).length,
+    makeupPendingCount: makeupEntries.filter(row => row.makeups.some(m => m.state === 'scheduled')).length,
+    makeupReviewCount: viewer.isAdmin ? makeupEntries.filter(row => row.makeupReview).length + roster.orphanCount : makeupEntries.filter(row => row.makeupReview).length,
+    makeups: makeupList,
     isAssignedTeacher: calendar.Teacher.UserId === viewer.userId,
     ...attendancePermissions(viewer, calendar, calendar.Course.isActive),
-    students: students.map(student => ({
-      ...student,
-      needsEnrollmentReview: pendingIds.has(student.id),
-      hasAttend: attendByStudentId.has(student.id),
-      attendStatus: attendByStudentId.get(student.id)?.status ?? null,
-      attendReason: attendByStudentId.get(student.id)?.reason ?? '',
-      attendId: attendByStudentId.get(student.id)?.id ?? null,
-      attendVersion: attendByStudentId.get(student.id)?.version ?? null
-    }))
+    students: students.filter(student => rowById.has(student.id)).map(student => {
+      const row = rowById.get(student.id)
+      return { ...student, needsEnrollmentReview: !row.canMarkFormal, hasAttend: Boolean(row.attend),
+        attendStatus: row.attend?.status ?? null, attendReason: row.attend?.reason ?? '',
+        attendId: row.attend?.id ?? null, attendVersion: row.attend?.version ?? null }
+    })
   }
 }
 
@@ -280,6 +276,8 @@ async function recordAttendance({
       })
 
       const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
+      const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
+      if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
       if (!enrollment) {
         return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
       }
@@ -400,6 +398,8 @@ async function updateAttendance({
       where: { StudentId: studentId, CourseId: courseId, ...getCandidateEnrollmentWhere(calendar.startAt, Op) }
     })
     const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
+    const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
+    if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
     if (!enrollment || enrollment.id !== attend.EnrollmentId) {
       return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
     }

@@ -15,9 +15,11 @@
 </p>
 {{/if}}
 
-{{#if makeups}}<section class="ws-sheet mb-3"><h2>本堂補課學生</h2><ul>
+{{#if makeupReviewCount}}<p class="alert alert-warning">補課資格待核對：{{makeupReviewCount}} 項（含重複資格或歷史異常）。</p>{{/if}}
+{{#if makeups}}<section class="ws-sheet mb-3"><h2>本堂補課學生</h2>
+<p>待補課出席核對 {{makeupPendingCount}} 位。本批尚未開放補課點名；請勿以正式選課或手動完成代替。</p><ul>
 {{#each makeups}}<li>{{name}} {{#if studentNo}}（{{studentNo}}）{{/if}} · {{status}}
-{{#if @root.user.isAdmin}}<a href="/cramschool/makeups?attendId={{attendId}}">更新補課紀錄</a>{{/if}}</li>{{/each}}</ul></section>{{/if}}
+{{#each sources}}<a href="/cramschool/makeups?attendId={{attendId}}">核對原缺課 #{{attendId}}</a> {{/each}}</li>{{/each}}</ul></section>{{/if}}
 
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">

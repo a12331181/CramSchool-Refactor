@@ -96,6 +96,7 @@ test('attendance roster uses exact start to exclude late joiners and retain stud
     Calendar: { findOne: async () => session }, Course: {}, Teacher: {},
     Enrollment: { findAll: async () => membership },
     Student: { findAll: async q => { const ids = q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]]; assert.deepEqual(ids, [1, 3]); return ids.map(id => ({ id })) } },
+    MakeupLesson: { findAll: async () => [] },
     Attend: { findAll: async () => [{ id: 11, StudentId: 1, EnrollmentId: 1, status: 'present' }] }
   }, { './teacherService': {} })
   const result = await getAttendanceRoster({ courseId: 1, calendarId: 5, userId: 9 })

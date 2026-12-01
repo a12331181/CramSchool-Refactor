@@ -2,24 +2,17 @@
 const { Op } = require('sequelize')
 const { Enrollment, Calendar, Student, Course, MakeupLesson, Attend } = require('../models')
 const STATUS = require('../constants/courseSessionStatus')
-const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
+const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { formatTaipeiDateTime } = require('../utils/date')
 const { overlapWhere } = require('../utils/scheduleInterval')
 
 async function rosterIds(courseId, startAt, calendarId, transaction) {
   const rows = await Enrollment.findAll({ where: { CourseId: courseId, ...getCandidateEnrollmentWhere(startAt, Op) }, raw: true, transaction })
-  const grouped = new Map()
-  for (const row of rows) {
-    if (!grouped.has(row.StudentId)) grouped.set(row.StudentId, [])
-    grouped.get(row.StudentId).push(row)
-  }
-  const ids = new Set([...grouped].filter(([, group]) => getConfirmedSessionEnrollment(group, startAt)).map(([id]) => id))
-  if (calendarId) {
-    const makeups = await MakeupLesson.findAll({ attributes: ['id'], where: { TargetCalendarId: calendarId, state: { [Op.in]: ['scheduled', 'completed'] } },
-      include: [{ model: Attend, attributes: ['StudentId'], where: { status: 'excused' }, required: true }], raw: true, nest: true, transaction })
-    for (const row of makeups) if (row.Attend?.StudentId) ids.add(row.Attend.StudentId)
-  }
-  return ids
+  const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
+  const roster = resolveSessionRoster({ enrollments: rows, makeups, startAt })
+  // 已排補課即使資格待核對仍保守列入衝堂提醒，不把它當作正式出席資格。
+  return new Set(roster.entries.filter(row => row.formalEnrollment || row.makeups.length).map(row => row.studentId))
 }
 async function findStudentConflicts(courseId, slots, transaction, editingId) {
   const results = []

@@ -52,6 +52,7 @@ module.exports = Object.freeze({
     CALENDAR_NOT_ENDED: '課堂結束滿 30 分鐘且完成點名後才可結束場次。',
     ENROLLMENT_UNCONFIRMED: '學生的選課期間有缺漏或重疊，請先核對。',
     ATTEND_REQUIRES_REVIEW: '點名紀錄與選課資料需要先核對。',
+    MAKEUP_ATTENDANCE_REQUIRES_REVIEW: '本堂仍有補課出席待核對，暫不能完成課堂。',
     ATTEND_INCOMPLETE: `尚有 ${result.unmarkedCount} 位學生未點名，請先完成點名。`
   }),
   cancelCourseSessionErrors: (result) => ({

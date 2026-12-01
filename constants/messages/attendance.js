@@ -6,6 +6,7 @@ module.exports = Object.freeze({
     CALENDAR_UNAVAILABLE: '找不到可登記的課堂、授課資格已變更或不在點名時間內。',
     CORRECTION_REASON_REQUIRED: '逾時代點名必須填寫補登原因。',
     CALENDAR_CHANGED: '上課時間已變更，請核對後再登記。',
+    ROSTER_REQUIRES_REVIEW: '本堂正式與補課資格重疊或待核對，不能以一般點名取代補課紀錄。',
     ENROLLMENT_UNCONFIRMED: '學生在本堂開始時的選課期間無法確認，請先核對。',
     INVALID_STATUS: common.INVALID_STATUS,
     INVALID_REASON: common.INVALID_REASON,
@@ -23,6 +24,7 @@ module.exports = Object.freeze({
     COMPENSATION_RESERVED: '已有補課安排、核准或列帳折抵，須先依業務流程解除或核對補償，再更正點名。',
     ATTEND_REQUIRES_REVIEW: '這筆舊紀錄需要先核對。',
     VERSION_CONFLICT: '其他分頁已修改這筆點名，請核對重新載入的結果。',
+    ROSTER_REQUIRES_REVIEW: '本堂正式與補課資格重疊或待核對，不能以一般點名取代補課紀錄。',
     ENROLLMENT_UNCONFIRMED: '選課期間無法確認，請先核對。'
   },
   getAttendanceHomePageInvalidPage: common.INVALID_PAGE,

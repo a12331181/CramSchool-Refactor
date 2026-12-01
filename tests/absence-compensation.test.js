@@ -17,20 +17,21 @@ function load(name, models, deps = {}) {
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-const a = { id: 4, version: 2, status: 'excused', reason: '請假', StudentId: 3, CalendarId: 5 }
+const a = { id: 4, version: 2, status: 'excused', reason: '請假', StudentId: 3, CalendarId: 5, EnrollmentId: 12 }
 const approved = { id: 9, attendVersion: 2, decision: 'approved', reason: '核准' }
 const reserved = { id: 8, AttendId: 4, state: 'scheduled', version: 1, TargetCalendarId: 6 }
 const listed = { id: 10, TuitionBillId: 11 }
-function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed' } = {}) {
+function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed', targetEnrollments = [], targetMakeups = [], targetAttends = [] } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
   const original = { id: 5, CourseId: 7, TeacherId: 2, status: originalStatus, startAt: new Date('2020-11-10T08:00:00Z'), endAt: new Date('2020-11-10T09:00:00Z') }
-  const future = { id: 6, CourseId: 7, TeacherId: 2, status: 'scheduled', startAt: new Date(Date.now()+3600000), endAt: new Date(Date.now()+7200000) }
+  const future = { id: 6, CourseId: 8, TeacherId: 2, status: 'scheduled', startAt: new Date(Date.now()+3600000), endAt: new Date(Date.now()+7200000) }
   const row = makeup && { ...makeup, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]) } }
   const models = {
     sequelize: { options: { timezone: '+00:00' }, transaction: async fn => fn(tx), query: async (sql,o) => { assert.match(sql, /ScheduleWrites/); assert.equal(o.transaction, tx); calls.push('lock'); return [[{id:1}]] } },
-    User: { findByPk: async () => actor }, Attend: { findByPk: async () => a, findOne: async () => a }, Student: { findByPk: async () => ({ id:3 }) },
+    User: { findByPk: async () => actor }, Attend: { findByPk: async () => a, findOne: async () => a, findAll: async () => targetAttends }, Student: { findByPk: async () => ({ id:3 }) },
     Calendar: { findByPk: async id => id === 5 ? original : future, findOne: async () => original }, Course: { findByPk: async () => ({isActive:true}) },
-    MakeupLesson: { findOne: async q => { assert.equal(q.transaction,tx); return row }, create: async(v,o) => { assert.equal(o.transaction,tx); calls.push(['create',v]); return {id:8} } },
+    Enrollment: { findAll: async q => q.where.CourseId === 7 ? [{id:12,StudentId:3,startsOn:'2020-11-01',status:'active'}] : targetEnrollments },
+    MakeupLesson: { findAll:async()=>targetMakeups, findOne: async q => { assert.equal(q.transaction,tx); return row }, create: async(v,o) => { assert.equal(o.transaction,tx); calls.push(['create',v]); return {id:8} } },
     TuitionLeaveReview: { findOne: async q => { assert.equal(q.transaction,tx); return review }, create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['review',v]) } },
     TuitionBillItem: { findOne: async q => { assert.equal(q.transaction,tx); return credit } },
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['audit',v]) } }
@@ -68,4 +69,10 @@ test('decision requires current admin, reason, ended original and future target;
 test('allowed decision saves audit in same transaction; closing pending makeup does not release listed credit', async () => {
   const f=fixture(); assert.equal(await f.update(),true); assert.equal(f.calls[0],'lock'); assert.equal(f.calls[1][0],'create'); assert.equal(f.calls[2][0],'audit'); assert.equal(f.calls[2][1].after.AttendId,4)
   const g=fixture({makeup:reserved,credit:listed}); assert.equal(await g.update({state:'closed'}),true); assert.equal(g.calls[1][1].state,'closed'); assert.equal(g.calls[2][1].before.TargetCalendarId,6)
+})
+test('target assignment rejects regular or uncertain target enrollment, prior target attendance and duplicate makeup', async () => {
+  const targetEnrollment = {id:13,StudentId:3,startsOn:'2000-01-01',status:'active'}
+  for (const options of [{targetEnrollments:[targetEnrollment]},{targetEnrollments:[{...targetEnrollment,startsOn:null}]},{targetAttends:[{StudentId:3,EnrollmentId:13}]},{targetMakeups:[{AttendId:99,state:'scheduled',Attend:{StudentId:3,status:'excused'}}]}]) {
+    const f=fixture(options); assert.equal(await f.update(),false); assert.deepEqual(f.calls,['lock'])
+  }
 })

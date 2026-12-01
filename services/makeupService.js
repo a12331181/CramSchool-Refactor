@@ -13,12 +13,14 @@ const {
   Student,
   MakeupLesson,
   TuitionBillItem,
-  TuitionLeaveReview, User, AuditLog
+  TuitionLeaveReview, User, AuditLog, Enrollment
 } = require('../models')
 
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { validSession } = require('../policies/sessionAccess')
 const { compensationState, readCompensation } = require('./absenceCompensationRules')
+const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
+const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
 const { STATES } = require('../constants/makeup')
 
 const { formatTaipeiDateTime, parseTaipeiDateTime } = require('../utils/date')
@@ -140,6 +142,14 @@ async function update({ attendId, version, state, targetId, actorId, actorSessio
       const dest = await Calendar.findByPk(id, lock)
       const destCourse = dest && await Course.findByPk(dest.CourseId, lock)
       if (!validSession(dest) || dest.startAt < original.endAt || dest.startAt <= new Date() || dest.status !== 'scheduled' || Number(destCourse?.isActive) !== 1) return false
+      const enrollments = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: a.StudentId, CourseId: dest.CourseId, ...getCandidateEnrollmentWhere(dest.startAt, Op) } })
+      const originalEnrollments = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: a.StudentId, CourseId: original.CourseId, ...getCandidateEnrollmentWhere(original.startAt, Op) } })
+      const source = resolveSessionRoster({ enrollments: originalEnrollments, attends: [a], startAt: original.startAt }).entries[0]
+      if (!source?.canMarkFormal || !Number.isSafeInteger(a.version) || a.version < 0) return false
+      const targetAttends = await Attend.findAll({ ...lock, raw: true, where: { CalendarId: id, StudentId: a.StudentId } })
+      const linked = await loadSessionMakeups({ MakeupLesson, Attend }, id, Op, transaction)
+      const targetRoster = resolveSessionRoster({ enrollments, attends: targetAttends, makeups: linked.filter(m => m.AttendId !== a.id && m.Attend?.StudentId === a.StudentId), startAt: dest.startAt })
+      if (targetRoster.entries.length || linked.some(m => !m.Attend?.StudentId)) return false
       target = id
     }
     const before = current ? { state: current.state, TargetCalendarId: current.TargetCalendarId, version: current.version } : null
@@ -150,30 +160,6 @@ async function update({ attendId, version, state, targetId, actorId, actorSessio
     return true
   })
 }
-// 在目的課堂顯示核准的補課學生，保留原課堂的選課、點名及帳務資料。
-async function getMakeupRoster(calendarId) {
-  const rows = await MakeupLesson.findAll({
-    where: { TargetCalendarId: calendarId, state: { [Op.in]: ['scheduled', 'completed'] } },
-    include: [
-      {
-        model: Attend,
-        required: true,
-        where: { status: 'excused' },
-        include: [{ model: Student, attributes: ['name', 'studentNo'] }]
-      }
-    ],
-    order: [['id', 'ASC']],
-    raw: true,
-    nest: true
-  })
-  return rows.map(row => ({
-    name: row.Attend.Student.name,
-    studentNo: row.Attend.Student.studentNo,
-    status: STATES[row.state],
-    attendId: row.AttendId
-  }))
-}
-
 async function getStudentMakeupIds(studentId, startAt, endAt) {
   const rows = await MakeupLesson.findAll({
     attributes: ['TargetCalendarId'],
@@ -193,4 +179,4 @@ async function getStudentMakeupIds(studentId, startAt, endAt) {
   return new Set(rows.map(row => row.TargetCalendarId))
 }
 
-module.exports = { list, update, getMakeupRoster, getStudentMakeupIds }
+module.exports = { list, update, getStudentMakeupIds }
