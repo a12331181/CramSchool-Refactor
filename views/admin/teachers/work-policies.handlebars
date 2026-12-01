@@ -1,0 +1,22 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet">
+  <h2 class="h5">{{teacher.name}} · 目前制度：{{currentLabel}}</h2>
+  <p>工作制度與人事狀態、薪資獨立。新增制度不修改既有歷史；容許分鐘只供提醒，不會扣薪或改寫打卡。</p>
+  {{#if canAppend}}
+  <form method="post" action="/admin/teachers/{{teacher.id}}/work-policies" class="ws-form">
+    <input type="hidden" name="_csrf" value="{{csrfToken}}">
+    <input type="hidden" name="expectedLatestId" value="{{latestId}}">
+    <label for="policy-date">生效日期（台北時間）</label><input class="form-control" type="date" id="policy-date" name="effectiveOn" min="{{today}}" required>
+    <label for="policy-mode">工作模式</label><select class="form-control" id="policy-mode" name="mode" required><option value="">請選擇</option><option value="fixed">固定到班</option><option value="flexible">彈性到班</option><option value="teaching_only">僅授課</option></select>
+    <label for="late-tolerance">遲到提醒容許分鐘</label><input class="form-control" id="late-tolerance" type="number" name="lateTolerance" min="0" max="1440" value="0" required>
+    <label for="early-tolerance">早退提醒容許分鐘</label><input class="form-control" id="early-tolerance" type="number" name="earlyTolerance" min="0" max="1440" value="0" required>
+    <label for="policy-reason">設定原因</label><input class="form-control" id="policy-reason" name="reason" maxlength="255" required>
+    {{> workspace/action-button label="新增制度版本" primary=true submit=true}}
+  </form>
+  {{/if}}
+  <h2 class="h5 mt-4">制度歷史（截止日不含當日）</h2>
+  <div class="table-responsive"><table class="table"><thead><tr><th>起始日</th><th>截止日</th><th>制度</th><th>遲到 / 早退容許分鐘</th></tr></thead><tbody>
+  {{#each policies}}<tr><td>{{effectiveOn}}</td><td>{{#if until}}{{until}}{{else}}未設定{{/if}}</td><td>{{label}}</td><td>{{lateTolerance}} / {{earlyTolerance}}</td></tr>{{else}}<tr><td colspan="4">尚未建立，不推定工作制度。</td></tr>{{/each}}
+  </tbody></table></div>
+  <a href="/admin/teachers/{{teacher.id}}">返回教師資料</a>
+</section>

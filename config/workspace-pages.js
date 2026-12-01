@@ -38,6 +38,7 @@ const pages = {
   'admin/students/enrollment': { tab: 'admin-students', icon: 'id', title: '學生選課' },
   'admin/teachers/index': { tab: 'admin-teachers', icon: 'teacher', title: '教師管理' },
   'admin/teachers/detail': { tab: 'admin-teachers', icon: 'teacher', title: '教師基本資料' },
+  'admin/teachers/work-policies': { tab: 'admin-teachers', icon: 'teacher', title: '教師工作制度' },
   'admin/teachers/edit': { tab: 'admin-teachers', icon: 'teacher', title: '編輯教師資料' },
   'admin/users/index': { tab: 'accounts', icon: 'key', title: '帳號管理' },
   'admin/users/password-reset': { tab: 'accounts', icon: 'key', title: '一次性密碼重設' },
