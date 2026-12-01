@@ -18,6 +18,7 @@ const shifts = require('../controllers/workShiftController')
 router.get('/:teacherId/work-shifts', shifts.adminList)
 router.post('/:teacherId/work-shifts/template', shifts.configure)
 router.post('/:teacherId/work-shifts/generate', shifts.generate)
+router.post('/:teacherId/work-shifts/adjust', shifts.adjust)
 
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 

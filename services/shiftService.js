@@ -2,8 +2,9 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { isEffectiveAdmin, isEnabled, readReason } = require('../utils/accountLifecycle')
 const { getTaipeiDate } = require('../utils/date')
-const { validId, effectivePolicy } = require('../utils/workPolicy')
-const { validWeek, monthWindow, workerHorizon, addDays, planDays } = require('../utils/shiftPlan')
+const { validId, validDate, effectivePolicy } = require('../utils/workPolicy')
+const { validWeek, validIntervals, monthWindow, workerHorizon, addDays, planDays } = require('../utils/shiftPlan')
+const { isWritableVersion } = require('../utils/writeRequest')
 const STATUS = require('../constants/teacherStatus')
 const { MODES } = require('../constants/workPolicy')
 function createShiftService({ sequelize, Teacher, User, TeacherWorkPolicy, ShiftTemplate, TeacherShift, AuditLog, Op, now = () => new Date() }) {
@@ -67,6 +68,30 @@ function createShiftService({ sequelize, Teacher, User, TeacherWorkPolicy, Shift
       return { ok: true, created, mismatches }
     })
   }
+  async function adjustDay({ teacherId, actor, day, expectedId, expectedVersion, segments, reason }) {
+    reason = readReason(reason)
+    if (!actor || !validDate(day) || !validIntervals(segments) || !reason ||
+        !(expectedId === 0 || validId(expectedId)) || !isWritableVersion(expectedVersion, 2147483647) ||
+        (expectedId === 0 && expectedVersion !== 0)) return { ok: false, code: 'INVALID_SHIFT' }
+    return withWrite(teacherId, actor, async (teacher, transaction) => {
+      if (teacher.status !== STATUS.ACTIVE) return { ok: false, code: 'TEACHER_UNAVAILABLE' }
+      // 歷史日期不可覆蓋；今日及未來的預定班表可留原因調整，不更改實際事件。
+      if (day < getTaipeiDate(now())) return { ok: false, code: 'PAST_SHIFT' }
+      const opts = locked(transaction), policies = await policyList(teacherId, opts)
+      const policy = effectivePolicy(policies, day)
+      if (!policy || (policy.mode === MODES.TEACHING_ONLY && segments.length)) return { ok: false, code: 'POLICY_UNAVAILABLE' }
+      const existing = await TeacherShift.findOne({ ...opts, where: { TeacherId: teacherId, workDate: day } })
+      if ((existing?.id ?? 0) !== expectedId || (existing?.version ?? 0) !== expectedVersion) return { ok: false, code: 'SHIFT_CHANGED' }
+      const snapshot = row => ({ TeacherId: teacherId, workDate: day, TeacherWorkPolicyId: row.TeacherWorkPolicyId,
+        ShiftTemplateId: row.ShiftTemplateId, segments: row.segments, source: row.source, version: row.version })
+      const before = existing ? snapshot(existing) : null
+      const values = { TeacherId: teacherId, workDate: day, TeacherWorkPolicyId: policy.id, ShiftTemplateId: null,
+        segments, source: 'manual', version: existing ? expectedVersion + 1 : 0 }
+      const row = existing ? await existing.update(values, { transaction }) : await TeacherShift.create({ ...values, createdAt: now() }, { transaction })
+      await AuditLog.create({ actorId: actor.id, entityType: 'TeacherShift', entityId: row.id, action: 'adjust_day', before, after: snapshot(values), reason }, { transaction })
+      return { ok: true, id: row.id }
+    })
+  }
   async function run({ signal } = {}) {
     const teachers = await Teacher.findAll({ attributes: ['id'], where: { status: STATUS.ACTIVE }, raw: true, order: [['id', 'ASC']] })
     let failed = false
@@ -89,7 +114,7 @@ function createShiftService({ sequelize, Teacher, User, TeacherWorkPolicy, Shift
     const templates = isEffectiveAdmin(viewer) && policies.length ? await ShiftTemplate.findAll({ where: { TeacherWorkPolicyId: policies.map(p => p.id) }, raw: true }) : []
     return { teacher: { id: teacher.id, name: teacher.name, status: teacher.status }, policies, templates, plans: plans.map(p => ({ ...p, mismatch: effectivePolicy(policies, p.workDate)?.id !== p.TeacherWorkPolicyId })) }
   }
-  return { configure, generateTeacher, run, list }
+  return { configure, generateTeacher, adjustDay, run, list }
 }
 function shiftService() { return createShiftService({ ...require('../models'), Op: require('sequelize').Op }) }
 module.exports = { createShiftService, shiftService }
