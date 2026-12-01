@@ -20,6 +20,8 @@ router.post('/:teacherId/work-shifts/template', shifts.configure)
 router.post('/:teacherId/work-shifts/generate', shifts.generate)
 router.post('/:teacherId/work-shifts/adjust', shifts.adjust)
 
+router.get('/:teacherId/work-clock', require('../controllers/teacherClockController').adminList)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)

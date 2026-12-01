@@ -1,6 +1,7 @@
 {{> workspace/page-heading}}
 <section class="ws-sheet">
   <h2 class="h5">{{teacher.name}}</h2>
+  {{#if admin}}<a href="/admin/teachers/{{teacher.id}}/work-clock">查閱打卡紀錄</a>{{else}}<a href="/cramschool/teachers/work-clock">我的打卡</a>{{/if}}
   <p>這是預定工作班表，不代表實際到班或計薪。制度變更後既有日期不自動覆蓋，請核對提示。</p>
   <form method="get" class="ws-form"><label for="shift-month">月份</label><input class="form-control" id="shift-month" name="month" type="month" value="{{month}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
   {{#if admin}}

@@ -6,6 +6,10 @@ const { authenticated } = require('../middlewares/auth')
 
 const router = Router()
 
+const clock = require('../controllers/teacherClockController')
+router.get('/work-clock', authenticated, clock.ownList)
+router.post('/work-clock', authenticated, clock.clock)
+
 router.get('/work-shifts', authenticated, require('../controllers/workShiftController').ownList)
 
 router.get('/', authenticated, teacherController.getTeacherDirectoryPage)
