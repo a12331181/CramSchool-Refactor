@@ -15,6 +15,10 @@ const leave = require('../controllers/teacherLeaveController')
 router.get('/work-leaves', authenticated, leave.ownList)
 router.post('/work-leaves', authenticated, leave.ownSubmit)
 
+const review = require('../controllers/teacherAttendanceReviewController')
+router.get('/work-attendance', authenticated, review.ownList)
+router.get('/work-attendance/csv', authenticated, review.ownCsv)
+
 router.get('/work-shifts', authenticated, require('../controllers/workShiftController').ownList)
 
 router.get('/', authenticated, teacherController.getTeacherDirectoryPage)

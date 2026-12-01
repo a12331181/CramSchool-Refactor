@@ -9,7 +9,7 @@ function analyzeEvents(events, day) {
   for (const event of events) {
     const date = new Date(event.occurredAt), t = date.getTime()
     const next = NEXT[state]?.[event.kind]
-    if (!Number.isFinite(t) || getTaipeiDate(date) !== day || t <= previous || !next) {
+    if (event.flags?.includes('INVALID_SEQUENCE') || !Number.isFinite(t) || getTaipeiDate(date) !== day || t <= previous || !next) {
       issues.push({ eventId: event.id ?? null, code: 'INVALID_SEQUENCE' }); invalid = true
       continue
     }

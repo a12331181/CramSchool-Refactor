@@ -1,9 +1,11 @@
 // 呈現管理員的後台首頁與校務入口。
 
+const { workforcePendingService } = require('../services/workforcePendingService')
+
 const adminDashboardController = {
-  getAdminDashboardPage: (_req, res) => {
+  getAdminDashboardPage: async (req, res) => {
     return res.render('admin/dashboard', {
-      layout: 'workspace', workspaceTitle: '後台總覽', activeNav: 'admin-home'
+      layout: 'workspace', workspaceTitle: '後台總覽', activeNav: 'admin-home', workforcePending: await workforcePendingService().summary(req.user)
     })
   }
 }

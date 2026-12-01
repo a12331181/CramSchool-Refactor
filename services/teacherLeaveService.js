@@ -1,9 +1,9 @@
 const {runWriteTransaction}=require('../utils/writeTransaction')
 const {lockScheduleWrites}=require('../utils/scheduleWriteLock')
 const {isEnabled,isEffectiveAdmin,readReason}=require('../utils/accountLifecycle')
-const {validId}=require('../utils/workPolicy')
+const {validId,validDate}=require('../utils/workPolicy')
 const {isWritableVersion}=require('../utils/writeRequest')
-const {parseTaipeiDateTime}=require('../utils/date')
+const {parseTaipeiDateTime,getTaipeiDate}=require('../utils/date')
 const {overlapWhere}=require('../utils/scheduleInterval')
 const STATUS=require('../constants/teacherStatus')
 function createTeacherLeaveService({sequelize,User,Teacher,TeacherLeaveType,TeacherLeaveRequest,Calendar,AuditLog,Op,now=()=>new Date()}){
@@ -29,7 +29,7 @@ function createTeacherLeaveService({sequelize,User,Teacher,TeacherLeaveType,Teac
   }
   async function submit({teacherId,actor,typeId,start,end,reason}){
     const startAt=parseTaipeiDateTime(start),endAt=parseTaipeiDateTime(end);reason=readReason(reason)
-    if(!validId(teacherId)||!validId(typeId)||!startAt||!endAt||startAt>=endAt||!reason)return{ok:false,code:'INVALID_LEAVE'}
+    if(!validId(teacherId)||!validId(typeId)||!startAt||!endAt||!validDate(getTaipeiDate(startAt))||!validDate(getTaipeiDate(endAt))||startAt>=endAt||!reason)return{ok:false,code:'INVALID_LEAVE'}
     return write(actor,false,async(user,opts,transaction)=>{
       const teacher=await Teacher.findByPk(teacherId,opts)
       if(!teacher||teacher.status===STATUS.LEFT||(!isEffectiveAdmin(user)&&teacher.UserId!==actor.id))return{ok:false,code:'FORBIDDEN'}
@@ -74,5 +74,9 @@ function createTeacherLeaveService({sequelize,User,Teacher,TeacherLeaveType,Teac
   }
   return{typeChange,submit,review,list}
 }
-function teacherLeaveService(){return createTeacherLeaveService({...require('../models'),Op:require('sequelize').Op})}
+function teacherLeaveService() {
+  const models = require('../models')
+  require('../utils/workforceUtc').assertWorkforceUtc(models.sequelize)
+  return createTeacherLeaveService({ ...models, Op: require('sequelize').Op })
+}
 module.exports={createTeacherLeaveService,teacherLeaveService}

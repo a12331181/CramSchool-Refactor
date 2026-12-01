@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert/strict')
-const {parseProposal,effectiveDay}=require('../utils/clockCorrection')
+const {parseProposal,effectiveDay,proposalText}=require('../utils/clockCorrection')
 const {createClockCorrectionService}=require('../services/clockCorrectionService')
 const day='2026-12-01',proposal='clock_in 14:00\nbreak_start 17:00\nbreak_end 17:30\nclock_out 20:00'
 const raw=[{id:1,kind:'clock_in',occurredAt:'2026-12-01T06:00:00Z'}]
@@ -8,7 +8,7 @@ test('proposal requires complete ordered same-day actual events',()=>{
   for(const bad of ['','clock_in 14:00','clock_in 14:00\nclock_out 13:00','clock_in 14:00\nclock_out 24:01','clock_in 14:00\nclock_out 14:00'])assert.equal(parseProposal(bad,day),null)
 })
 test('pending and rejected do not affect raw; approved version overlays without mutation',()=>{
-  const c={id:2,status:'pending',proposedEvents:parseProposal(proposal,day)}
+  const c={id:2,status:'pending',proposedEvents:parseProposal(proposal,day),basis:effectiveDay(raw,[],day).basis}
   assert.equal(effectiveDay(raw,[c],day).analysis.durationMs,null)
   assert.equal(effectiveDay(raw,[{...c,status:'rejected'}],day).analysis.durationMs,null)
   const approved=effectiveDay(raw,[{...c,status:'approved'}],day);assert.equal(approved.analysis.durationMs,330*60000);assert.notEqual(approved.basis,effectiveDay(raw,[],day).basis);assert.equal(raw.length,1)
@@ -33,3 +33,10 @@ test('admin review one pending version, stale approval blocked but reject permit
   const s=fixture({admin:true,corrections:[{...pending,basis:'a'.repeat(64)}]});assert.equal((await s.service.review({...s.input,correctionId:4,decision:'approved'})).code,'CORRECTION_STALE');assert.equal((await s.service.review({...s.input,correctionId:4,decision:'rejected'})).ok,true)
 })
 test('audit failure rolls back correction',async()=>{const f=fixture({auditFails:true});await assert.rejects(f.service.submit(f.input),/audit/);assert.equal(f.calls.at(-1),'rollback')})
+
+test('unchanged events keep seconds and milliseconds; later raw evidence invalidates an approved overlay',()=>{
+  const originals=[{id:1,kind:'clock_in',occurredAt:'2026-12-01T06:00:12.123Z'},{id:2,kind:'clock_out',occurredAt:'2026-12-01T12:00:33.456Z'}]
+  const proposed=parseProposal(proposalText(originals),day);assert.deepEqual(proposed,originals.map(({kind,occurredAt})=>({kind,occurredAt})))
+  const correction={id:8,status:'approved',basis:effectiveDay(originals,[],day).basis,proposedEvents:proposed};assert.equal(effectiveDay(originals,[correction],day).analysis.complete,true)
+  const changed=[...originals,{id:3,kind:'clock_in',occurredAt:'2026-12-01T12:01:00.000Z'}];const result=effectiveDay(changed,[correction],day);assert.equal(result.analysis.complete,false);assert.equal(result.analysis.durationMs,null);assert.ok(result.analysis.issues.some(i=>i.code==='CORRECTION_SOURCE_CHANGED'))
+})

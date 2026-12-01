@@ -10,7 +10,7 @@
   <p>{{#if corrected.analysis.complete}}有效配對：{{effectiveMinutes}} 分鐘（尚非核薪結果）{{else}}有效工時待核對{{/if}}。原始打卡不被覆蓋；請輸入當日完整的實際事件，勿將預定班表當成打卡。</p>
   {{#if canCorrect}}<form method="post" action="{{base}}/correction" class="ws-form">
     <input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="day" value="{{day}}"><input type="hidden" name="basis" value="{{basis}}">
-    <label for="proposal">每行一個事件與時間（台北），例如 clock_in 14:00、clock_out 20:00 分兩行；休息用 break_start / break_end。</label><textarea id="proposal" name="proposal" class="form-control" rows="5" maxlength="4096" required>{{proposal}}</textarea>
+    <label for="proposal">每行一個事件與時間（台北），例如 clock_in 14:00、clock_out 20:00 分兩行；休息用 break_start / break_end。可輸入 HH:mm 或 HH:mm:ss.SSS；預填保留原始精確時間。</label><textarea id="proposal" name="proposal" class="form-control" rows="5" maxlength="4096" required>{{proposal}}</textarea>
     <label for="correction-reason">實際情形與原因</label><input id="correction-reason" name="reason" class="form-control" required maxlength="255">
     {{#if admin}}{{> workspace/action-button label="管理員代登並核准" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出補登申請" primary=true submit=true}}{{/if}}
   </form>{{else}}<p>今日或未來不可補登；有待審核申請時請先完成審核。</p>{{/if}}

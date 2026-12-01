@@ -42,5 +42,9 @@ function createTeacherClockService({ sequelize, User, Teacher, TeacherClockEvent
   }
   return { clock, list, dayEvents }
 }
-function teacherClockService() { return createTeacherClockService(require('../models')) }
+function teacherClockService() {
+  const models = require('../models')
+  require('../utils/workforceUtc').assertWorkforceUtc(models.sequelize)
+  return createTeacherClockService(models)
+}
 module.exports = { createTeacherClockService, teacherClockService }

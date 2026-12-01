@@ -59,5 +59,9 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
   }
   return { submit,review,list,readDay }
 }
-function clockCorrectionService(){return createClockCorrectionService(require('../models'))}
+function clockCorrectionService() {
+  const models = require('../models')
+  require('../utils/workforceUtc').assertWorkforceUtc(models.sequelize)
+  return createClockCorrectionService(models)
+}
 module.exports={createClockCorrectionService,clockCorrectionService}

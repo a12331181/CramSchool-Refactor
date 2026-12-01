@@ -3,11 +3,11 @@ const { Teacher } = require('../models')
 const { teacherClockService } = require('../services/teacherClockService')
 const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
-const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { getTaipeiDate } = require('../utils/date')
 const { TYPES, LABELS } = require('../utils/teacherClock')
 const service = teacherClockService()
 const { clockCorrectionService } = require('../services/clockCorrectionService')
-const { proposalText } = require('../utils/clockCorrection')
+const { proposalText, preciseTime } = require('../utils/clockCorrection')
 const corrections = clockCorrectionService()
 async function show(req, res, id, admin) {
   const today = getTaipeiDate(), day = req.query.day ?? today
@@ -19,7 +19,7 @@ async function show(req, res, id, admin) {
   const pending = corrected.corrections.some(c => c.status === 'pending')
   return res.render('teachers/work-clock', { ...data, base, day, today, admin, corrected, canCorrect: day < today && !pending, basis: corrected.basis, proposal: proposalText(corrected.events),
     correctionRows: corrected.corrections.map(c => ({ ...c, proposalText: proposalText(c.proposedEvents), pending: c.status === 'pending' })), effectiveMinutes: corrected.analysis.complete ? Math.floor(corrected.analysis.durationMs / 60000) : null, workspaceTitle: '教師打卡紀錄', activeNav: admin ? 'admin-teachers' : 'work-clock', canClock: !admin && day === today && data.teacher.status === 1,
-    actions: TYPES.map(kind => ({ kind, label: LABELS[kind], key: randomUUID() })), events: data.events.map(e => ({ ...e, label: LABELS[e.kind], time: formatTaipeiDateTime(new Date(e.occurredAt)), flagText: e.flags.join(', ') })),
+    actions: TYPES.map(kind => ({ kind, label: LABELS[kind], key: randomUUID() })), events: data.events.map(e => ({ ...e, label: LABELS[e.kind], time: preciseTime(e.occurredAt), flagText: (e.flags ?? []).map(f => ({ INVALID_SEQUENCE:'事件順序異常', NO_PLANNED_SHIFT:'無預定班次', OUTSIDE_SHIFT:'超出預定班次' })[f] ?? f).join('、') })),
     minutes: data.analysis.complete ? Math.floor(data.analysis.durationMs / 60000) : null })
 }
 async function ownList(req, res) {

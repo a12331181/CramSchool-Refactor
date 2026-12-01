@@ -1,0 +1,13 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet"><h2 class="h5">{{teacher.name}} · {{month}}</h2>
+<p>預定班表、實際打卡、核准更正及請假分開保存。缺卡不是缺勤；未配對不當成零工時。分鐘為顯示用整分鐘，原時間保留毫秒，未決定薪資計算及加班規則。</p>
+<form method="get" action="{{base}}" class="ws-form"><label for="attendance-month">月份</label><input id="attendance-month" type="month" name="month" value="{{month}}" class="form-control" required>{{> workspace/action-button label="查詢" submit=true}}</form>
+<p><a href="{{base}}/csv?month={{month}}">匯出當前資料 CSV</a>{{#if admin}} · <a href="/admin/teachers/work-attendance?month={{month}}">全校月核對</a>{{/if}}</p>
+<p><strong>{{reviewLabel}}</strong> · 已配對總分鐘：{{totalMinutes}}（僅已配對時段加總） · 待處理日數：{{snapshot.issueDays}}</p>
+{{#if stale}}<p class="text-danger">原核對快照未被修改；來源異動需另行核對，不自動認列薪資差額。</p>{{/if}}
+<div class="table-responsive"><table class="table"><thead><tr><th>日期</th><th>預定工作</th><th>狀態及有效時間</th><th>異常／提醒</th></tr></thead><tbody>
+{{#each rows}}<tr><td>{{#if @root.admin}}<a href="/admin/teachers/{{@root.teacher.id}}/work-clock?day={{day}}">{{day}}</a>{{else}}<a href="/cramschool/teachers/work-clock?day={{day}}">{{day}}</a>{{/if}}</td><td>{{planned}}</td><td>{{label}} · {{minutes}} 分鐘<br>{{actual}}</td><td>{{issueText}}<br>{{reminderText}}</td></tr>{{/each}}
+</tbody></table></div>
+{{#if canReview}}<form method="post" action="{{base}}/review" class="ws-form"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="month" value="{{month}}"><input type="hidden" name="basis" value="{{sourceDigest}}"><input type="hidden" name="expectedId" value="{{expectedId}}"><label for="monthly-reason">核對依據與原因（有異常仍保留待處理）</label><input id="monthly-reason" name="reason" class="form-control" maxlength="255" required>{{> workspace/action-button label="保存本月核對快照" primary=true submit=true}}</form>{{/if}}
+<h2 class="h5 mt-4">歷次核對紀錄</h2>{{#each historyRows}}<p>第 {{revision}} 版 · {{reviewedAt}} · {{label}} · 已配對 {{minutes}} 分鐘 · 異常 {{issueDays}} 日<br>原因：{{reason}}</p>{{else}}<p>尚無已保存核對快照。</p>{{/each}}
+</section>

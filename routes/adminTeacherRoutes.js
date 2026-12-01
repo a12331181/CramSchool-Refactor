@@ -31,6 +31,12 @@ router.post('/:teacherId/work-leaves', leave.adminSubmit)
 router.post('/:teacherId/work-leaves/review', leave.review)
 router.post('/:teacherId/work-leaves/types', leave.typeChange)
 
+const review = require('../controllers/teacherAttendanceReviewController')
+router.get('/work-attendance', review.overview)
+router.get('/:teacherId/work-attendance', review.adminList)
+router.get('/:teacherId/work-attendance/csv', review.adminCsv)
+router.post('/:teacherId/work-attendance/review', review.review)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)
