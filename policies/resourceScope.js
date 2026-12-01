@@ -1,6 +1,7 @@
 // 由伺服器認證身分建立查閱範圍；缺少教師關聯時不授權任何學生。
 const { isEffectiveAdmin, isEnabled } = require('../utils/accountLifecycle')
 const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('../services/courseSessionEnrollmentRules')
+const { isMakeupSource } = require('../services/makeupEligibility')
 const { hasSessionPersonalAccess } = require('./sessionAccess')
 
 function eligiblePairs(rows, day) {
@@ -36,8 +37,8 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Attend
     for (const session of valid.filter(s => !active.includes(s.CourseId))) pairs.push(...eligiblePairs(rows.filter(r => r.CourseId === session.CourseId), session.startAt))
     if (valid.length) {
       const byId = new Map(valid.map(s => [s.id, s]))
-      const makeups = await MakeupLesson.findAll({ attributes: ['TargetCalendarId'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['StudentId'], where: { status: 'excused' }, required: true }], raw: true, nest: true })
-      for (const row of makeups) if (row.Attend?.StudentId) pairs.push({ CourseId: byId.get(row.TargetCalendarId).CourseId, StudentId: row.Attend.StudentId })
+      const makeups = await MakeupLesson.findAll({ attributes: ['TargetCalendarId', 'unexcusedApproved'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['StudentId', 'status'], where: { status: ['excused', 'absent'] }, required: true }], raw: true, nest: true })
+      for (const row of makeups) if (row.Attend?.StudentId && isMakeupSource(row) && byId.has(row.TargetCalendarId)) pairs.push({ CourseId: byId.get(row.TargetCalendarId).CourseId, StudentId: row.Attend.StudentId })
     }
     const ids = [...new Set(pairs.map(p => p.StudentId))]
     const activeStudents = ids.length ? await Student.findAll({ attributes: ['id'], where: { id: ids, status: 1 }, raw: true }) : []

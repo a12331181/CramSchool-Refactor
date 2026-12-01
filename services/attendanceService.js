@@ -7,6 +7,7 @@ const { isWritableVersion } = require('../utils/writeRequest')
 const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
+const { isMakeupSource } = require('./makeupEligibility')
 const { STATES } = require('../constants/makeup')
 const { readCompensation } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
@@ -168,7 +169,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   const roster = resolveSessionRoster({ enrollments, attends, makeups: makeupRows, startAt: calendar.startAt })
   const formalRows = roster.entries.filter(row => row.formalCandidate && (viewer.isAdmin || row.formalEnrollment || row.attend))
   // 歷史資格不明者只向管理員顯示；實際授課教師可讀已核准補課的基本名單。
-  const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(m => m.Attend?.status === 'excused')))
+  const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(isMakeupSource)))
   const visibleIds = [...new Set([...formalRows, ...makeupEntries].map(row => row.studentId))]
   const students = visibleIds.length ? await Student.findAll({
     attributes: ['id', 'studentNo', 'name'], where: { id: { [Op.in]: visibleIds } },

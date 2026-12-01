@@ -17,14 +17,14 @@ function fixture({ teachers = [{ id: 7 }], sessions = [
     Course: { async findAll(q) { assert.equal(q.where.TeacherId, 7); return [{ id: 1, isActive: true }, { id: 4, isActive: false }] } },
     Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt], now); assert.equal(q.include[0].where.isActive, true); return sessions } },
     Enrollment: { async findAll(q) { assert.deepEqual(q.where.CourseId.sort(), [1, 2]); return rows.filter(r => q.where.CourseId.includes(r.CourseId)) } },
-    Attend: {}, MakeupLesson: { async findAll(q) { assert.deepEqual(q.where.TargetCalendarId, [11]); assert.equal(q.where.state, 'scheduled'); assert.equal(q.include[0].where.status, 'excused'); return [{ TargetCalendarId: 11, Attend: { StudentId: 33 } }] } },
+    Attend: {}, MakeupLesson: { async findAll(q) { assert.deepEqual(q.where.TargetCalendarId, [11]); assert.equal(q.where.state, 'scheduled'); assert.deepEqual(q.include[0].where.status, ['excused','absent']); return [{ TargetCalendarId: 11, Attend: { StudentId: 33, status:'excused' } }, {TargetCalendarId:11, Attend:{StudentId:34,status:'absent'}}, {TargetCalendarId:11,unexcusedApproved:true,Attend:{StudentId:35,status:'absent'}}] } },
     Student: { async findAll(q) { assert.equal(q.where.status, 1); return q.where.id.filter(id => id !== 32).map(id => ({ id })) } }
   })
   return { get, calls }
 }
 test('teacher sees own current class and future/current substitute roster only, including scheduled makeup', async () => {
   const s = await fixture().get(viewer, now)
-  assert.deepEqual(studentIds(s), [21, 31, 33]); assert.deepEqual(studentIds(s, 1), [21]); assert.deepEqual(studentIds(s, 2), [31, 33])
+  assert.deepEqual(studentIds(s), [21, 31, 33, 35]); assert.deepEqual(studentIds(s, 1), [21]); assert.deepEqual(studentIds(s, 2), [31, 33, 35])
   assert.deepEqual(studentCourseIds(s, 33), [2]); assert.equal(canReadStudent(s, 41), false); assert.equal(canReadStudent(s, 32), false)
   assert.equal(canReadCourseRoster(s, 2), true); assert.equal(canReadCourseRoster(s, 3), false)
 })

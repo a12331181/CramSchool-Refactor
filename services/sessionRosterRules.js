@@ -1,5 +1,6 @@
 // 一位學生在同一物理場次最多一種已確認的出席資格。歷史歧義不自行認列。
 const { candidateEnrollments, getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { isMakeupSource } = require('./makeupEligibility')
 const positiveId = id => Number.isSafeInteger(id) && id > 0
 
 function resolveSessionRoster({ enrollments = [], attends = [], makeups = [], startAt }) {
@@ -27,7 +28,7 @@ function resolveSessionRoster({ enrollments = [], attends = [], makeups = [], st
     const formalCandidate = row.candidates.length > 0 || row.attends.length > 0
     const formalReview = formalCandidate && (!formalEnrollment || row.attends.length > 1 || Boolean(attend && attend.EnrollmentId !== formalEnrollment.id))
     const duplicateRole = formalCandidate && row.makeups.length > 0
-    const makeupReview = row.makeups.length > 1 || row.makeups.some(m => !positiveId(m.AttendId) || m.Attend?.status !== 'excused' || !['scheduled', 'completed'].includes(m.state)) || duplicateRole
+    const makeupReview = row.makeups.length > 1 || row.makeups.some(m => !positiveId(m.AttendId) || !isMakeupSource(m) || !['scheduled', 'completed'].includes(m.state)) || duplicateRole
     return { ...row, formalEnrollment, attend, formalCandidate, formalReview, makeupReview, duplicateRole,
       needsReview: formalReview || makeupReview, canMarkFormal: Boolean(formalEnrollment && !formalReview && !duplicateRole) }
   })
@@ -37,7 +38,7 @@ function resolveSessionRoster({ enrollments = [], attends = [], makeups = [], st
 async function loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction) {
   if (!calendarId) return []
   return MakeupLesson.findAll({
-    attributes: ['id', 'AttendId', 'TargetCalendarId', 'state', 'version'],
+    attributes: ['id', 'AttendId', 'TargetCalendarId', 'state', 'version', 'unexcusedApproved'],
     where: { TargetCalendarId: calendarId, state: { [Op.in]: ['scheduled', 'completed'] } },
     include: [{ model: Attend, attributes: ['id', 'StudentId', 'status'], required: false }],
     raw: true, nest: true, transaction

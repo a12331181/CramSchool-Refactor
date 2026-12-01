@@ -28,3 +28,9 @@ test('shared makeup query keeps legacy source anomalies visible and reads within
   const MakeupLesson = { findAll: async q => { assert.equal(q.transaction,tx); assert.equal(q.where.TargetCalendarId,4); assert.deepEqual(q.where.state[Op.in],['scheduled','completed']); assert.equal(q.include[0].required,false); return [row] } }
   assert.deepEqual(await loadSessionMakeups({MakeupLesson,Attend},4,Op,tx),[row]); assert.deepEqual(await loadSessionMakeups({MakeupLesson,Attend},null,Op,tx),[])
 })
+
+test('unexcused source requires persisted explicit exception; historical absent alone cannot grant eligibility', () => {
+  const row=makeup(1,5,{Attend:{id:5,StudentId:1,status:'absent'}})
+  assert.equal(resolve({makeups:[row]}).entries[0].makeupReview,true)
+  assert.equal(resolve({makeups:[{...row,unexcusedApproved:true}]}).entries[0].makeupReview,false)
+})

@@ -16,13 +16,31 @@ async function list(req, res) {
   const id = req.query.attendId
   if (!isTaipeiDateKey(date) || !page || (id !== undefined && !Number.isInteger(readPositiveId(id))))
     return sendPageError(res, 400, responses.listInvalidPageDate)
-  const data = await makeup.list({ offset: page.offset, limit: DIRECTORY_PAGE_SIZE, attendId: id, date })
+  const filters = {}
+  for (const key of ['studentId','courseId']) {
+    if (req.query[key]) {
+      const value = readPositiveId(req.query[key]); if (!Number.isInteger(value)) return sendPageError(res, 400, responses.listInvalidPageDate)
+      filters[key] = value
+    }
+  }
+  for (const [key, allowed] of Object.entries({ status: ['excused','absent'], resolution: ['unreviewed','pending','scheduled','completed','closed'] })) {
+    if (req.query[key]) {
+      if (!allowed.includes(req.query[key])) return sendPageError(res, 400, responses.listInvalidPageDate)
+      filters[key] = req.query[key]
+    }
+  }
+  if (req.query.originalDate) {
+    if (!isTaipeiDateKey(req.query.originalDate)) return sendPageError(res, 400, responses.listInvalidPageDate)
+    filters.originalDate = req.query.originalDate
+  }
+  const data = await makeup.list({ offset: page.offset, limit: DIRECTORY_PAGE_SIZE, attendId: id, date, ...filters })
   const pageUrl = n =>
-    '/cramschool/makeups?' + new URLSearchParams({ date, page: n, ...(id && { attendId: id }) })
+    '/cramschool/makeups?' + new URLSearchParams({ date, ...filters, page: n, ...(id && { attendId: id }) })
   const pagination = getPagination({ page: page.page, pageSize: DIRECTORY_PAGE_SIZE, totalCount: data.count })
   if (page.page > pagination.totalPages) return res.redirect(pageUrl(pagination.totalPages))
   return res.render('school/makeups', {
     ...data,
+    ...filters,
     date,
     attendId: id,
     ...getPaginationLinks(pagination, pageUrl)
@@ -32,12 +50,15 @@ async function update(req, res) {
   const b = req.body ?? {}
   const attendId = readPositiveId(req.params.id)
   const version = readNonNegativeInt32(b.version)
+  const attendVersion = readNonNegativeInt32(b.attendVersion)
   const targetId = b.targetId === undefined || b.targetId === '' ? null : readPositiveId(b.targetId)
-  if (!Number.isInteger(attendId) || !Number.isInteger(version) ||
+  if (!Number.isInteger(attendId) || !Number.isInteger(version) || !Number.isInteger(attendVersion) ||
       (targetId !== null && !Number.isInteger(targetId)))
     return sendPageError(res, 400, responses.updateInvalidProfile)
   const ok = await makeup.update({
     attendId,
+    attendVersion,
+    approveUnexcused: b.approveUnexcused === '1',
     version,
     state: b.state,
     targetId,
