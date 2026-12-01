@@ -14,6 +14,11 @@ const workPolicy = require('../controllers/adminWorkPolicyController')
 router.get('/:teacherId/work-policies', workPolicy.list)
 router.post('/:teacherId/work-policies', workPolicy.append)
 
+const shifts = require('../controllers/workShiftController')
+router.get('/:teacherId/work-shifts', shifts.adminList)
+router.post('/:teacherId/work-shifts/template', shifts.configure)
+router.post('/:teacherId/work-shifts/generate', shifts.generate)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)

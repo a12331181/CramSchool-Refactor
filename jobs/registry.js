@@ -1,3 +1,4 @@
-// 僅註冊完成資料庫冪等保護及驗收的業務工作；目前不產生任何業務資料。
-// 第 6 階段：工作班表；第 11 階段：固定支出；第 12 階段：薪資草稿；第 14 階段：日曆同步。
-module.exports = Object.freeze([])
+// 每週範本產生每日預定班表；不產生打卡或薪資。其他業務工作待後續註冊。
+module.exports = Object.freeze([
+  Object.freeze({ name: 'generate-teacher-shifts', run: options => require('../services/shiftService').shiftService().run(options) })
+])

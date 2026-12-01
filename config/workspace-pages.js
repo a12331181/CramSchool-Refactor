@@ -11,6 +11,7 @@ const pages = {
   'students/index': { tab: 'students', icon: 'users', title: '學生名單' },
   'students/detail': { tab: 'students', icon: 'users', title: '學生基本資料' },
   'students/attendance': { tab: 'students', icon: 'users', title: '學生出缺席紀錄' },
+  'teachers/work-shifts': { tab: 'work-shifts', icon: 'calendar', title: '工作班表' },
   'teachers/index': { tab: 'teachers', icon: 'teacher', title: '教師名單' },
   'account/profile': { tab: 'teachers', icon: 'teacher', title: '教師基本資料' },
   'account/edit-profile': { tab: 'teachers', icon: 'teacher', title: '編輯個人資料' },

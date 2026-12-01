@@ -17,6 +17,7 @@ const lists = [
   ['/cramschool/tuition/students', 'billing', '學生繳費紀錄', ['billingMonth', 'page', 'status']],
   ['/cramschool/students', 'students', '學生名單', ['page', 'courseId', 'q']],
   ['/cramschool/courses', 'courses', '課程列表', ['page']],
+  ['/cramschool/teachers/work-shifts', 'work-shifts', '我的工作班表', ['month']],
   ['/cramschool/teachers', 'teachers', '教師名單', ['page']],
   ['/cramschool/attend', 'attendance', '課程點名', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],

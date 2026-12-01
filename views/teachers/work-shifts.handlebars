@@ -1,0 +1,28 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet">
+  <h2 class="h5">{{teacher.name}}</h2>
+  <p>這是預定工作班表，不代表實際到班或計薪。制度變更後既有日期不自動覆蓋，請核對提示。</p>
+  <form method="get" class="ws-form"><label for="shift-month">月份</label><input class="form-control" id="shift-month" name="month" type="month" value="{{month}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
+  {{#if admin}}
+  <form method="post" action="/admin/teachers/{{teacher.id}}/work-shifts/generate"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="month" value="{{month}}">{{> workspace/action-button label="補建此月份班表" primary=true submit=true}}</form>
+  <h2 class="h5 mt-4">每週範本</h2>
+  <p>可填分段與休息，例如 09:00-12:00,13:00-17:00，或 09:00-17:00/12:00-13:00；留空為無預定班次。暫不支援跨午夜班次（可使用 24:00 作為結束）。固定到班至少一個班次；彈性可全空。每制度一份範本，不可覆蓋。</p>
+  {{#each policies}}
+    <h3 class="h6 mt-3">{{effectiveOn}} · {{label}}</h3>
+    {{#if template}}<p>範本自 {{template.startsOn}} 起；自動處理至 {{#if template.generatedThrough}}{{template.generatedThrough}}{{else}}尚未產生{{/if}}</p>
+    {{#each days}}<p>週{{label}}：{{#if value}}{{value}}{{else}}無班次{{/if}}</p>{{/each}}
+    {{else}}{{#if canConfigure}}
+    <form class="ws-form" method="post" action="/admin/teachers/{{@root.teacher.id}}/work-shifts/template">
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="policyId" value="{{id}}">
+      {{#each days}}<label for="day-{{../id}}-{{index}}">週{{label}}</label><input class="form-control" id="day-{{../id}}-{{index}}" name="day{{index}}" maxlength="1024" placeholder="09:00-12:00,13:00-17:00">{{/each}}
+      <label for="reason-{{id}}">設定原因</label><input class="form-control" id="reason-{{id}}" name="reason" required maxlength="255">
+      {{> workspace/action-button label="建立週範本" primary=true submit=true}}
+    </form>{{else}}<p>不適用或已過生效期間。</p>{{/if}}{{/if}}
+  {{else}}<p>請先設定工作制度。</p>{{/each}}
+  <a href="/admin/teachers/{{teacher.id}}/work-policies">返回工作制度</a>
+  {{/if}}
+  <h2 class="h5 mt-4">{{month}} 每日預定工作</h2>
+  <div class="table-responsive"><table class="table"><thead><tr><th>日期</th><th>預定班次 / 休息</th><th>核對</th></tr></thead><tbody>
+  {{#each plans}}<tr><td>{{workDate}}</td><td>{{text}}</td><td>{{#if mismatch}}制度已異動，待核對{{else}}依原制度{{/if}}</td></tr>{{else}}<tr><td colspan="3">尚無已建立的班表；不代表缺勤。</td></tr>{{/each}}
+  </tbody></table></div>
+</section>
