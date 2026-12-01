@@ -4,7 +4,7 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { Op, col } = require('sequelize')
 const { isWritableVersion } = require('../utils/writeRequest')
 
-const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
+const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { isMakeupSource } = require('./makeupEligibility')
@@ -167,22 +167,28 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   })
   const makeupRows = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op)
   const roster = resolveSessionRoster({ enrollments, attends, makeups: makeupRows, startAt: calendar.startAt })
+  const attemptRows = makeupRows.some(m=>Number.isSafeInteger(m.id)) ? await MakeupAttempt.findAll({where:{CalendarId:calendarId,activeMarker:1},raw:true}) : []
+  const permissions = attendancePermissions(viewer,calendar,calendar.Course.isActive)
   const formalRows = roster.entries.filter(row => row.formalCandidate && (viewer.isAdmin || row.formalEnrollment || row.attend))
   // 歷史資格不明者只向管理員顯示；實際授課教師可讀已核准補課的基本名單。
   const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(isMakeupSource)))
-  const visibleIds = [...new Set([...formalRows, ...makeupEntries].map(row => row.studentId))]
+  const history = calendar.status === 'completed' || (viewer.isAdmin && calendar.status === 'cancelled') ? await MakeupAttempt.findAll({where:{CalendarId:calendarId,state:viewer.isAdmin?{[Op.in]:['completed','missed','cancelled']}:{[Op.in]:['completed','missed']}},raw:true,order:[['id','DESC']]}) : []
+  const visibleIds = [...new Set([...formalRows, ...makeupEntries].map(row => row.studentId).concat(history.map(a=>a.StudentId)))]
   const students = visibleIds.length ? await Student.findAll({
     attributes: ['id', 'studentNo', 'name'], where: { id: { [Op.in]: visibleIds } },
     order: [['id', 'ASC']], raw: true
   }) : []
   const studentById = new Map(students.map(student => [student.id, student]))
   const rowById = new Map(formalRows.map(row => [row.studentId, row]))
-  const makeupList = makeupEntries.filter(row => studentById.has(row.studentId)).map(row => ({
-    ...studentById.get(row.studentId),
-    needsReview: row.makeupReview,
-    status: row.makeupReview ? '資格待核對' : row.makeups[0].state === 'completed' ? '歷史已補課（出席證據待核對）' : STATES.scheduled,
-    sources: row.makeups.filter(m => viewer.isAdmin).map(m => ({ attendId: m.AttendId }))
-  }))
+  const makeupList = makeupEntries.filter(row => studentById.has(row.studentId)).map(row => {
+    const m=row.makeups[0], attempt=attemptRows.find(a=>a.MakeupLessonId===m.id)
+    return {...studentById.get(row.studentId), needsReview:row.makeupReview,
+      makeupId:m.id, assignmentVersion:m.version, attemptVersion:attempt?.version??0,
+      canMark:!row.makeupReview&&m.state==='scheduled'&&permissions.canCreate,
+      reasonRequired:permissions.lateReasonRequired||Boolean(attempt?.attendanceStatus),
+      status:row.makeupReview?'資格待核對':attempt?.attendanceStatus?({'present':'出席','excused':'請假','absent':'曠課'})[attempt.attendanceStatus]:m.state==='completed'?'歷史已補課（出席證據待核對）':STATES.scheduled,
+      sources:row.makeups.filter(m=>viewer.isAdmin).map(m=>({attendId:m.AttendId}))}
+  })
 
   return {
     calendar,
@@ -193,6 +199,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     makeupPendingCount: makeupEntries.filter(row => row.makeups.some(m => m.state === 'scheduled')).length,
     makeupReviewCount: viewer.isAdmin ? makeupEntries.filter(row => row.makeupReview).length + roster.orphanCount : makeupEntries.filter(row => row.makeupReview).length,
     makeups: makeupList,
+    makeupHistory: history.filter(a=>studentById.has(a.StudentId)).map(a=>({name:studentById.get(a.StudentId).name,state:({completed:'完成',missed:'再次缺課',cancelled:'取消'})[a.state],attendance:({present:'出席',excused:'請假',absent:'曠課'})[a.attendanceStatus]||'尚未點名'})),
     isAssignedTeacher: calendar.Teacher.UserId === viewer.userId,
     ...attendancePermissions(viewer, calendar, calendar.Course.isActive),
     students: students.filter(student => rowById.has(student.id)).map(student => {

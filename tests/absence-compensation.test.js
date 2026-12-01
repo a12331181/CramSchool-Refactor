@@ -21,25 +21,26 @@ const a = { id: 4, version: 2, status: 'excused', reason: '請假', StudentId: 3
 const approved = { id: 9, attendVersion: 2, decision: 'approved', reason: '核准' }
 const reserved = { id: 8, AttendId: 4, state: 'scheduled', version: 1, TargetCalendarId: 6 }
 const listed = { id: 10, TuitionBillId: 11 }
-function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed', targetEnrollments = [], targetMakeups = [], targetAttends = [], sourceStatus = 'excused' } = {}) {
+function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed', targetEnrollments = [], targetMakeups = [], targetAttends = [], sourceStatus = 'excused', overlaps = [] } = {}) {
   const source = {...a,status:sourceStatus}
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
-  const original = { id: 5, CourseId: 7, TeacherId: 2, status: originalStatus, startAt: new Date('2020-11-10T08:00:00Z'), endAt: new Date('2020-11-10T09:00:00Z') }
-  const future = { id: 6, CourseId: 8, TeacherId: 2, status: 'scheduled', startAt: new Date(Date.now()+3600000), endAt: new Date(Date.now()+7200000) }
+  const original = { id: 5, CourseId: 7, TeacherId: 2, version:0,status: originalStatus, startAt: new Date('2020-11-10T08:00:00Z'), endAt: new Date('2020-11-10T09:00:00Z') }
+  const future = { id: 6, CourseId: 8, TeacherId: 2, version:0,status: 'scheduled', startAt: new Date(Date.now()+3600000), endAt: new Date(Date.now()+7200000) }
   const row = makeup && { ...makeup, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]) } }
   const models = {
     sequelize: { options: { timezone: '+00:00' }, transaction: async fn => fn(tx), query: async (sql,o) => { assert.match(sql, /ScheduleWrites/); assert.equal(o.transaction, tx); calls.push('lock'); return [[{id:1}]] } },
     User: { findByPk: async () => actor }, Attend: { findByPk: async () => source, findOne: async () => source, findAll: async () => targetAttends }, Student: { findByPk: async () => ({ id:3 }) },
-    Calendar: { findByPk: async id => id === 5 ? original : future, findOne: async () => original }, Course: { findByPk: async () => ({isActive:true}) },
+    Calendar: { findAll: async()=>overlaps, findByPk: async id => id === 5 ? original : future, findOne: async () => original }, Course: { findByPk: async () => ({isActive:true}) },
     Enrollment: { findAll: async q => q.where.CourseId === 7 ? [{id:12,StudentId:3,startsOn:'2020-11-01',status:'active'}] : targetEnrollments },
     MakeupLesson: { findAll:async()=>targetMakeups, findOne: async q => { assert.equal(q.transaction,tx); return row }, create: async(v,o) => { assert.equal(o.transaction,tx); calls.push(['create',v]); return {id:8} } },
+    MakeupAttempt:{findOne:async()=>null,create:async(v,o)=>{assert.equal(o.transaction,tx); calls.push(['attempt',v]); return {...v,id:10,update:async(data,o)=>{assert.equal(o.transaction,tx);calls.push(['attemptUpdate',data])}}}},
     TuitionLeaveReview: { findOne: async q => { assert.equal(q.transaction,tx); return review }, create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['review',v]) } },
     TuitionBillItem: { findOne: async q => { assert.equal(q.transaction,tx); return credit } },
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['audit',v]) } }
   }
   const m = load('makeupService', models)
   const b = load('tuitionBillService', models, Object.fromEntries(['referenceNumberService','tuitionCourseChargeService','tuitionPaymentAllocationService','tuitionPaymentStateService','tuitionPricingService','tuitionRefundService','tuitionReportService'].map(s=>['./'+s,{}])))
-  return { calls, update: extra => m.update({ attendId:4, attendVersion:2, version:makeup?.version??0, state:'scheduled', targetId:6, actorId:1, actorSessionVersion:3, reason:'確認補課安排',...extra }), review: extra=>b.recordPreviousMonthLeaveReview({ studentId:3,billingMonth:'2020-12',attendId:4,attendVersion:2,reviewId:review?.id??0,decision:'approved',reason:'核准',actorId:1,...extra }) }
+  return { calls, update: extra => m.update({ attendId:4, attendVersion:2, version:makeup?.version??0, state:'scheduled', targetId:6, actorId:1, actorSessionVersion:3, reason:'確認補課安排',confirmCrossClass:true,...extra }), review: extra=>b.recordPreviousMonthLeaveReview({ studentId:3,billingMonth:'2020-12',attendId:4,attendVersion:2,reviewId:review?.id??0,decision:'approved',reason:'核准',actorId:1,...extra }) }
 }
 test('pending, scheduled, completed and unknown makeup states reserve compensation; closed releases it', () => {
   for(const state of ['pending','scheduled','completed','unknown']) assert.equal(compensationState(a,{makeup:{state}}).makeupReserved,true)
@@ -68,8 +69,8 @@ test('decision requires current admin, reason, ended original and future target;
   const f=fixture(); assert.equal(await f.update({reason:''}),false); assert.equal(await f.update({state:'completed'}),false); assert.deepEqual(f.calls,[])
 })
 test('allowed decision saves audit in same transaction; closing pending makeup does not release listed credit', async () => {
-  const f=fixture(); assert.equal(await f.update(),true); assert.equal(f.calls[0],'lock'); assert.equal(f.calls[1][0],'create'); assert.equal(f.calls[2][0],'audit'); assert.equal(f.calls[2][1].after.AttendId,4)
-  const g=fixture({makeup:reserved,credit:listed}); assert.equal(await g.update({state:'closed'}),true); assert.equal(g.calls[1][1].state,'closed'); assert.equal(g.calls[2][1].before.TargetCalendarId,6)
+  const f=fixture(); assert.equal(await f.update(),true); assert.equal(f.calls[0],'lock'); assert.equal(f.calls[1][0],'create'); assert.equal(f.calls[2][0],'attempt'); assert.equal(f.calls[3][0],'audit'); assert.equal(f.calls[3][1].after.AttendId,4)
+  const g=fixture({makeup:reserved,credit:listed}); assert.equal(await g.update({state:'closed'}),true); assert.equal(g.calls.find(c=>c[0]==='update')[1].state,'closed'); assert.equal(g.calls.find(c=>c[0]==='audit')[1].before.TargetCalendarId,6); assert.equal(g.calls.find(c=>c[0]==='attemptUpdate')[1].state,'cancelled')
 })
 test('target assignment rejects regular or uncertain target enrollment, prior target attendance and duplicate makeup', async () => {
   const targetEnrollment = {id:13,StudentId:3,startsOn:'2000-01-01',status:'active'}
@@ -82,4 +83,13 @@ test('unexcused absence needs explicit approval and a current source version; cl
   const f=fixture({sourceStatus:'absent'}); assert.equal(await f.update(),false); assert.equal(await f.update({approveUnexcused:true,attendVersion:1}),false)
   assert.equal(await f.update({approveUnexcused:true}),true); assert.equal(f.calls.find(c=>c[0]==='create')[1].unexcusedApproved,true)
   const g=fixture({sourceStatus:'absent'}); assert.equal(await g.update({state:'closed'}),true); assert.equal(g.calls.find(c=>c[0]==='create')[1].unexcusedApproved,false)
+})
+
+test('cross-class requires explicit confirmation; assignment creates versioned attempt without marking attendance',async()=>{
+  const f=fixture();assert.equal(await f.update({confirmCrossClass:false}),false);assert.deepEqual(f.calls,['lock'])
+  assert.equal(await f.update(),true);const a=f.calls.find(c=>c[0]==='attempt')[1];assert.equal(a.state,'assigned');assert.equal(a.attendVersion,2);assert.equal(a.assignmentVersion,1);assert.equal(a.attendanceStatus,undefined)
+})
+
+test('overlapping ordinary enrollment blocks makeup assignment before writes',async()=>{
+  const f=fixture({overlaps:[{id:21,CourseId:7,startAt:new Date(Date.now()+3600000)}]});assert.equal(await f.update(),false);assert.deepEqual(f.calls,['lock'])
 })

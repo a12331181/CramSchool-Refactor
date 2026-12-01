@@ -4,7 +4,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, MakeupLesson, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -14,6 +14,8 @@ const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
 const { getCandidateEnrollmentWhere, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { validEvidence, attemptData, outcome, getActiveAttempt } = require('./makeupAttemptRules')
+const { readCompensation } = require('./absenceCompensationRules')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { loadScheduleWarnings, WARNING_LABELS } = require('../utils/workforceSchedule')
@@ -185,6 +187,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
       if (!canEditScheduledSession(current) || slots[0].startAt <= new Date() || current.version !== editing.version ||
           await Attend.count({ where: { CalendarId: current.id }, transaction }) ||
           await findIssuedSessionBill(courseId, current.id, transaction)) return { ok: false, code: 'SESSION_CHANGED' }
+      if ((await loadSessionMakeups({MakeupLesson,Attend},current.id,Op,transaction)).length) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
       beforeAssignment = { TeacherId: current.TeacherId, startAt: current.startAt, endAt: current.endAt, version: current.version }
     }
     const conflicts = await Calendar.findAll({
@@ -331,6 +334,32 @@ async function cancelCourseSession(courseId, calendarId, { actorId, actorSession
       return { ok: false, code: 'CALENDAR_ALREADY_BILLED', billId: billedItem.TuitionBillId }
     }
 
+    // 取消原課堂不得使已核准的補償失去原始資格。
+    const sourceAttends=await Attend.findAll({transaction,lock:transaction.LOCK.UPDATE,where:{CalendarId:calendar.id,status:{[Op.in]:['excused','absent']}},raw:true})
+    for(const source of sourceAttends) {
+      const compensation=await readCompensation({MakeupLesson,TuitionLeaveReview,TuitionBillItem},source,transaction)
+      if(compensation.makeupReserved||compensation.creditReserved) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    }
+    const linked=await loadSessionMakeups({MakeupLesson,Attend},calendar.id,Op,transaction)
+    const cancelling=[]
+    for (const row of linked) {
+      const lesson=await MakeupLesson.findByPk(row.id,{transaction,lock:transaction.LOCK.UPDATE})
+      const source=lesson&&await Attend.findByPk(lesson.AttendId,{transaction,lock:transaction.LOCK.UPDATE})
+      if (!lesson||!source||lesson.state!=='scheduled'||lesson.TargetCalendarId!==calendar.id||!Number.isSafeInteger(lesson.version)||lesson.version<0||lesson.version>=2147483647) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+      const attempt=await getActiveAttempt(MakeupAttempt,lesson,transaction)
+      if (attempt&&!validEvidence(lesson,attempt,source,calendar)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+      if (!attempt&&!validEvidence(lesson,attemptData(lesson,source,calendar,'legacy_current'),source,calendar)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+      cancelling.push({lesson,source,attempt})
+    }
+    for (const item of cancelling) {
+      const {lesson,source}=item
+      const attempt=item.attempt||await MakeupAttempt.create(attemptData(lesson,source,calendar,'legacy_current'),{transaction})
+      await attempt.update({state:'cancelled',activeMarker:null,version:attempt.version+1},{transaction})
+      const before={state:lesson.state,TargetCalendarId:lesson.TargetCalendarId,version:lesson.version}
+      const after={state:'pending',TargetCalendarId:null,version:lesson.version+1,updatedBy:actorId}
+      await lesson.update(after,{transaction})
+      await AuditLog.create({actorId,entityType:'MakeupLesson',entityId:lesson.id,action:'target_cancelled',before,after:{...after,attemptId:attempt.id},reason:'目的課堂取消，回原缺課待安排'},{transaction})
+    }
     await calendar.update({ status: COURSE_SESSION_STATUS.CANCELLED }, { transaction })
     await AuditLog.create({ actorId, entityType: 'Calendar', entityId: calendar.id, action: 'session_cancelled',
       before: { status: COURSE_SESSION_STATUS.SCHEDULED, TeacherId: calendar.TeacherId },
@@ -416,11 +445,19 @@ async function completeCourseSession(courseId, calendarId, { actorId, actorSessi
       return attendanceCheck
     }
 
+    for (const {lesson,attempt,result} of attendanceCheck.makeupOutcomes) {
+      await attempt.update({state:result.attemptState,activeMarker:result.activeMarker,version:attempt.version+1},{transaction})
+      const before={state:lesson.state,TargetCalendarId:lesson.TargetCalendarId,version:lesson.version}
+      const after={state:result.lessonState,TargetCalendarId:result.lessonState==='completed'?calendar.id:null,version:lesson.version+1,updatedBy:actorId}
+      await lesson.update(after,{transaction})
+      await AuditLog.create({actorId,entityType:'MakeupLesson',entityId:lesson.id,action:'target_completed',before,after:{...after,attemptId:attempt.id,attendanceStatus:attempt.attendanceStatus},reason:'依實際補課出席及目的課堂完成判定'},{transaction})
+    }
     await calendar.update(
       { status: COURSE_SESSION_STATUS.COMPLETED },
       { transaction }
     )
 
+    await AuditLog.create({actorId,entityType:'Calendar',entityId:calendar.id,action:'session_completed',before:{status:'scheduled'},after:{status:'completed',makeupCount:attendanceCheck.makeupOutcomes.length},reason:'管理員完成課堂'},{transaction})
     return { ok: true, changed: true }
   })
 }
@@ -448,8 +485,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
   })
   const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendar.id, Op, transaction)
   const roster = resolveSessionRoster({ enrollments, attends, makeups, startAt: calendar.startAt })
-  // 直到獨立補課出席及 attempt 歷史完成前，不將排定/手工完成的補課當成有效出席。
-  if (makeups.length) return { ok: false, code: 'MAKEUP_ATTENDANCE_REQUIRES_REVIEW' }
+  if (makeups.some(m=>m.state!=='scheduled'||!Number.isSafeInteger(m.id)) || roster.entries.some(row=>row.makeupReview)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
   if (roster.orphanCount || roster.entries.some(row => row.candidates.length && !row.formalEnrollment)) return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
   if (roster.entries.some(row => row.formalReview)) return { ok: false, code: 'ATTEND_REQUIRES_REVIEW' }
 
@@ -461,7 +497,8 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
 
   let unmarkedCount = 0
 
-  for (const { attend } of roster.entries) {
+  for (const { attend, formalCandidate } of roster.entries) {
+    if (!formalCandidate) continue
     if (!attend || attend.status === ATTEND_STATUS.UNMARKED) {
       unmarkedCount += 1
     } else if (!allowedStatuses.includes(attend.status)) {
@@ -480,7 +517,24 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     }
   }
 
-  return { ok: true }
+  const makeupOutcomes=[]
+  for (const row of makeups) {
+    const lesson=await MakeupLesson.findByPk(row.id,{transaction,lock:transaction.LOCK.UPDATE})
+    const source=lesson&&await Attend.findByPk(lesson.AttendId,{transaction,lock:transaction.LOCK.UPDATE})
+    if (!lesson||!source) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    const attempt=await getActiveAttempt(MakeupAttempt,lesson,transaction)
+    if (!validEvidence(lesson,attempt,source,calendar)) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    const result=outcome(attempt)
+    if (!result) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    const original=await Calendar.findByPk(source.CalendarId,locked)
+    const originalCourse=original&&await Course.findByPk(original.CourseId,locked)
+    if (!original||!['scheduled','completed'].includes(original.status)||!(original.endAt instanceof Date)||original.endAt>calendar.startAt||Number(originalCourse?.isActive)!==1) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    const originalEnrollments=await Enrollment.findAll({...locked,where:{StudentId:source.StudentId,CourseId:original.CourseId,...getCandidateEnrollmentWhere(original.startAt,Op)}})
+    if (!resolveSessionRoster({enrollments:originalEnrollments,attends:[source],startAt:original.startAt}).entries[0]?.canMarkFormal) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    if ((await readCompensation({MakeupLesson,TuitionLeaveReview,TuitionBillItem},source,transaction,{makeup:lesson})).creditReserved) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
+    makeupOutcomes.push({lesson,attempt,result})
+  }
+  return { ok: true, makeupOutcomes }
 }
 
 async function getCourseCalendarData(courseId, scope) {

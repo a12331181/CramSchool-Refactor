@@ -17,10 +17,12 @@
 
 {{#if makeupReviewCount}}<p class="alert alert-warning">補課資格待核對：{{makeupReviewCount}} 項（含重複資格或歷史異常）。</p>{{/if}}
 {{#if makeups}}<section class="ws-sheet mb-3"><h2>本堂補課學生</h2>
-<p>待補課出席核對 {{makeupPendingCount}} 位。本批尚未開放補課點名；請勿以正式選課或手動完成代替。</p><ul>
+<p>已安排補課 {{makeupPendingCount}} 位；實際出席須獨立點名，不新增普通選課。</p><ul>
 {{#each makeups}}<li>{{name}} {{#if studentNo}}（{{studentNo}}）{{/if}} · {{status}}
+{{#if canMark}}<form method="post" action="/cramschool/attend/courses/{{@root.course.id}}/calendar/{{@root.calendar.id}}/makeups/{{makeupId}}" class="ws-schedule-filters"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="assignmentVersion" value="{{assignmentVersion}}"><input type="hidden" name="attemptVersion" value="{{attemptVersion}}"><input type="hidden" name="calendarStartAt" value="{{@root.calendarStartAt}}"><input type="hidden" name="calendarEndAt" value="{{@root.calendarEndAt}}"><label>補課出席<select name="status" class="form-select" required><option value="">請選擇</option><option value="present">出席</option><option value="excused">請假</option><option value="absent">曠課</option></select></label><label>請假原因／備註<input name="reason" class="form-control" maxlength="255"></label><label>更正／逾時原因<input name="correctionReason" class="form-control" maxlength="255" {{#if reasonRequired}}required{{/if}}></label><button class="btn btn-primary">儲存補課點名</button></form>{{/if}}
 {{#each sources}}<a href="/cramschool/makeups?attendId={{attendId}}">核對原缺課 #{{attendId}}</a> {{/each}}</li>{{/each}}</ul></section>{{/if}}
 
+{{#if makeupHistory}}<section class="ws-sheet mb-3"><h2>本堂補課歷史（唯讀）</h2><ul>{{#each makeupHistory}}<li>{{name}} · {{attendance}} · {{state}}</li>{{/each}}</ul></section>{{/if}}
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">
   <thead>

@@ -59,6 +59,7 @@ async function update(req, res) {
     attendId,
     attendVersion,
     approveUnexcused: b.approveUnexcused === '1',
+    confirmCrossClass: b.confirmCrossClass === '1',
     version,
     state: b.state,
     targetId,

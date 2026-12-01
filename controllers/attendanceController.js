@@ -235,6 +235,18 @@ const attendanceController = {
     )
   },
 
+  markMakeupAttempt: async (req,res) => {
+    const courseId=readPositiveId(req.params.courseId),calendarId=readPositiveId(req.params.calendarId),makeupId=readPositiveId(req.params.makeupId)
+    const b=req.body??{}
+    const ok=await require('../services/makeupService').markAttempt({courseId,calendarId,makeupId,
+      assignmentVersion:readNonNegativeInt32(b.assignmentVersion),attemptVersion:readNonNegativeInt32(b.attemptVersion),
+      calendarStartAt:b.calendarStartAt,calendarEndAt:b.calendarEndAt,actorId:req.user.id,actorSessionVersion:req.user.sessionVersion,
+      status:b.status,reason:b.reason,correctionReason:b.correctionReason})
+    if (![courseId,calendarId,makeupId].every(Number.isSafeInteger)) return sendPageError(res,400,responses.recordAttendanceInvalidStudentCourseSession)
+    req.flash(ok?'success_messages':'error_messages',ok?'已保存補課點名。':'補課資格、時間或版本待核對，未寫入。')
+    return res.redirect(303,`/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`)
+  },
+
   getAttendanceHistoryPage: async (req, res) => {
     const courseId = readPositiveId(req.params.courseId)
     const calendarId = readPositiveId(req.params.calendarId)

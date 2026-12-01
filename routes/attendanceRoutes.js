@@ -33,4 +33,6 @@ router.get(
   attendanceController.getAttendanceHistoryPage
 )
 
+router.post('/courses/:courseId/calendar/:calendarId/makeups/:makeupId', authenticated, attendanceController.markMakeupAttempt)
+
 module.exports = router

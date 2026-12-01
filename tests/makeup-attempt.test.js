@@ -1,0 +1,59 @@
+const test=require('node:test')
+const assert=require('node:assert/strict')
+const Module=require('node:module')
+const {validEvidence,attemptData,outcome}=require('../services/makeupAttemptRules')
+function load(name,models,deps={}){
+  const file=require.resolve('../services/'+name);delete require.cache[file];const original=Module._load
+  const Op=Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k=>[k,Symbol(k)]))
+  Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,col:x=>x,fn:()=>({}),where:()=>({}),literal:x=>x};if(request==='../models')return models;if(Object.hasOwn(deps,request))return deps[request]}return original.call(this,request,parent,...rest)}
+  try{return require(file)}finally{Module._load=original;delete require.cache[file]}
+}
+function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false}={}){
+  const now=new Date(), offset=m=>new Date(now.getTime()+m*60000), calls=[], tx={LOCK:{UPDATE:'UPDATE'}}
+  const target={id:10,CourseId:3,TeacherId:7,version:0,status:'scheduled',startAt:offset(nowPhase==='late'?-110:-15),endAt:offset(nowPhase==='late'?-50:45)}
+  const original={id:11,CourseId:4,TeacherId:7,version:0,status:'completed',startAt:offset(-1440),endAt:offset(-1380)}
+  const originals=[],lessons=[],attempts=[]
+  function writable(row,label){return Object.assign(row,{update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push([label,v]);Object.assign(row,v);return row}})}
+  writable(target,'calendar')
+  for(const [i,mark] of [status,...(secondStatus!==undefined?[secondStatus]:[])].entries()){
+    const source={id:20+i,CalendarId:11,StudentId:30+i,EnrollmentId:40+i,version:2,status:'excused'}
+    const lesson=writable({id:50+i,AttendId:source.id,TargetCalendarId:10,version:3,state:'scheduled'},'lesson')
+    const attempt=writable({...attemptData(lesson,source,target,'assignment'),id:60+i,attendanceStatus:mark,attendanceReason:mark==='excused'?'再次請假':'',recordedAt:mark?offset(-20):null,recordedBy:mark?1:null},'attempt')
+    if(stale)attempt.attendVersion=1
+    originals.push(source);lessons.push(lesson);if(!legacy)attempts.push(attempt)
+  }
+  const models={sequelize:{transaction:fn=>fn(tx),query:async(sql,o)=>{assert.match(sql,/ScheduleWrites/);assert.equal(o.transaction,tx);calls.push(['lock']);return [[{id:1}]]}},
+    User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
+    Enrollment:{findAll:async q=>q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]},
+    Attend:{findAll:async()=>sourceReserved?originals:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},
+    MakeupAttempt:{findOne:async q=>attempts.find(a=>a.MakeupLessonId===q.where.MakeupLessonId&&a.activeMarker===1),create:async(v,o)=>{assert.equal(o.transaction,tx);const row=writable({...v,id:99},'attempt');attempts.push(row);calls.push(['createAttempt',v]);return row}},
+    TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async q=>q.where.ActiveLeaveAttendId&&credit?{id:9}:null},TeacherLeaveRequest:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}}}
+  const calendar=load('calendarService',models,{'./teacherService':{},'./scheduleConflictService':{}})
+  const makeup=load('makeupService',models)
+  const args={courseId:3,calendarId:10,makeupId:50,assignmentVersion:3,attemptVersion:0,calendarStartAt:target.startAt.toISOString(),calendarEndAt:target.endAt.toISOString(),actorId:1,actorSessionVersion:3,status:'present'}
+  return {calls,target,originals,lessons,attempts,mark:extra=>makeup.markAttempt({...args,...extra}),complete:()=>calendar.completeCourseSession(3,10,{actorId:1,actorSessionVersion:3}),cancel:()=>calendar.cancelCourseSession(3,10,{actorId:1,actorSessionVersion:3})}
+}
+test('attempt evidence rejects source or target version changes, incomplete marks and unapproved absence',()=>{
+  const f=fixture({status:'present'}),[lesson]=f.lessons,[source]=f.originals,[attempt]=f.attempts
+  assert.equal(validEvidence(lesson,attempt,source,f.target),true);assert.equal(validEvidence(lesson,attempt,{...source,version:3},f.target),false)
+  assert.equal(validEvidence(lesson,attempt,source,{...f.target,version:1}),false);assert.equal(validEvidence(lesson,attempt,{...source,status:'absent'},f.target),false)
+  assert.equal(outcome({...attempt,recordedAt:null}),null);assert.equal(outcome({...attempt,attendanceStatus:'excused',attendanceReason:''}),null)
+})
+test('completion verifies every makeup before writing; present completes and missed returns to original pending',async()=>{
+  const f=fixture({status:'present',secondStatus:null});assert.equal((await f.complete()).ok,false);assert.deepEqual(f.calls,[['lock']]);assert.equal(f.target.status,'scheduled')
+  f.attempts[1].attendanceStatus='excused';f.attempts[1].attendanceReason='再次請假';f.attempts[1].recordedBy=1;f.attempts[1].recordedAt=new Date()
+  assert.equal((await f.complete()).changed,true);assert.equal(f.target.status,'completed');assert.deepEqual(f.lessons.map(l=>l.state),['completed','pending']);assert.deepEqual(f.attempts.map(a=>a.state),['completed','missed']);assert.equal(f.lessons[1].TargetCalendarId,null);assert.equal(f.attempts[1].CalendarId,10);assert.equal(f.originals[1].status,'excused');assert.equal((await f.complete()).changed,false)
+})
+test('legacy completed or stale or credited evidence cannot be auto-completed',async()=>{
+  for(const args of [{legacy:true,status:'present'},{stale:true,status:'present'},{credit:true,status:'present'}]){const f=fixture(args);assert.equal((await f.complete()).ok,false);assert.deepEqual(f.calls,[['lock']])}
+})
+test('actual teacher may mark but cannot change stale versions or use old schedule; admin late requires reason',async()=>{
+  const f=fixture({nowPhase:'current',admin:false});assert.equal(await f.mark(),true);assert.equal(f.attempts[0].attendanceStatus,'present');assert.equal(await f.mark({status:'absent'}),false);assert.equal(await f.mark({attemptVersion:1,status:'absent'}),false);assert.equal(await f.mark({attemptVersion:1,status:'absent',correctionReason:'核對'}),true)
+  for(const args of [{nowPhase:'current',admin:false,teacherId:8},{nowPhase:'late',admin:false},{nowPhase:'current',credit:true}]){const g=fixture(args);assert.equal(await g.mark(),false);assert.deepEqual(g.calls,[['lock']])}
+  const late=fixture();assert.equal(await late.mark(),false);assert.equal(await late.mark({correctionReason:'逾時核對'}),true)
+})
+test('legacy current assignment may capture actual mark but never invent completed evidence; cancel preserves attempt',async()=>{
+  const f=fixture({legacy:true,nowPhase:'current'});assert.equal(await f.mark(),true);assert.equal(f.attempts[0].provenance,'legacy_current');assert.equal(f.attempts[0].attendanceStatus,'present')
+  assert.equal((await f.cancel()).changed,true);assert.equal(f.target.status,'cancelled');assert.equal(f.lessons[0].state,'pending');assert.equal(f.attempts[0].state,'cancelled');assert.equal(f.attempts[0].attendanceStatus,'present')
+  const g=fixture({sourceReserved:true});assert.equal((await g.cancel()).ok,false);assert.deepEqual(g.calls,[['lock']])
+})

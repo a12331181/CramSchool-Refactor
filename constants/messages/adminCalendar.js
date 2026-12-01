@@ -39,6 +39,7 @@ module.exports = Object.freeze({
     COURSE_CLOSED: [409, common.COURSE_CLOSED],
     TEACHER_UNAVAILABLE: [409, '所選教師目前無法授課，請重新選擇'],
     TEACHER_LEAVE_CONFLICT: [409, '授課教師已有核准請假，請改派或調課。'],
+    MAKEUP_ATTENDANCE_REQUIRES_REVIEW: [409, '本堂已有補課安排，請先調整或解除補課安排再調課。'],
     TIME_CONFLICT: [409, '此課程、教室或授課教師已有重疊課堂，請調整時間'],
     UTC_TIMEZONE_REQUIRED: [500, '系統時間設定異常，暫時無法儲存課堂']
   },
@@ -60,6 +61,7 @@ module.exports = Object.freeze({
     COURSE_CLOSED: '課程已關閉，無法取消課堂',
     CALENDAR_NOT_FOUND: '找不到這門課程的課堂',
     CALENDAR_ALREADY_BILLED: `這堂課已列入正式帳單 #${result.billId}，未取消。請先核對相關帳單。`,
+    MAKEUP_ATTENDANCE_REQUIRES_REVIEW: '本堂有補償相依或補課紀錄待核對，不能直接取消。',
     CALENDAR_NOT_CANCELLABLE: '只有已排定的課堂可以取消'
   }),
   updateLegacyCalendarErrors: {
