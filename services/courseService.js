@@ -3,8 +3,10 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, LegacyTuition, TuitionBillItem, Diary, Attend, sequelize} = require('../models')
+const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, sequelize} = require('../models')
 
+const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
+const { checkClosure } = require('./courseClosureRules')
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const STUDENT_STATUS = require('../constants/studentStatus')
 const TEACHER_STATUS = require('../constants/teacherStatus')
@@ -372,13 +374,17 @@ async function deleteCourse(courseId) {
   })
 }
 
-async function setCourseActive(courseId, isActive) {
+async function setCourseActive(courseId, isActive, { actorId, actorSessionVersion, reason, draftKey } = {}) {
   if (typeof isActive !== 'boolean') {
     throw new TypeError('課程狀態必須是布林值')
   }
 
+  const note=readReason(reason)
+  if(!note)return {ok:false,code:'REASON_REQUIRED'}
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    const actor=await User.findByPk(actorId,{transaction,lock:transaction.LOCK.UPDATE})
+    if(!isEffectiveAdmin(actor)||!Number.isSafeInteger(actorSessionVersion)||actorSessionVersion<1||actor.sessionVersion!==actorSessionVersion)return {ok:false,code:'FORBIDDEN'}
     const course = await Course.findByPk(courseId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -398,11 +404,20 @@ async function setCourseActive(courseId, isActive) {
       }
     }
 
+    let drafts=[]
+    if(!isActive){
+      const check=await checkClosure({Calendar,Attend,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
+      if(!check.ok)return check
+      if(check.drafts.length&&draftKey!==check.key)return {ok:false,code:'DRAFT_CONFIRMATION_REQUIRED',drafts:check.drafts,key:check.key}
+      drafts=check.drafts
+    }
+    const before={isActive:course.isActive}
     await course.update(
       { isActive },
       { transaction }
     )
 
+    await AuditLog.create({actorId,entityType:'Course',entityId:courseId,action:isActive?'reopen':'close',before,after:{isActive,drafts},reason:note},{transaction})
     return {
       ok: true,
       changed: true

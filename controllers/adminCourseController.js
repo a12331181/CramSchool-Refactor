@@ -189,11 +189,12 @@ const adminCourseController = {
 
     const result = await courseService.setCourseActive(
       courseId,
-      false
+      false, {actorId:req.user.id,actorSessionVersion:req.user.sessionVersion,reason:req.body?.reason,draftKey:req.body?.draftKey}
     )
 
     if (!result.ok) {
-      req.flash('error_messages', responses.closeCourseNotFoundCourseProfile)
+      if(result.code==='DRAFT_CONFIRMATION_REQUIRED')return res.status(409).render('admin/courses/close-confirm',{courseId,reason:req.body?.reason,drafts:result.drafts.map(([id,version])=>({id,version})),draftKey:result.key,workspaceTitle:'關課草稿確認'})
+      req.flash('error_messages', responses.courseLifecycleErrors[result.code] || responses.closeCourseNotFoundCourseProfile)
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 
@@ -216,11 +217,11 @@ const adminCourseController = {
 
     const result = await courseService.setCourseActive(
       courseId,
-      true
+      true, {actorId:req.user.id,actorSessionVersion:req.user.sessionVersion,reason:req.body?.reason}
     )
 
     if (!result.ok) {
-      req.flash('error_messages', responses.openCourseNotFoundCourseProfile)
+      req.flash('error_messages', responses.courseLifecycleErrors[result.code] || responses.openCourseNotFoundCourseProfile)
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }
 

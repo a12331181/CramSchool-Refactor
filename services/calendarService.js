@@ -38,10 +38,6 @@ async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
     return { ok: false, code: 'COURSE_NOT_FOUND' }
   }
 
-  if (course.isActive === false) {
-    return { ok: false, code: 'COURSE_CLOSED' }
-  }
-
   const result = await Calendar.findAndCountAll({
     where: { CourseId: courseId },
     order: [['id', 'ASC']],

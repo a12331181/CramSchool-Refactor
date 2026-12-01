@@ -21,10 +21,10 @@
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit" class="btn btn-sm btn-outline-danger">刪除</button></form>
         {{#if isActive}}
         <form method="POST" action="{{navHref @root "/admin/courses/" id "/close?_method=PUT"}}" data-confirm="確定關閉這門課程嗎？">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit" class="btn btn-sm btn-outline-secondary">關閉課程</button></form>
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>關課原因<input name="reason" maxlength="255" class="form-control form-control-sm" required></label><button type="submit" class="btn btn-sm btn-outline-secondary">關閉課程</button></form>
         {{else}}
         <form method="POST" action="{{navHref @root "/admin/courses/" id "/open?_method=PUT"}}">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit" class="btn btn-sm btn-outline-primary">開啟課程</button></form>
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>重新開課原因<input name="reason" maxlength="255" class="form-control form-control-sm" required></label><button type="submit" class="btn btn-sm btn-outline-primary">開啟課程</button></form>
         {{/if}}
       </div></td>
     </tr>

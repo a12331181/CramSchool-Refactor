@@ -1,0 +1,13 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet">
+  <h2>關課前核對草稿</h2>
+  <p class="alert alert-warning">此課程尚有以下學費草稿。關課不會刪除或正式出帳，仍須依帳務流程核對。</p>
+  <ul>{{#each drafts}}<li>草稿 #{{id}}（版本 {{version}}）</li>{{/each}}</ul>
+  <form method="post" action="/admin/courses/{{courseId}}/close?_method=PUT">
+    <input type="hidden" name="_csrf" value="{{csrfToken}}">
+    <input type="hidden" name="draftKey" value="{{draftKey}}">
+    <input type="hidden" name="reason" value="{{reason}}">
+    <button class="btn btn-primary">確認保留草稿並關課</button>
+    <a href="/admin/courses">取消</a>
+  </form>
+</section>

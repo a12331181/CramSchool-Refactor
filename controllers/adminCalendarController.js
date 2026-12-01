@@ -151,9 +151,10 @@ const adminCalendarController = {
         ? 'table-secondary'
         : 'table-light',
 
-      canCancel: calendar.status === COURSE_SESSION_STATUS.SCHEDULED,
+      canCancel: result.course.isActive && calendar.status === COURSE_SESSION_STATUS.SCHEDULED,
 
-      canComplete: canCompleteScheduledSession(calendar),
+      canComplete: result.course.isActive && canCompleteScheduledSession(calendar),
+      canEditLegacy: result.course.isActive && calendar.isActive,
 
       startAtText:
         formatTaipeiDateTime(calendar.startAt) ?? '待核對',

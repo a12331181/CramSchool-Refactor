@@ -1,6 +1,8 @@
 {{#> workspace/page-heading}}
+  {{#if course.isActive}}
   {{> workspace/action-link href=(navHref @root "/admin/courses/" course.id "/sessions/create") label="新增課堂" icon="plus" primary=true}}
   {{> workspace/action-link href=(navHref @root "/admin/courses/" course.id "/sessions/batch/create") label="批次新增課堂" icon="calendar"}}
+{{/if}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">
@@ -33,7 +35,7 @@
 
       <td>
         {{#if this.isLegacy}}
-          {{#if this.isActive}}
+          {{#if this.canEditLegacy}}
           <a class="btn btn-link" href="{{navHref @root "/admin/courses/" ../course.id "/calendar/" this.id "/edit"}}">
             修改原紀錄
           </a>
