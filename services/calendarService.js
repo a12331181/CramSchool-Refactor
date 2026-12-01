@@ -4,7 +4,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -15,6 +15,7 @@ const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
 const { getCandidateEnrollmentWhere, isConfirmedSessionEnrollment, candidateEnrollments, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
+const { loadScheduleWarnings, WARNING_LABELS } = require('../utils/workforceSchedule')
 const { overlapWhere, blockedDates } = require('../utils/scheduleInterval')
 const { confirmationKey, confirmationAccepted, validEdit } = require('../utils/scheduleConflictConfirmation')
 const { findStudentConflicts } = require('./scheduleConflictService')
@@ -210,10 +211,12 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
       }
     }
 
+    const workforce = await loadScheduleWarnings({ TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, Op }, teacherId, slots, transaction)
+    if (workforce.blocked.length) return { ok:false, code:'TEACHER_LEAVE_CONFLICT', conflictDates:workforce.blocked }
     const warnings = await findStudentConflicts(courseId, slots, transaction, editing?.id)
-    if (warnings) {
-      const key = confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts: warnings.evidence })
-      if (!confirmationAccepted(key, conflictKey, conflictReason, actorId)) return { ok: false, code: 'STUDENT_CONFLICT', key, conflicts: warnings.conflicts }
+    if (warnings || workforce.warnings.length) {
+      const key = confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts: warnings?.evidence ?? [], workforce: workforce.warnings })
+      if (!confirmationAccepted(key, conflictKey, conflictReason, actorId)) return { ok:false, code:workforce.warnings.length?'SCHEDULE_WARNING':'STUDENT_CONFLICT', key, conflicts:warnings?.conflicts??[], workforceWarnings:workforce.warnings.map(w=>({date:w.date,label:WARNING_LABELS[w.code]})) }
     }
 
     const rows = slots.map(({ startAt, endAt, content }) => ({
@@ -251,6 +254,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
     }
     if (warnings) await AuditLog.create({ actorId, entityType: 'Course', entityId: courseId, action: 'student_conflict_override', reason: conflictReason.trim(),
       after: { teacherId, classroomId, sessionId: id ?? null, slots: slots.map(s => ({ startAt: s.startAt, endAt: s.endAt })), conflicts: warnings.evidence } }, { transaction })
+    if (workforce.warnings.length) await AuditLog.create({actorId,entityType:'Course',entityId:courseId,action:'workforce_conflict_override',reason:conflictReason.trim(),after:{teacherId,sessionId:id??null,warnings:workforce.warnings,slots:slots.map(s=>({startAt:s.startAt,endAt:s.endAt}))}},{transaction})
     if (room && !room.hasBeenUsed) await room.update({ hasBeenUsed: true }, { transaction })
     const totalCount = await Calendar.count({ where: { CourseId: courseId }, transaction })
     return { ok: true, data: batch ? { createdCount: rows.length, totalCount } : { id, totalCount } }
@@ -401,6 +405,7 @@ async function completeCourseSession(courseId, calendarId, { actorId, actorSessi
       return { ok: false, code: 'CALENDAR_NOT_ENDED' }
     }
 
+    if (await TeacherLeaveRequest.findOne({ ...locked, where:{TeacherId:calendar.TeacherId,status:'approved',...overlapWhere(Op,calendar)} })) return {ok:false,code:'TEACHER_LEAVE_CONFLICT'}
     const attendanceCheck = await checkCourseSessionAttendance({
       calendar,
       transaction

@@ -40,10 +40,10 @@ function load(name, models, deps = {}) {
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-function fixture({ hard = [], warning = null, roomActive = true, existing = null } = {}) {
+function fixture({ hard = [], warning = null, roomActive = true, existing = null, leaves = [], workPolicies = [{id:1,effectiveOn:'2000-01-01',mode:'teaching_only'}], shifts = [] } = {}) {
   const calls = []; const tx = { LOCK: { UPDATE: 'UPDATE' } }
   const room = { isActive: roomActive, hasBeenUsed: false, update: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push(['room', v]) } }
-  const models = { sequelize: { options: { timezone: '+00:00' }, query: async () => { calls.push('lock'); return [[{ id: 1 }]] } }, User: { findByPk: async () => ({ isActive: true, isAdmin: true, sessionVersion: 1 }) }, Course: { findByPk: async () => ({ isActive: true, TeacherId: 2 }) }, Teacher: { findByPk: async () => ({ status: require('../constants/teacherStatus').ACTIVE }) }, Classroom: { findByPk: async () => room }, Calendar: { findAll: async () => hard, findOne: async () => existing, count: async () => 2, create: async () => { calls.push('create'); return { id: 6 } }, bulkCreate: async () => calls.push('bulk') }, AuditLog: { create: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push(['audit', v]) } } }
+  const models = { sequelize: { options: { timezone: '+00:00' }, query: async () => { calls.push('lock'); return [[{ id: 1 }]] } }, User: { findByPk: async () => ({ isActive: true, isAdmin: true, sessionVersion: 1 }) }, Course: { findByPk: async () => ({ isActive: true, TeacherId: 2 }) }, Teacher: { findByPk: async () => ({ status: require('../constants/teacherStatus').ACTIVE }) }, Classroom: { findByPk: async () => room }, TeacherLeaveRequest: {findAll:async()=>leaves,findOne:async()=>null},TeacherWorkPolicy:{findAll:async()=>workPolicies},TeacherShift:{findAll:async()=>shifts}, Calendar: { findAll: async () => hard, findOne: async () => existing, count: async () => 2, create: async () => { calls.push('create'); return { id: 6 } }, bulkCreate: async () => calls.push('bulk') }, AuditLog: { create: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push(['audit', v]) } } }
   const service = load('calendarService', models, { '../utils/writeTransaction': { runWriteTransaction: (s,o,fn) => fn(tx) }, './teacherService': {}, './courseSessionEnrollmentRules': {}, './scheduleConflictService': { findStudentConflicts: async () => warning } })
   const single = extra => service.createCourseSession(1, { startAt: '2026-12-01T15:00', endAt: '2026-12-01T16:00', teacherId: 2, classroomId: 3, content: '', actorId: 2, actorSessionVersion: 1, ...extra })
   const batch = extra => service.createCourseSessionBatch(1, { dates: ['2026-12-02', '2026-12-01'], startTime: '15:00', endTime: '16:00', teacherId: 2, classroomId: 3, content: '', actorId: 2, actorSessionVersion: 1, ...extra })
@@ -66,4 +66,10 @@ test('student conflict requires fresh key and reason; acceptance writes audit an
 test('student overlap considers existing approved makeup membership even without regular enrollment', async () => {
   const s = load('scheduleConflictService', { Calendar: { findAll: async () => [{ id: 7, CourseId: 4, version: 1, startAt: first.startAt, endAt: first.endAt, Course: { name: 'B班' } }] }, Course: {}, Enrollment: { findAll: async () => [{ StudentId: 3 }] }, MakeupLesson: { findAll: async () => [{ Attend: { StudentId: 3 } }] }, Attend: {}, Student: { findAll: async () => [{ id: 3, name: '學生' }] } }, { './courseSessionEnrollmentRules': { getCandidateEnrollmentWhere: () => ({}), getConfirmedSessionEnrollment: () => null } })
   const result = await s.findStudentConflicts(1, [first], {}, 9); assert.equal(result.evidence[0].studentId, 3); assert.equal(result.evidence[0].version, 1); assert.equal(result.conflicts[0].start, '2026-12-01 15:00')
+})
+
+test('calendar writes block approved leave and require fresh workforce confirmation', async () => {
+  const leave = { ...first, id: 1, version: 0, status: 'approved' }
+  const hard = fixture({ leaves: [leave] }); assert.equal((await hard.batch()).code,'TEACHER_LEAVE_CONFLICT'); assert.deepEqual(hard.calls,['lock'])
+  const soft = fixture({ leaves: [{...leave,status:'pending'}] }); const warning=await soft.single(); assert.equal(warning.code,'SCHEDULE_WARNING'); assert.equal((await soft.single({conflictKey:warning.key,conflictReason:'已確認'})).ok,true); assert.equal(soft.calls.find(c=>c[0]==='audit'&&c[1].action==='workforce_conflict_override')[1].reason,'已確認')
 })

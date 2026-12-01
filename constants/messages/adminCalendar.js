@@ -15,6 +15,7 @@ module.exports = Object.freeze({
     INVALID_TEACHER_ID: [400, '請選擇有效的授課老師。'],
     INVALID_CONTENT: [400, '課堂內容必須是文字，且不能超過 40 個字。'],
     TEACHER_UNAVAILABLE: [409, '所選老師目前無法授課，請重新選擇。'],
+    TEACHER_LEAVE_CONFLICT: [409, '授課教師已有核准請假，請改派或調課。'],
     TIME_CONFLICT: [409, '以下日期與本課程、教室或所選老師的既有課堂重疊；本批未建立。'],
     UTC_TIMEZONE_REQUIRED: [500, '系統時間設定異常，暫時無法新增課堂。']
   }),
@@ -37,6 +38,7 @@ module.exports = Object.freeze({
     COURSE_NOT_FOUND: [404, common.COURSE_NOT_FOUND],
     COURSE_CLOSED: [409, common.COURSE_CLOSED],
     TEACHER_UNAVAILABLE: [409, '所選教師目前無法授課，請重新選擇'],
+    TEACHER_LEAVE_CONFLICT: [409, '授課教師已有核准請假，請改派或調課。'],
     TIME_CONFLICT: [409, '此課程、教室或授課教師已有重疊課堂，請調整時間'],
     UTC_TIMEZONE_REQUIRED: [500, '系統時間設定異常，暫時無法儲存課堂']
   },
@@ -46,6 +48,7 @@ module.exports = Object.freeze({
     CALENDAR_NOT_FOUND: '找不到這門課程的課堂。',
     CALENDAR_NOT_COMPLETABLE: '只有已排定的正式課堂可以標記完成。',
     CALENDAR_REQUIRES_REVIEW: '課堂的教師或時間資料需要先核對。',
+    TEACHER_LEAVE_CONFLICT: '授課教師有核准請假且尚未處理衝突，不可完成課堂。',
     CALENDAR_NOT_ENDED: '課堂結束滿 30 分鐘且完成點名後才可結束場次。',
     ENROLLMENT_UNCONFIRMED: '學生的選課期間有缺漏或重疊，請先核對。',
     ATTEND_REQUIRES_REVIEW: '點名紀錄與選課資料需要先核對。',

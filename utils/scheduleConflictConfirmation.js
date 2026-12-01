@@ -1,9 +1,9 @@
 const { digestOrderedRequest, isWritableVersion } = require('./writeRequest')
-function confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts }) {
+function confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts, workforce = [] }) {
   return digestOrderedRequest([courseId, teacherId, classroomId,
     slots.map(s => [s.startAt.toISOString(), s.endAt.toISOString(), s.content]),
     editing ? [editing.id, editing.version] : null,
-    conflicts.map(c => [c.studentId, c.calendarId, c.version, c.start, c.end, c.requested])])
+    conflicts.map(c => [c.studentId, c.calendarId, c.version, c.start, c.end, c.requested]), ...(workforce.length ? [workforce.map(w=>[w.date,w.code,w.evidence])] : [])])
 }
 function confirmationAccepted(expected, supplied, reason, actorId) {
   return typeof expected === 'string' && expected === supplied &&

@@ -25,6 +25,12 @@ router.get('/:teacherId/work-clock', clock.adminList)
 router.post('/:teacherId/work-clock/correction', clock.adminCorrection)
 router.post('/:teacherId/work-clock/review', clock.reviewCorrection)
 
+const leave = require('../controllers/teacherLeaveController')
+router.get('/:teacherId/work-leaves', leave.adminList)
+router.post('/:teacherId/work-leaves', leave.adminSubmit)
+router.post('/:teacherId/work-leaves/review', leave.review)
+router.post('/:teacherId/work-leaves/types', leave.typeChange)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)

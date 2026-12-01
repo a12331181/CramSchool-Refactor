@@ -11,6 +11,10 @@ router.get('/work-clock', authenticated, clock.ownList)
 router.post('/work-clock', authenticated, clock.clock)
 router.post('/work-clock/correction', authenticated, clock.ownCorrection)
 
+const leave = require('../controllers/teacherLeaveController')
+router.get('/work-leaves', authenticated, leave.ownList)
+router.post('/work-leaves', authenticated, leave.ownSubmit)
+
 router.get('/work-shifts', authenticated, require('../controllers/workShiftController').ownList)
 
 router.get('/', authenticated, teacherController.getTeacherDirectoryPage)

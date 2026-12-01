@@ -95,12 +95,12 @@ test('admin can correct completed active session; teacher cannot and closed cour
   const f = attendanceFixture({ isAdmin: true, status: 'completed', phase: 'late' }); assert.equal((await f.update()).changed, true)
   assert.equal(f.calls.find(c => c[0] === 'audit')[1].reason, '核對後更正')
 })
-function scheduleFixture({ actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null } = {}) {
+function scheduleFixture({ actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null, approvedLeave = null } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
   const db = { options: { timezone: '+00:00' }, query: async () => [[{ id: 1 }]], transaction: async fn => fn(tx) }
   const service = load('calendarService', { sequelize: db, User: { findByPk: async (id,q) => { assert.equal(q.lock, 'UPDATE'); return actor } },
     Course: { findByPk: async () => ({ id: 3, isActive: true, TeacherId: 6 }) }, Teacher: { findByPk: async () => ({ status: 1 }) }, Classroom: {},
-    Calendar: { findAll: async () => [], findOne: async () => current, create: async v => { calls.push(['create', v]); return { id: 8 } }, count: async () => 1 },
+    TeacherLeaveRequest:{findAll:async()=>[],findOne:async()=>approvedLeave},TeacherWorkPolicy:{findAll:async()=>[{id:1,effectiveOn:'2000-01-01',mode:'teaching_only'}]},TeacherShift:{findAll:async()=>[]}, Calendar: { findAll: async () => [], findOne: async () => current, create: async v => { calls.push(['create', v]); return { id: 8 } }, count: async () => 1 },
     Attend: { count: async () => 0, findAll: async () => [] }, Enrollment: { findAll: async () => [] }, TuitionBillItem: { findOne: async () => null }, AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {}, './scheduleConflictService': { findStudentConflicts: async () => null }, '../utils/writeTransaction': { runWriteTransaction: (s,o,fn) => fn(tx) } })
   const future = shift(new Date(), 1440); future.setSeconds(0, 0); const form = d => formatTaipeiDateTime(d).replace(' ', 'T')
@@ -141,4 +141,9 @@ test('completion service enforces the post-session buffer and current admin', as
   assert.equal((await f.service.completeCourseSession(3, 8, { actorId: 5, actorSessionVersion: 2 })).code, 'FORBIDDEN')
   assert.equal((await f.service.completeCourseSession(3, 8, { actorId: 5, actorSessionVersion: 3 })).changed, true)
   assert.equal(current.status, 'completed')
+})
+
+test('unresolved approved leave blocks completion inside schedule write transaction', async () => {
+  const now = new Date(); const current = { ...formal, startAt: shift(now,-105), endAt:shift(now,-45), update: async () => assert.fail('conflicting session completed') }
+  const f=scheduleFixture({current,approvedLeave:{id:6}}); assert.equal((await f.service.completeCourseSession(3,8,{actorId:5,actorSessionVersion:3})).code,'TEACHER_LEAVE_CONFLICT')
 })
