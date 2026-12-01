@@ -2,6 +2,7 @@ const common = require('./common')
 
 module.exports = Object.freeze({
   recordAttendanceErrors: {
+    ATTEND_ALREADY_EXISTS: '已有不同的點名結果，請重新載入並使用稽核更正。',
     INVALID_INPUT: common.INVALID_INPUT,
     CALENDAR_UNAVAILABLE: '找不到可登記的課堂、授課資格已變更或不在點名時間內。',
     CORRECTION_REASON_REQUIRED: '逾時代點名必須填寫補登原因。',

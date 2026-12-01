@@ -58,7 +58,7 @@ function load(name, models, deps = {}) {
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {} } = {}) {
+function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }, now = new Date()
   const begin = shift(now, phase === 'late' ? -180 : -15), end = shift(begin, 60)
   const session = { ...formal, startAt: begin, endAt: end, status, Course: { id: 3, isActive: courseActive }, Teacher: { UserId: 5 } }
@@ -70,7 +70,7 @@ function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, vers
     Teacher: { findAll: async q => { calls.push('teacher'); return [{ id: teacherId }] } }, Course: { findByPk: async () => ({ isActive: courseActive }) },
     Calendar: { findOne: async q => { calls.push(['calendar', q.where]); return session } }, Student: { findByPk: async () => ({ id: 2 }), findAll: async q => q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]].map(id => ({ id })) },
     Enrollment: { findAll: async () => [period, { ...period, id: 13, StudentId: 3, startsOn: null, startsAt: null }].filter(r => r.StudentId === 2) },
-    Attend: { findOne: async q => q.where.id ? attend : null, findAll: async () => [attend], create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['create', v]); return { id: 9 } } },
+    Attend: { findOne: async q => q.where.id || existing ? attend : null, findAll: async () => [attend], create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['create', v]); return { id: 9 } } },
     MakeupLesson: {findOne:async()=>compensation.makeup,findAll:async()=>compensation.roster??[]}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {} })
@@ -173,4 +173,14 @@ test('authorized roster shows makeup-only students without creating regular rows
   assert.deepEqual(admin.students.map(r=>r.id),[2]); assert.deepEqual(admin.makeups.map(r=>r.id),[3]); assert.equal(admin.makeupPendingCount,1); assert.deepEqual(admin.makeups[0].sources,[{attendId:18}])
   const teacher=await attendanceFixture({compensation}).roster(); assert.deepEqual(teacher.makeups[0].sources,[])
   assert.equal(await attendanceFixture({teacherId:6,compensation}).roster(),null)
+})
+
+test('teacher creation is audited; duplicate identical request is read-only and different result is rejected', async () => {
+  const f = attendanceFixture(); assert.equal((await f.record()).created, true)
+  assert.equal(f.calls.find(c=>c[0]==='audit')[1].reason,'實際授課教師點名')
+  const g = attendanceFixture({existing:true}); assert.deepEqual(await g.record({status:'absent'}),{ok:true,created:false})
+  assert.equal((await g.record()).code,'ATTEND_ALREADY_EXISTS'); assert.ok(!g.calls.some(c=>['audit','create'].includes(c[0])))
+})
+test('correction version cannot overflow signed INT', async () => {
+  const f=attendanceFixture(); assert.equal((await f.update({attendVersion:2147483647})).code,'INVALID_INPUT'); assert.deepEqual(f.calls,[])
 })

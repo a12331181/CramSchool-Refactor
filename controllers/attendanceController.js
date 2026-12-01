@@ -11,7 +11,7 @@ const { DIRECTORY_PAGE_SIZE, ATTENDANCE_SESSION_PAGE_SIZE } = require('../consta
 const attendanceService = require('../services/attendanceService')
 
 const { formatTaipeiDateTime } = require('../utils/date')
-const { readPositiveId } = require('../utils/formNumbers')
+const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
@@ -190,7 +190,7 @@ const attendanceController = {
     const studentId = readPositiveId(req.params.studentId)
     const body = req.body ?? {}
     const attendId = readPositiveId(body.attendId)
-    const attendVersion = Number(body.attendVersion)
+    const attendVersion = readNonNegativeInt32(body.attendVersion)
 
     if (
       ![courseId, calendarId, studentId, attendId]

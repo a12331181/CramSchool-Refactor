@@ -1,7 +1,8 @@
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 // 依授課權限與選課有效日期讀寫點名，記錄更正前後的狀態。
 
-const { Op, col, UniqueConstraintError } = require('sequelize')
+const { Op, col } = require('sequelize')
+const { isWritableVersion } = require('../utils/writeRequest')
 
 const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
@@ -236,77 +237,71 @@ async function recordAttendance({
     return { ok: false, code: 'REASON_REQUIRED' }
   }
 
-  try {
-    return await sequelize.transaction(async transaction => {
-      await lockScheduleWrites(sequelize, transaction)
-      const locked = { transaction, lock: transaction.LOCK.UPDATE }
-      const viewer = await getAttendanceViewer(userId, { transaction, sessionVersion })
-      if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-      const student = await Student.findByPk(studentId, { ...locked, attributes: ['id'] })
-      const course = await Course.findByPk(courseId, { ...locked, attributes: ['id', 'isActive'] })
-      const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
-        ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
-      const permissions = attendancePermissions(viewer, calendar, course?.isActive)
-      if (!student || !permissions.canCreate) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
-      const lateReason = permissions.lateReasonRequired ? readReason(correctionReason) : null
-      if (permissions.lateReasonRequired && !lateReason) return { ok: false, code: 'CORRECTION_REASON_REQUIRED' }
+  return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
+    const locked = { transaction, lock: transaction.LOCK.UPDATE }
+    const viewer = await getAttendanceViewer(userId, { transaction, sessionVersion })
+    if (!viewer) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+    const student = await Student.findByPk(studentId, { ...locked, attributes: ['id'] })
+    const course = await Course.findByPk(courseId, { ...locked, attributes: ['id', 'isActive'] })
+    const calendar = await Calendar.findOne({ ...locked, where: { id: calendarId, CourseId: courseId,
+      ...(viewer.isAdmin ? {} : { TeacherId: viewer.teacherId }) } })
+    const permissions = attendancePermissions(viewer, calendar, course?.isActive)
+    if (!student || !permissions.canCreate) return { ok: false, code: 'CALENDAR_UNAVAILABLE' }
+    const lateReason = permissions.lateReasonRequired ? readReason(correctionReason) : null
+    if (permissions.lateReasonRequired && !lateReason) return { ok: false, code: 'CORRECTION_REASON_REQUIRED' }
 
-      if (
-        calendar.startAt.toISOString() !== calendarStartAt ||
-        calendar.endAt.toISOString() !== calendarEndAt
-      ) {
-        return { ok: false, code: 'CALENDAR_CHANGED' }
-      }
-
-      const existing = await Attend.findOne({
-        ...locked,
-        where: { CalendarId: calendarId, StudentId: studentId }
-      })
-
-      if (existing) return { ok: true, created: false }
-
-      const enrollments = await Enrollment.findAll({
-        ...locked,
-        attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
-        where: {
-          StudentId: studentId,
-          CourseId: courseId,
-          ...getCandidateEnrollmentWhere(calendar.startAt, Op)
-        }
-      })
-
-      const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
-      const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
-      if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
-      if (!enrollment) {
-        return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
-      }
-
-      const created = await Attend.create({
-        CalendarId: calendarId,
-        StudentId: studentId,
-        EnrollmentId: enrollment.id,
-        status,
-        isAttend: status === ATTEND_STATUS.PRESENT,
-        reason: normalizedReason,
-        recordedBy: userId,
-        version: 0
-      }, { transaction })
-
-      if (viewer.isAdmin) await AuditLog.create({ actorId: userId, entityType: 'Attend', entityId: created.id,
-        action: 'create', after: { status, reason: normalizedReason, version: 0, CalendarId: calendarId, TeacherId: calendar.TeacherId },
-        reason: lateReason || '管理員代點名' }, { transaction })
-      return { ok: true, created: true }
-    })
-  } catch (error) {
     if (
-      error instanceof UniqueConstraintError &&
-      Object.hasOwn(error.fields ?? {}, 'uq_attends_calendar_student')
+      calendar.startAt.toISOString() !== calendarStartAt ||
+      calendar.endAt.toISOString() !== calendarEndAt
     ) {
-      return { ok: true, created: false }
+      return { ok: false, code: 'CALENDAR_CHANGED' }
     }
-    throw error
-  }
+
+    const existing = await Attend.findOne({
+      ...locked,
+      where: { CalendarId: calendarId, StudentId: studentId }
+    })
+
+
+    const enrollments = await Enrollment.findAll({
+      ...locked,
+      attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
+      where: {
+        StudentId: studentId,
+        CourseId: courseId,
+        ...getCandidateEnrollmentWhere(calendar.startAt, Op)
+      }
+    })
+
+    const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
+    const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
+    if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
+    if (!enrollment) {
+      return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
+    }
+
+    if (existing) {
+      if (existing.EnrollmentId !== enrollment.id) return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
+      return existing.status === status && existing.reason === normalizedReason && existing.isAttend === (status === ATTEND_STATUS.PRESENT)
+        ? { ok: true, created: false } : { ok: false, code: 'ATTEND_ALREADY_EXISTS' }
+    }
+    const created = await Attend.create({
+      CalendarId: calendarId,
+      StudentId: studentId,
+      EnrollmentId: enrollment.id,
+      status,
+      isAttend: status === ATTEND_STATUS.PRESENT,
+      reason: normalizedReason,
+      recordedBy: userId,
+      version: 0
+    }, { transaction })
+
+    await AuditLog.create({ actorId: userId, entityType: 'Attend', entityId: created.id,
+      action: 'create', after: { status, reason: normalizedReason, version: 0, CalendarId: calendarId, TeacherId: calendar.TeacherId },
+      reason: lateReason || (viewer.isAdmin ? '管理員代點名' : '實際授課教師點名') }, { transaction })
+    return { ok: true, created: true }
+  })
 }
 
 async function updateAttendance({
@@ -322,7 +317,7 @@ async function updateAttendance({
   if (
     ![courseId, calendarId, studentId, attendId, userId]
       .every(id => Number.isSafeInteger(id) && id > 0) ||
-    !Number.isSafeInteger(attendVersion) || attendVersion < 0 ||
+    !isWritableVersion(attendVersion, 2147483647) ||
     typeof calendarStartAt !== 'string' ||
     typeof calendarEndAt !== 'string'
   ) {
@@ -382,8 +377,7 @@ async function updateAttendance({
 
     if (
       !allowedStatuses.includes(attend.status) ||
-      !Number.isSafeInteger(attend.version) ||
-      attend.version < 0
+      !isWritableVersion(attend.version, 2147483647)
     ) {
       return { ok: false, code: 'ATTEND_REQUIRES_REVIEW' }
     }
