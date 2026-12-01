@@ -27,14 +27,31 @@ test('worker cycles sequentially and stops after active job on shutdown', async 
   assert.deepEqual(calls, ['one', 'two', 'one']); assert.deepEqual(waits, [INTERVAL_MS])
 })
 function fixture({ acquired = 1, released = 1, acquireError = false, releaseError = false } = {}) {
-  const events = []; const connection = { async execute(sql, params) { events.push([sql, params[0]]); if (sql.includes('GET_LOCK')) { if (acquireError) throw Error('connection lost'); return [[{ acquired }]] } if (releaseError) throw Error('connection lost'); return [[{ released }]] },
-    async end() { events.push('end') }, destroy() { events.push('destroy') } }
+  const events = []
+  const connection = {
+    async query({ sql, timeout, values }, params = values) {
+      events.push({ sql, timeout, params })
+      if (sql.includes('GET_LOCK')) {
+        if (acquireError) throw Error('connection lost')
+        return [[{ acquired }]]
+      }
+      if (releaseError) throw Error('connection lost')
+      return [[{ released }]]
+    },
+    async end() { events.push('end') },
+    destroy() { events.push('destroy') }
+  }
   return { events, run: createJobLock({ database: 'school_test', connect: async () => connection }) }
 }
 test('named lock is scoped, acquired and released on dedicated connection even on handler failure', async () => {
   const f = fixture(); assert.notEqual(jobLockName('a', 'job'), jobLockName('b', 'job')); assert.ok(jobLockName('a', 'job').length <= 64)
   await assert.rejects(f.run('job', () => { throw new RetryableJobError() }), RetryableJobError)
-  assert.equal(f.events[0][1], f.events[1][1]); assert.match(f.events[0][0], /GET_LOCK/); assert.match(f.events[1][0], /RELEASE_LOCK/); assert.equal(f.events[2], 'end')
+  const params = [jobLockName('school_test', 'job')]
+  assert.deepEqual(f.events, [
+    { sql: 'SELECT GET_LOCK(?, 0) AS acquired', timeout: 5000, params },
+    { sql: 'SELECT RELEASE_LOCK(?) AS released', timeout: 5000, params },
+    'end'
+  ])
 })
 test('lock contention does not run job and uncertain acquisition destroys connection', async () => {
   const busy = fixture({ acquired: 0 }); assert.deepEqual(await busy.run('job', () => assert.fail()), { acquired: false }); assert.equal(busy.events[1], 'end')

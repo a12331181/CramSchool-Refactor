@@ -10,7 +10,10 @@ function createJobLock({ database, connect }) {
     let acquired = false, uncertain = false
     try {
       let rows
-      try { [rows] = await connection.execute('SELECT GET_LOCK(?, 0) AS acquired', [name]) }
+      try { [rows] = await connection.query({ 
+        sql: 'SELECT GET_LOCK(?, 0) AS acquired', timeout: 5000 }, 
+        [name]
+      )}
       catch (error) { uncertain = true; throw error }
       if (rows?.[0]?.acquired === 0) return { acquired: false }
       if (rows?.[0]?.acquired !== 1) { uncertain = true; throw Error('Job lock acquisition unconfirmed.') }
@@ -20,7 +23,10 @@ function createJobLock({ database, connect }) {
     } finally {
       try {
         if (acquired) {
-          const [rows] = await connection.execute('SELECT RELEASE_LOCK(?) AS released', [name])
+          const [rows] = await connection.query(
+            { sql: 'SELECT RELEASE_LOCK(?) AS released', timeout: 5000 },
+            [name]
+          )
           if (rows?.[0]?.released !== 1) throw Error('Job lock release unconfirmed.')
         }
         if (uncertain) connection.destroy()
