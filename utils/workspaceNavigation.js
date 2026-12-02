@@ -27,7 +27,7 @@ const lists = [
   ['/cramschool/attend', 'attendance', '課程點名', ['page']],
   ['/cramschool/announcements', 'announcements', '校務公告', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
-  ['/cramschool/diaries', 'diaries', '教師日誌', ['page','q','status']],
+  ['/cramschool/diaries', 'diaries', '教師日誌總覽', ['page','q','status']],
   [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month', 'history']],
   [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
@@ -101,7 +101,9 @@ function targetScope(path, admin) {
 
 function compatible(list, path, admin) {
   const target = targetScope(path, admin)
-  return Boolean(list && target && list.tab === target.tab && (!list.entity || list.entity === target.entity))
+  // 課程列表亦為班級教師日誌的合法入口，只允許此特定跨分類導覽。
+  const courseToDiary = list?.path === '/cramschool/courses' && target?.tab === 'diaries' && Boolean(target.entity)
+  return Boolean(list && target && (list.tab === target.tab || courseToDiary) && (!list.entity || list.entity === target.entity))
 }
 
 function navigationFor(originalUrl, admin, method = 'GET') {
@@ -155,7 +157,8 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
   const adminPage = page.tab.startsWith('admin-') || ['accounts', 'extra-fees', 'makeups'].includes(page.tab)
   const home = adminPage && admin ? { path: '/admin/cramschool', label: '後台總覽' } : { path: '/cramschool', label: '校務總覽' }
   if (page.tab !== 'home' && page.tab !== 'admin-home') trail.push({ href: home.path, label: home.label })
-  const root = navRoots[page.tab]
+  const root = page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses'
+    ? navRoots.courses : navRoots[page.tab]
   if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {
     // 帳務保留既有 Controller 已驗證的月份/分頁，不重新定義帳務流程。
     const existing = ['fees', 'billing'].includes(page.tab) && admin ? cleanList(viewContext.backUrl, admin) : null
@@ -172,7 +175,7 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
   })[page.tab]
   const isCalendarChild = page.tab !== 'admin-courses' || /\/(calendar|sessions)(?:\/|$)/.test(nav?.path || '')
   const parent = nav?.parent || (parentPath && isCalendarChild && cleanList(parentPath, admin))
-  if (parent && nav.path !== parent.path && parent.tab === page.tab && parent.label !== page.title) {
+  if (parent && nav?.path !== parent.path && parent.tab === page.tab && parent.label !== page.title) {
     trail.push({ href: returnUrl(nav, parent.path), label: parent.label })
   }
   return [...trail, { label: page.title, current: true }]

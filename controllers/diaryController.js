@@ -94,7 +94,7 @@ const diaryController = {
       created ? 'success_messages' : 'error_messages',
       created ? responses.createDiarySavedTeacherDiary : responses.createDiaryNotFoundTeacherCourseProfile
     )
-    return res.redirect(303, created ? navigationUrl(res.locals.workspaceNav, `/cramschool/courses/${courseId}/diaries/${created.id}`) : '/cramschool/courses')
+    return res.redirect(303, created ? navigationUrl(res.locals.workspaceNav, `/cramschool/courses/${courseId}/diaries/${created.id}`) : returnUrl(res.locals.workspaceNav, `/cramschool/courses/${courseId}/diaries`))
   },
 
   getEditDiaryPage: async (req,res) => {
