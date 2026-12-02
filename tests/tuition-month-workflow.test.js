@@ -36,3 +36,11 @@ test('all month reads share exactly one snapshot; no nested transaction or write
   const r=await read({studentId:5,billingMonth:'2026-12'})
   assert.equal(r.adjusted.baseSubtotal,500);assert.deepEqual(calls,['snapshot','pricing','bills','sources','leave'])
 })
+
+test('extra-only draft has independent slot and requires an issued non-extra invoice',()=>{
+  const extraDraft={...bill('draft'),isExtraSupplement:true}; const extraIssued={...bill('issued'),isExtraSupplement:true}
+  assert.equal(buildMonthActions(preview,result(),[]).canCreateExtraSupplement,false)
+  assert.equal(buildMonthActions(preview,result(extraIssued),[]).canCreateExtraSupplement,false)
+  assert.equal(buildMonthActions(preview,result(bill('issued'),extraDraft),[]).canCreateExtraSupplement,false)
+  assert.equal(buildMonthActions(preview,result(bill('issued'),extraIssued),[]).canCreateExtraSupplement,true)
+})

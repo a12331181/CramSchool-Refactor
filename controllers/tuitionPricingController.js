@@ -81,7 +81,7 @@ const tuitionPricingController = {
       status: req.query.status
     })
     const input = { studentId, billingMonth }
-    const { result, billsResult, leaveData, adjusted, canCreateDraft, supplement } =
+    const { result, billsResult, leaveData, adjusted, canCreateDraft, supplement, canCreateExtraSupplement } =
       await tuitionBillService.getMonthlyTuitionWorkflow(input)
 
     const money = value => Number.isSafeInteger(value) && value >= 0
@@ -97,7 +97,8 @@ const tuitionPricingController = {
       statusText: bill.status === TUITION_BILL_STATUS.VOID
         ? (bill.issuedAt == null ? '已捨棄草稿' : '已作廢')
         : (bill.status === TUITION_BILL_STATUS.DRAFT ? '草稿' : getTuitionBillPaymentStatusText(bill.paymentStatus)),
-      isSupplement: bill.SupplementCourseId != null,
+      isSupplement: bill.SupplementCourseId != null || bill.isExtraSupplement,
+      isExtraSupplement:bill.isExtraSupplement,
       totalText: money(bill.totalAmount),
       remainingText: bill.status === TUITION_BILL_STATUS.ISSUED
         ? money(bill.paymentStatus?.ok ? bill.paymentStatus.remainingAmount : null)
@@ -154,7 +155,7 @@ const tuitionPricingController = {
         quantity: entry.quantity, totalText: money(entry.baseAmount)
       }))
 
-    if (canCreateDraft || hasLeaveReviewForm || supplementOptions.length > 0) {
+    if (canCreateDraft || hasLeaveReviewForm || supplementOptions.length > 0 || canCreateExtraSupplement) {
       req.session.tuitionFormToken ??= createSessionFormToken()
     }
 
@@ -193,7 +194,9 @@ const tuitionPricingController = {
       monthSummary,
       monthlyPaymentNotice: buildMonthlyPaymentNotice({ billingMonth, bills: billsResult.rows, summary }),
       paymentGroupFormUrl,
+      monthDocumentUrl:summary?.issuedCount ? `/cramschool/tuition/students/${studentId}/monthly-document?` + new URLSearchParams({billingMonth}) : null,
       supplementPanel,
+      extraSupplementForm:canCreateExtraSupplement ? {action:`/cramschool/tuition/students/${studentId}/bills/supplement`,billingMonth,formToken:req.session.tuitionFormToken}:null,
       voidedBills,
       draftFormToken,
       draftAction: `/cramschool/tuition/students/${studentId}/bills/draft`,

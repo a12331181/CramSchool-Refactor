@@ -18,7 +18,7 @@
     {{#each bills}}
       <li class="list-group-item">
         <label class="mb-0">
-          {{billingMonth}}｜{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}{{#if courseNames}}｜{{courseNames}}{{/if}}
+          {{billingMonth}}｜{{#if isExtraSupplement}}額外費用補單{{else}}{{#if isSupplement}}課程補單{{else}}主帳單{{/if}}{{/if}} {{documentNo}}{{#if courseNames}}｜{{courseNames}}{{/if}}
           <strong>｜待繳 NT$ {{remainingText}}</strong>
           <input type="number" name="billAmounts[b{{id}}:{{version}}]" data-allocation min="0" max="{{remainingAmount}}" step="1" class="form-control" aria-label="{{documentNo}} 本次分配金額">
         </label>

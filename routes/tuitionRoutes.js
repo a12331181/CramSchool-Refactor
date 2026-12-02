@@ -115,6 +115,8 @@ router.get(
   authenticatedAdmin,
   tuitionPaymentController.getTuitionPaymentGroupDetails
 )
+router.get('/tuition/bills/:billId/:kind/:recordId/document',authenticatedAdmin,tuitionPaymentController.getTransactionDocument)
+router.get('/tuition/students/:studentId/monthly-document',authenticatedAdmin,tuitionPaymentController.getMonthDocument)
 router.post(
   '/tuition/bills/:billId/payments',
   authenticatedAdmin,

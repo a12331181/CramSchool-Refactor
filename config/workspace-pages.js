@@ -53,7 +53,9 @@ const pages = {
   'tuition/student-list': { tab: 'billing', icon: 'receipt', title: '學生學費列表' },
   'tuition/student-preview': { tab: 'billing', icon: 'receipt', title: '學生月學費' },
   'tuition/history': { tab: 'billing', icon: 'receipt', title: '歷期學費列表' },
-  'tuition/bill-detail': { tab: 'billing', icon: 'receipt', title: ctx => [ctx.bill?.SupplementCourseId ? '課程補單' : '本期帳單', ctx.documentNo].filter(Boolean).join(' ') },
+  'tuition/transaction-document': { tab: 'billing', icon: 'receipt', title: ctx => ctx.document.title },
+  'tuition/month-document': { tab: 'billing', icon: 'receipt', title: '月度帳務明細' },
+  'tuition/bill-detail': { tab: 'billing', icon: 'receipt', title: ctx => [ctx.bill?.isExtraSupplement ? '額外費用補單' : ctx.bill?.SupplementCourseId ? '課程補單' : '本期帳單', ctx.documentNo].filter(Boolean).join(' ') },
   'tuition/payment-group-form': { tab: 'billing', icon: 'receipt', title: '合併收款' },
   'tuition/payment-group-detail': { tab: 'billing', icon: 'receipt', title: ctx => '合併收款 #' + ctx.group.id },
   'tuition/cashflow': { tab: 'cashflow', icon: 'flow', title: '收退費對帳' }

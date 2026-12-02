@@ -1,0 +1,8 @@
+{{#> workspace/page-heading}}
+  {{> workspace/action-button label="列印月度明細" icon="print" print=true}}
+{{/workspace/page-heading}}
+<div class="ws-content ws-print-document">
+<h2 class="h5">{{document.studentName}}｜{{document.billingMonth}} 正式帳務</h2>
+<div class="table-responsive"><table class="table table-bordered"><thead><tr><th>帳單</th><th>應收</th><th>已收</th><th>待繳</th><th>已退</th><th>淨實收</th></tr></thead><tbody>{{#each document.rows}}<tr><th scope="row">{{kindLabel}} {{documentNo}}</th><td>{{totalAmount}}</td><td>{{paidAmount}}</td><td>{{remainingAmount}}</td><td>{{refundedAmount}}</td><td>{{netReceived}}</td></tr>{{/each}}</tbody><tfoot><tr><th>合計 (NT$)</th><td>{{document.totalAmount}}</td><td>{{document.paidAmount}}</td><td>{{document.remainingAmount}}</td><td>{{document.refundedAmount}}</td><td>{{document.netReceived}}</td></tr></tfoot></table></div>
+<p class="text-muted">僅列有效正式帳單；草稿、作廢及誤登收款不計入。金額依帳單月份歸屬，非當月現金流。內部帳務明細，非法定收據。</p><a href="{{backUrl}}" class="ws-screen-only">回到月學費</a>
+</div>

@@ -26,7 +26,7 @@
     {{#each paymentRows}}
     <li>
       收款 #{{id}}｜{{#if paidOn}}{{paidOn}}{{else}}日期待核對{{/if}}｜NT$ {{amount}}
-      {{#if paymentGroupUrl}}｜<a href="{{paymentGroupUrl}}">合併收款 #{{paymentGroupId}}</a>{{/if}}
+      {{#if documentUrl}}｜<a href="{{documentUrl}}">收款明細</a>{{/if}}{{#if paymentGroupUrl}}｜<a href="{{paymentGroupUrl}}">合併收款 #{{paymentGroupId}}</a>{{/if}}
       {{#with correctionForm}}
       <form method="POST" action="{{action}}" class="ws-screen-only my-2" data-confirm="僅限原本未收到款項的誤登；此操作不是退費，確認恢復應收？">
         <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">

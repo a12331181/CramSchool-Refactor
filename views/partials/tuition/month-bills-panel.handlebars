@@ -19,16 +19,14 @@
       <tbody>
         {{#each activeBills}}
         <tr>
-          <th scope="row"><a href="{{detailUrl}}">{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}</a></th>
+          <th scope="row"><a href="{{detailUrl}}">{{#if isExtraSupplement}}額外費用補單{{else}}{{#if isSupplement}}課程補單{{else}}主帳單{{/if}}{{/if}} {{documentNo}}</a></th>
           <td>{{statusText}}</td><td>{{totalText}}</td><td>{{remainingText}}</td>
         </tr>
         {{/each}}
       </tbody>
     </table>
   </div>
-  {{#if paymentGroupFormUrl}}
-  <a class="btn btn-sm btn-outline-primary" href="{{paymentGroupFormUrl}}">登記一筆匯款到多張帳單</a>
-  {{/if}}
+  {{#if monthDocumentUrl}}<a class="btn btn-sm btn-outline-primary" href="{{monthDocumentUrl}}">列印本月正式帳務</a>{{/if}}
 </section>
 {{/if}}
 

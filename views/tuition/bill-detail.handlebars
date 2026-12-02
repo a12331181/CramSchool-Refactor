@@ -6,6 +6,7 @@
 <dl class="ws-stats">
   <div><dt>學生</dt><dd>{{referenceLabel bill.Student.studentNo bill.studentNameSnapshot}}</dd></div>
   <div><dt>帳單月份</dt><dd>{{bill.billingMonth}}</dd></div>
+  {{#if bill.isExtraSupplement}}<div><dt>帳單類型</dt><dd>純額外費用補單</dd></div>{{/if}}
   <div><dt>帳單狀態</dt><dd>{{statusText}}</dd></div>
 </dl>
 {{#if bill.billNo}}{{#if bill.draftNo}}<p class="text-muted">原草稿編號：{{bill.draftNo}}</p>{{/if}}{{/if}}

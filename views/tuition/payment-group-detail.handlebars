@@ -23,7 +23,7 @@
     <tbody>
     {{#each allocations}}
       <tr>
-        <th scope="row"><a href="{{detailUrl}}">{{billingMonth}}｜{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}</a></th>
+        <th scope="row"><a href="{{detailUrl}}">{{billingMonth}}｜{{#if isExtraSupplement}}額外費用補單{{else}}{{#if isSupplement}}課程補單{{else}}主帳單{{/if}}{{/if}} {{documentNo}}</a></th>
         <td>收款 #{{paymentId}}</td><td>NT$ {{amountText}}</td>
       </tr>
     {{/each}}

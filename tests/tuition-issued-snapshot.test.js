@@ -39,15 +39,15 @@ test('void releases mutable credit pointer without changing the historical diges
   assert.equal(inspectIssuedSnapshot(bill,[item,released]),'mismatch')
   const tx={};assert.equal(await checkIssuedSnapshot({findAll:async q=>{assert.equal(q.transaction,tx);return [item,credit]}},bill,tx),'verified')
 })
-function fixture({duplicate=false,auditFailure=false,refund=false}={}) {
-  const tx={LOCK:{UPDATE:'UPDATE'}}, calls=[], bill={...draft}, claims=[]
+function fixture({duplicate=false,auditFailure=false,refund=false,extraOnly=false,dependents=false}={}) {
+  const tx={LOCK:{UPDATE:'UPDATE'}}, calls=[], bill={...draft,...(extraOnly?{isExtraSupplement:true,totalAmount:200}:{})}, claims=[]
   const Unique=class extends Error {}, Exhausted=class extends Error {}
-  const Op=Object.fromEntries(['in','ne','gte','lt','lte'].map(k=>[k,Symbol(k)]))
+  const Op=Object.fromEntries(['in','ne','gte','lt','lte','or'].map(k=>[k,Symbol(k)]))
   bill.update=async(v,o)=>{assert.equal(o.transaction,tx);calls.push('bill');Object.assign(bill,v)}
   const models={
     sequelize:{options:{timezone:'+00:00'},query:async(sql,o)=>{assert.equal(o.transaction,tx);assert.match(sql,/ScheduleWrites/);calls.push('lock');return [[{id:1}]]},transaction:async(o,fn)=>{const before={...bill}, oldClaims=[...claims];try{return await fn(tx)}catch(error){Object.assign(bill,before);for(const key of Object.keys(bill))if(!(key in before))delete bill[key];claims.splice(0,claims.length,...oldClaims);throw error}}},
-    TuitionBill:{findByPk:async()=>bill,findAll:async()=>[]}, Student:{findByPk:async()=>({id:2})}, Attend:{findAll:async()=>[]},
-    TuitionBillItem:{findAll:async q=>{assert.equal(q.transaction,tx);return q.attributes.includes('quantity')?[item]:[]}},
+    TuitionBill:{findByPk:async()=>bill,findAll:async q=>dependents&&q.limit===1?[{id:99}]:[],findOne:async()=>({id:99})}, Student:{findByPk:async()=>({id:2})}, Attend:{findAll:async()=>[]},
+    TuitionBillItem:{findAll:async q=>{assert.equal(q.transaction,tx);return q.attributes.includes('quantity')?(extraOnly?[extra]:[item]):[]}},
     TuitionCourseClaim:{bulkCreate:async(rows,o)=>{assert.equal(o.transaction,tx);calls.push('claims');if(duplicate)throw new Unique();claims.push(...rows)},update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push('release');claims.forEach(row=>Object.assign(row,v))}},
     Payment:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push('audit');if(auditFailure)throw Error('audit failed')}}
   }
@@ -76,4 +76,16 @@ test('issued-source read covers all months and refuses altered official snapshot
   assert.equal((await service.getIssuedCourseFees({studentId:2,billingMonth:'2026-12'},tx))[0].TuitionBill.billingMonth,'2026-11')
   rows=[{...item,amount:1}]
   assert.equal(excludeIssuedCourseFees(preview,await service.getIssuedCourseFees({studentId:2},tx)).code,'ISSUED_COURSE_FEES_REQUIRE_REVIEW')
+})
+
+test('extra-only supplement requires genuine extra item, no course or credit; issue never creates course claims',async()=>{
+  const b={...draft,isExtraSupplement:true,totalAmount:200}
+  assert.equal(validateDraftForIssue(b,[extra]).ok,true)
+  assert.equal(validateDraftForIssue({...b,totalAmount:700},[extra,item]).ok,false)
+  assert.equal(validateDraftForIssue({...b,SupplementCourseId:3},[extra]).ok,false)
+  assert.equal(validateDraftForIssue({...b,totalAmount:0},[]).ok,false)
+  const f=fixture({extraOnly:true});assert.equal((await f.issue()).ok,true);assert.deepEqual(f.claims,[]);assert.equal(inspectIssuedSnapshot(f.bill,[extra]),'verified');assert.equal(inspectIssuedSnapshot({...f.bill,isExtraSupplement:false},[extra]),'mismatch')
+})
+test('main invoice cannot be voided while a supplemental invoice is active',async()=>{
+  const f=fixture({dependents:true});assert.equal((await f.issue()).ok,true);assert.equal((await f.voidBill()).code,'BILL_HAS_SUPPLEMENTS');assert.equal(f.bill.status,'issued')
 })

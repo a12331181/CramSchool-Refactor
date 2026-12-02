@@ -9,7 +9,7 @@
   <ul class="mb-3">
     {{#each rows}}
     <li>
-      {{refundedOn}}｜NT$ {{amount}}｜{{reason}}
+      {{refundedOn}}｜NT$ {{amount}}｜{{reason}}｜<a href="{{documentUrl}}">退費明細</a>
       {{#if unassigned}}
       <span class="text-muted">（整單退費，未指定品項）</span>
       {{else}}

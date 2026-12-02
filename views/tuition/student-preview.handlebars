@@ -8,8 +8,18 @@
 {{/tuition/billing-month-filter}}
 
 {{> tuition/month-bills-panel}}
+{{#if paymentGroupFormUrl}}<a class="btn btn-sm btn-outline-primary my-2" href="{{paymentGroupFormUrl}}">登記跨月合併收款</a>{{/if}}
 
 {{> tuition/course-supplement-panel}}
+{{#with extraSupplementForm}}
+<form method="POST" action="{{action}}" class="my-3 ws-screen-only">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+  <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
+  <input type="hidden" name="billingMonth" value="{{billingMonth}}">
+  <input type="hidden" name="extraOnly" value="1">
+  <button type="submit" class="btn btn-outline-primary">建立純額外費用補單</button>
+</form>
+{{/with}}
 
 {{#if monthlyPaymentNotice}}
 {{> tuition/payment-notice paymentNotice=monthlyPaymentNotice}}

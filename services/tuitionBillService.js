@@ -70,7 +70,7 @@ async function getDraftPricing({ studentId, billingMonth, courseId }, transactio
 function findIssuedBillForMonth(studentId, billingMonth, transaction) {
   return TuitionBill.findOne({
     attributes: ['id'],
-    where: { StudentId: studentId, billingMonth, status: TUITION_BILL_STATUS.ISSUED },
+    where: { StudentId: studentId, billingMonth, status: TUITION_BILL_STATUS.ISSUED, isExtraSupplement:false },
     raw: true,
     transaction
   })
@@ -89,7 +89,12 @@ async function createSupplementalTuitionBillDraft({ studentId, billingMonth, cou
   return createScopedBillDraft({ studentId, billingMonth, courseId, actorId })
 }
 
-async function createScopedBillDraft({ studentId, billingMonth, courseId, actorId }) {
+async function createExtraTuitionBillDraft({ studentId, billingMonth, actorId } = {}) {
+  if (!Number.isSafeInteger(actorId) || actorId < 1) return {ok:false,code:'INVALID_INPUT'}
+  return createScopedBillDraft({ studentId,billingMonth,actorId,extraOnly:true })
+}
+
+async function createScopedBillDraft({ studentId, billingMonth, courseId, actorId, extraOnly = false }) {
   if (!Number.isSafeInteger(studentId) || studentId < 1) {
     return { ok: false, code: 'INVALID_INPUT' }
   }
@@ -97,11 +102,12 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
     return { ok: false, code: 'INVALID_BILLING_MONTH' }
   }
 
-  const supplemental = courseId !== undefined
+  const supplemental = courseId !== undefined || extraOnly
   const where = {
     StudentId: studentId,
     billingMonth,
     SupplementCourseId: courseId ?? null,
+    isExtraSupplement: extraOnly,
     status: supplemental ? TUITION_BILL_STATUS.DRAFT
       : { [Op.in]: [TUITION_BILL_STATUS.DRAFT, TUITION_BILL_STATUS.ISSUED] }
   }
@@ -134,8 +140,8 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
         return { ok: false, code: 'SUPPLEMENT_REQUIRES_ISSUED_BILL' }
       }
 
-      const preview = await getDraftPricing({ studentId, billingMonth, courseId }, transaction)
-      const fees = buildDraftCourseFeeItems(preview)
+      const fees = extraOnly ? {ok:true,items:[],totalAmount:0}
+        : buildDraftCourseFeeItems(await getDraftPricing({ studentId, billingMonth, courseId }, transaction))
       if (!fees.ok) return fees
 
       if (typeof student.name !== 'string' || !student.name.trim() || student.name.trim().length > 255) {
@@ -147,6 +153,7 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
         draftNo,
         StudentId: studentId,
         SupplementCourseId: courseId ?? null,
+        isExtraSupplement: extraOnly,
         billingMonth,
         studentNameSnapshot: student.name.trim(),
         currency: 'TWD',
@@ -154,7 +161,7 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
         totalAmount: fees.totalAmount
       }, { transaction })
 
-      await TuitionBillItem.bulkCreate(fees.items.map(item => ({
+      if (fees.items.length) await TuitionBillItem.bulkCreate(fees.items.map(item => ({
         ...item, TuitionBillId: bill.id
       })), { transaction })
 
@@ -164,8 +171,8 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
           entityType: 'TuitionBill',
           entityId: bill.id,
           action: 'create',
-          after: { billingMonth, courseId: courseId ?? null, draftNo, status: bill.status, totalAmount: bill.totalAmount },
-          reason: supplemental ? '建立課程補單草稿' : '建立主帳單草稿'
+          after: { billingMonth, courseId: courseId ?? null, extraOnly, draftNo, status: bill.status, totalAmount: bill.totalAmount },
+          reason: extraOnly ? '建立額外費用補單草稿' : supplemental ? '建立課程補單草稿' : '建立主帳單草稿'
         }, { transaction })
       }
 
@@ -215,6 +222,7 @@ async function refreshTuitionBillDraft({ billId, billVersion, actorId } = {}) {
       return { ok: false, code: 'BILL_VERSION_CONFLICT' }
     }
     if (!student) return { ok: false, code: 'STUDENT_NOT_FOUND' }
+    if (bill.isExtraSupplement) return {ok:false,code:'EXTRA_ONLY_BILL'}
 
     const savedItems = await TuitionBillItem.findAll({
       attributes: ['CourseId', 'kind', 'descriptionSnapshot', 'quantity', 'unitPrice', 'amount', 'sourceSnapshot'],
@@ -528,6 +536,11 @@ async function voidUnpaidTuitionBill({ billId, billVersion, actorId, reason } = 
       return { ok: false, code: fromDraft ? 'DRAFT_HAS_PAYMENT' : 'BILL_HAS_PAYMENT' }
     }
 
+    if (!fromDraft && bill.SupplementCourseId == null && !bill.isExtraSupplement) {
+      const dependents = await TuitionBill.findAll({attributes:['id'],where:{StudentId:bill.StudentId,billingMonth:bill.billingMonth,status:{[Op.in]:[TUITION_BILL_STATUS.DRAFT,TUITION_BILL_STATUS.ISSUED]},id:{[Op.ne]:bill.id}},limit:1,raw:true,transaction})
+      if (dependents.length) return {ok:false,code:'BILL_HAS_SUPPLEMENTS'}
+    }
+
     const activeCreditWhere = {
       TuitionBillId: bill.id,
       ActiveLeaveAttendId: { [Op.ne]: null }
@@ -607,7 +620,7 @@ async function getTuitionBillDetails(billId) {
     const bill = await TuitionBill.findByPk(billId, {
       attributes: [
         'id', 'draftNo', 'billNo', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'SupplementCourseId',
-        'status', 'totalAmount', 'version', 'issuedAt', 'currency', 'issuedSnapshotHash'
+        'status', 'totalAmount', 'version', 'issuedAt', 'currency', 'issuedSnapshotHash','isExtraSupplement'
       ],
       include: [{
         model: TuitionBillItem,
@@ -837,103 +850,111 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
       return { ok: false, code: 'DRAFT_COURSE_FEES_REQUIRE_REVIEW' }
     }
 
-    const input = {
-      studentId: bill.StudentId,
-      billingMonth: bill.billingMonth,
-      courseId: bill.SupplementCourseId ?? undefined
-    }
-    if (input.courseId !== undefined &&
-        !await findIssuedBillForMonth(bill.StudentId, bill.billingMonth, transaction)) {
-      return { ok: false, code: 'SUPPLEMENT_REQUIRES_ISSUED_BILL' }
-    }
-    const preview = await getDraftPricing(input, transaction)
-    if (!preview.ok && preview.code === 'NO_UNBILLED_COURSE_FEES') return preview
-
-    if (
-      !preview.ok ||
-      preview.reviewItems.some(item => !DRAFT_NON_BLOCKING_REVIEW_CODES.has(item.code)) ||
-      !hasMatchingDraftCourseFees(items, preview.courses)
-    ) {
-      return { ok: false, code: 'DRAFT_COURSE_FEES_REQUIRE_REVIEW' }
-    }
-
-    const leaveData = await getPreviousMonthLeaveReviews(input, transaction)
-    if (!leaveData || leaveData.timezoneError) {
-      return { ok: false, code: 'LEAVE_REVIEW_UNAVAILABLE' }
-    }
-
-    if (leaveData.rows.some(row => row.compensationConflict)) return { ok: false, code: 'LEAVE_COMPENSATION_CONFLICT' }
-    const pendingCount = leaveData.rows.filter(row =>
-      !['approved', 'rejected'].includes(row.reviewDecision)
-    ).length
-    if (pendingCount > 0) {
-      return { ok: false, code: 'PENDING_LEAVE_REVIEWS', pendingCount }
-    }
-
-    const approvedIds = new Set(
-      leaveData.rows
-        .filter(row => row.reviewDecision === 'approved')
-        .map(row => row.attendId)
-    )
-
-    for (const item of items) {
-      if (item.kind !== TUITION_BILL_ITEM_KIND.LEAVE_CREDIT) continue
-
-      const invalid = {
-        ok: false,
-        code: 'LEAVE_CREDIT_REQUIRES_REVIEW',
-        billItemId: item.id
-      }
-      if (input.courseId !== undefined && item.CourseId !== input.courseId) return invalid
-      const attendId = item.ActiveLeaveAttendId
-      const snapshot = item.sourceSnapshot
-
-      if (
-        !approvedIds.has(attendId) || snapshot?.attendId !== attendId ||
-        item.quantity !== 1 || !Number.isSafeInteger(item.unitPrice) ||
-        item.unitPrice <= 0 || item.amount !== -item.unitPrice
-      ) return invalid
-
-      const result = await findPreviousMonthLeaveBillSource({ ...input, attendId }, transaction)
-      const source = result.source
-      if (
-        !result.ok || source.billStatus !== TUITION_BILL_STATUS.ISSUED ||
-        source.billId !== snapshot.sourceBillId ||
-        source.billItemId !== snapshot.sourceBillItemId ||
-        source.calendarId !== snapshot.calendarId ||
-        source.billingMonth !== snapshot.sourceBillingMonth ||
-        source.courseId !== item.CourseId ||
-        source.originalUnitPrice !== item.unitPrice ||
-        snapshot.originalUnitPrice !== item.unitPrice
-      ) return invalid
-
-      const payment = await getTuitionBillPaymentStatus(source.billId, transaction)
-      if (!payment.ok || !payment.isFullyPaid || await hasTuitionBillRefund(source.billId, transaction)) {
-        return invalid
-      }
-    }
-
-    const remainingCredits = await getDraftLeaveCreditOptions(bill, { leaveData, transaction })
-    if (!remainingCredits?.ok) return { ok: false, code: 'LEAVE_REVIEW_UNAVAILABLE' }
-
     const skipRequested = leaveCreditSkipKey !== undefined || leaveCreditSkipReason !== undefined
-    if (!skipRequested && remainingCredits.options.length > 0) {
-      return {
-        ok: false,
-        code: 'UNAPPLIED_LEAVE_CREDITS',
-        creditCount: remainingCredits.options.length
-      }
-    }
-
+    let remainingCredits = null
     let skipNote = ''
-    if (skipRequested) {
-      if (!remainingCredits.optionKey || leaveCreditSkipKey !== remainingCredits.optionKey) {
-        return { ok: false, code: 'LEAVE_CREDIT_OPTIONS_CHANGED' }
+    if (bill.isExtraSupplement) {
+      if (skipRequested) return {ok:false,code:'INVALID_INPUT'}
+      if (!await findIssuedBillForMonth(bill.StudentId,bill.billingMonth,transaction)) {
+        return {ok:false,code:'SUPPLEMENT_REQUIRES_ISSUED_BILL'}
+      }
+    } else {
+      const input = {
+        studentId: bill.StudentId,
+        billingMonth: bill.billingMonth,
+        courseId: bill.SupplementCourseId ?? undefined
+      }
+      if (input.courseId !== undefined &&
+          !await findIssuedBillForMonth(bill.StudentId, bill.billingMonth, transaction)) {
+        return { ok: false, code: 'SUPPLEMENT_REQUIRES_ISSUED_BILL' }
+      }
+      const preview = await getDraftPricing(input, transaction)
+      if (!preview.ok && preview.code === 'NO_UNBILLED_COURSE_FEES') return preview
+
+      if (
+        !preview.ok ||
+        preview.reviewItems.some(item => !DRAFT_NON_BLOCKING_REVIEW_CODES.has(item.code)) ||
+        !hasMatchingDraftCourseFees(items, preview.courses)
+      ) {
+        return { ok: false, code: 'DRAFT_COURSE_FEES_REQUIRE_REVIEW' }
       }
 
-      skipNote = typeof leaveCreditSkipReason === 'string' ? leaveCreditSkipReason.trim() : ''
-      if (!skipNote || skipNote.length > 255) {
-        return { ok: false, code: 'INVALID_LEAVE_CREDIT_SKIP_REASON' }
+      const leaveData = await getPreviousMonthLeaveReviews(input, transaction)
+      if (!leaveData || leaveData.timezoneError) {
+        return { ok: false, code: 'LEAVE_REVIEW_UNAVAILABLE' }
+      }
+
+      if (leaveData.rows.some(row => row.compensationConflict)) return { ok: false, code: 'LEAVE_COMPENSATION_CONFLICT' }
+      const pendingCount = leaveData.rows.filter(row =>
+        !['approved', 'rejected'].includes(row.reviewDecision)
+      ).length
+      if (pendingCount > 0) {
+        return { ok: false, code: 'PENDING_LEAVE_REVIEWS', pendingCount }
+      }
+
+      const approvedIds = new Set(
+        leaveData.rows
+          .filter(row => row.reviewDecision === 'approved')
+          .map(row => row.attendId)
+      )
+
+      for (const item of items) {
+        if (item.kind !== TUITION_BILL_ITEM_KIND.LEAVE_CREDIT) continue
+
+        const invalid = {
+          ok: false,
+          code: 'LEAVE_CREDIT_REQUIRES_REVIEW',
+          billItemId: item.id
+        }
+        if (input.courseId !== undefined && item.CourseId !== input.courseId) return invalid
+        const attendId = item.ActiveLeaveAttendId
+        const snapshot = item.sourceSnapshot
+
+        if (
+          !approvedIds.has(attendId) || snapshot?.attendId !== attendId ||
+          item.quantity !== 1 || !Number.isSafeInteger(item.unitPrice) ||
+          item.unitPrice <= 0 || item.amount !== -item.unitPrice
+        ) return invalid
+
+        const result = await findPreviousMonthLeaveBillSource({ ...input, attendId }, transaction)
+        const source = result.source
+        if (
+          !result.ok || source.billStatus !== TUITION_BILL_STATUS.ISSUED ||
+          source.billId !== snapshot.sourceBillId ||
+          source.billItemId !== snapshot.sourceBillItemId ||
+          source.calendarId !== snapshot.calendarId ||
+          source.billingMonth !== snapshot.sourceBillingMonth ||
+          source.courseId !== item.CourseId ||
+          source.originalUnitPrice !== item.unitPrice ||
+          snapshot.originalUnitPrice !== item.unitPrice
+        ) return invalid
+
+        const payment = await getTuitionBillPaymentStatus(source.billId, transaction)
+        if (!payment.ok || !payment.isFullyPaid || await hasTuitionBillRefund(source.billId, transaction)) {
+          return invalid
+        }
+      }
+
+      remainingCredits = await getDraftLeaveCreditOptions(bill, { leaveData, transaction })
+      if (!remainingCredits?.ok) return { ok: false, code: 'LEAVE_REVIEW_UNAVAILABLE' }
+
+      if (!skipRequested && remainingCredits.options.length > 0) {
+        return {
+          ok: false,
+          code: 'UNAPPLIED_LEAVE_CREDITS',
+          creditCount: remainingCredits.options.length
+        }
+      }
+
+      if (skipRequested) {
+        if (!remainingCredits.optionKey || leaveCreditSkipKey !== remainingCredits.optionKey) {
+          return { ok: false, code: 'LEAVE_CREDIT_OPTIONS_CHANGED' }
+        }
+
+        skipNote = typeof leaveCreditSkipReason === 'string' ? leaveCreditSkipReason.trim() : ''
+        if (!skipNote || skipNote.length > 255) {
+          return { ok: false, code: 'INVALID_LEAVE_CREDIT_SKIP_REASON' }
+        }
       }
     }
 
@@ -996,6 +1017,7 @@ function isUsableBillExtraFee(fee) {
 module.exports = {
   createTuitionBillDraft,
   createSupplementalTuitionBillDraft,
+  createExtraTuitionBillDraft,
   getSupplementalTuitionOptions,
   getMonthlyTuitionWorkflow,
   refreshTuitionBillDraft,

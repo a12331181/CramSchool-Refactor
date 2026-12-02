@@ -19,6 +19,9 @@ const { formatReferenceLabel } = require('../utils/referenceLabel')
 const { createSessionFormToken, isValidSessionFormToken } = require('../utils/sessionFormToken')
 const { getTuitionDocumentNo } = require('../utils/tuitionBillReference')
 
+const { getTuitionBillDetails } = require('../services/tuitionBillService')
+const { buildTransactionDocument, buildMonthDocument } = require('../utils/tuitionDocumentRules')
+
 const amountFormat = new Intl.NumberFormat('zh-TW')
 const paymentGroupBase = '/cramschool/tuition/payment-groups'
 
@@ -51,6 +54,25 @@ function readBillSelections(value, amounts) {
 }
 
 const tuitionPaymentController = {
+  getTransactionDocument: async (req,res) => {
+    const billId = readUnsignedInteger(req.params.billId)
+    const recordId = readUnsignedInteger(req.params.recordId)
+    if (![billId,recordId].every(id=>Number.isSafeInteger(id)&&id>0) || !['payments','refunds'].includes(req.params.kind)) return sendPageError(res,400,'無效的單據識別。')
+    const detail=await getTuitionBillDetails(billId)
+    const document=buildTransactionDocument(detail,req.params.kind,recordId)
+    res.set('Cache-Control','no-store')
+    if (document.groupId) return res.redirect(303,`${paymentGroupBase}/${document.groupId}`)
+    if (!document.ok) return sendPageError(res,document.code==='REVIEW'?409:404,'單據不存在、已更正，或資料需核對。')
+    return res.render('tuition/transaction-document',{document,backUrl:`/cramschool/tuition/bills/${billId}`})
+  },
+  getMonthDocument: async (req,res) => {
+    const studentId=readUnsignedInteger(req.params.studentId), billingMonth=req.query.billingMonth
+    const result=await getStudentTuitionBillsForMonth({studentId,billingMonth})
+    const document=buildMonthDocument(result,billingMonth)
+    res.set('Cache-Control','no-store')
+    if (!document.ok) return sendPageError(res,document.code==='REVIEW'?409:404,'沒有正式帳單，或帳務資料需核對。')
+    return res.render('tuition/month-document',{document,backUrl:studentTuitionUrl(studentId,billingMonth,'preview')})
+  },
   recordTuitionBillPayment: async (req, res) => {
     const body = req.body ?? {}
     const token = body.tuitionFormToken
@@ -163,7 +185,8 @@ const tuitionPaymentController = {
       documentNo: getTuitionDocumentNo(bill),
       version: bill.version,
       billingMonth: bill.billingMonth,
-      isSupplement: bill.SupplementCourseId != null,
+      isSupplement: bill.SupplementCourseId != null || bill.isExtraSupplement,
+      isExtraSupplement:bill.isExtraSupplement,
       courseNames: bill.courseNames.join('、'),
       remainingAmount: bill.paymentStatus.remainingAmount,
       remainingText: amountFormat.format(bill.paymentStatus.remainingAmount)
@@ -232,7 +255,8 @@ const tuitionPaymentController = {
         documentNo: getTuitionDocumentNo(row.TuitionBill),
         billingMonth: row.TuitionBill.billingMonth,
         paymentId: row.id,
-        isSupplement: row.TuitionBill.SupplementCourseId != null,
+        isSupplement: row.TuitionBill.SupplementCourseId != null || row.TuitionBill.isExtraSupplement,
+        isExtraSupplement:row.TuitionBill.isExtraSupplement,
         amountText: amountFormat.format(row.amount),
         detailUrl: `/cramschool/tuition/bills/${row.TuitionBillId}#payment-summary-heading`
       })),

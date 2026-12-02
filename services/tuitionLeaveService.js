@@ -428,11 +428,12 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
     }
 
     const info = await TuitionBill.findByPk(billId, {
-      attributes: ['id', 'StudentId', 'billingMonth', 'status'],
+      attributes: ['id', 'StudentId', 'billingMonth', 'status','isExtraSupplement'],
       raw: true
     })
     if (!info) return { ok: false, code: 'BILL_NOT_FOUND' }
     if (info.status !== TUITION_BILL_STATUS.DRAFT) return { ok: false, code: 'BILL_NOT_DRAFT' }
+    if (info.isExtraSupplement) return {ok:false,code:'EXTRA_ONLY_BILL'}
 
     const input = {
       studentId: info.StudentId,
@@ -466,6 +467,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
         const bill = await TuitionBill.findByPk(billId, locked)
         if (!bill) return { ok: false, code: 'BILL_NOT_FOUND' }
         if (bill.status !== TUITION_BILL_STATUS.DRAFT) return { ok: false, code: 'BILL_NOT_DRAFT' }
+        if (bill.isExtraSupplement) return {ok:false,code:'EXTRA_ONLY_BILL'}
 
         if (
           bill.version !== billVersion || bill.StudentId !== info.StudentId ||
@@ -536,7 +538,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
   }
 
   async function getDraftLeaveCreditOptions(bill, { leaveData, transaction } = {}) {
-    if (bill.status !== TUITION_BILL_STATUS.DRAFT) return null
+    if (bill.status !== TUITION_BILL_STATUS.DRAFT || bill.isExtraSupplement) return null
 
     if (!Number.isSafeInteger(bill.totalAmount) || bill.totalAmount < 0) {
       return { ok: false, code: 'INVALID_BILL_AMOUNT' }

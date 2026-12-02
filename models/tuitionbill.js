@@ -32,6 +32,7 @@ module.exports = (sequelize, DataTypes) => {
     },
     StudentId: { type: DataTypes.INTEGER, allowNull: false },
     SupplementCourseId: { type: DataTypes.INTEGER, allowNull: true },
+    isExtraSupplement: {type:DataTypes.BOOLEAN,allowNull:false,defaultValue:false},
     billingMonth: { type: DataTypes.CHAR(7), allowNull: false },
     studentNameSnapshot: { type: DataTypes.STRING(255), allowNull: false },
     currency: { type: DataTypes.CHAR(3), allowNull: false, defaultValue: 'TWD' },

@@ -1,6 +1,8 @@
-{{> workspace/page-heading}}
+{{#> workspace/page-heading}}
+  {{> workspace/action-button label="列印歷期紀錄" icon="print" print=true}}
+{{/workspace/page-heading}}
 
-<div class="ws-content">
+<div class="ws-content ws-print-document">
 <h2 class="h5">{{referenceLabel student.studentNo student.name}}{{#if course}}｜{{referenceLabel course.courseNo course.name}}{{/if}}</h2>
 
 <a href="{{previewUrl}}" class="btn btn-sm btn-outline-primary mb-3">
@@ -20,10 +22,11 @@
   <table class="table table-bordered">
     <thead>
       <tr>
-        <th scope="col">帳單編號</th>
+        <th scope="col">帳單編號／類型</th>
         <th scope="col">期數（月份）</th>
         <th scope="col">開立日期</th>
         <th scope="col">{{#if course}}本課學費{{else}}帳單總額{{/if}}</th>
+        <th scope="col">待繳</th>
         <th scope="col">已退</th>
         <th scope="col">實收</th>
         <th scope="col">付款狀態</th>
@@ -34,10 +37,11 @@
     <tbody>
       {{#each rows}}
       <tr>
-        <th scope="row">{{documentNo}}</th>
+        <th scope="row">{{documentNo}}<br>{{billKindText}}</th>
         <td class="text-nowrap">{{billingMonth}}</td>
         <td class="text-nowrap">{{issuedOnText}}</td>
         <td class="text-nowrap">{{#if hasAmount}}NT$ {{amount}}{{else}}{{amountUnavailableText}}{{/if}}</td>
+        <td class="text-nowrap">{{remainingText}}</td>
         <td class="text-nowrap">{{refundedText}}</td>
         <td class="text-nowrap">{{netReceivedText}}</td>
         <td class="text-nowrap">{{statusText}}</td>
@@ -45,7 +49,7 @@
         <td><a href="{{detailUrl}}" class="btn btn-sm btn-outline-primary text-nowrap">{{detailText}}</a></td>
       </tr>
       {{else}}
-      <tr><td colspan="9">{{#if course}}這位學生目前沒有含本課程的月帳單。{{else}}這位學生目前沒有月帳單。{{/if}}</td></tr>
+      <tr><td colspan="10">{{#if course}}這位學生目前沒有含本課程的月帳單。{{else}}這位學生目前沒有月帳單。{{/if}}</td></tr>
       {{/each}}
     </tbody>
   </table>

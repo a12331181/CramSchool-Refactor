@@ -143,7 +143,7 @@ function getGroupPaymentRows(groupIds, transaction) {
     where: { TuitionPaymentGroupId: { [Op.in]: groupIds } },
     include: [{
       model: TuitionBill,
-      attributes: ['id', 'billNo', 'StudentId', 'billingMonth', 'status', 'totalAmount', 'currency', 'SupplementCourseId'],
+      attributes: ['id', 'billNo', 'StudentId', 'billingMonth', 'status', 'totalAmount', 'currency', 'SupplementCourseId','isExtraSupplement'],
       required: false
     }],
     order: [['TuitionBillId', 'ASC'], ['id', 'ASC']],

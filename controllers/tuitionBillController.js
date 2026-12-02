@@ -23,7 +23,7 @@ function describeTuitionBillChange({ before, after }) {
   const amountText = hasTotal ? `帳單金額 NT$ ${after.totalAmount}` : '—'
 
   if (!before && after?.status === TUITION_BILL_STATUS.DRAFT) {
-    return { actionText: Number.isSafeInteger(after.courseId) ? '建立課程補單草稿' : '建立主帳單草稿', detailText: amountText }
+    return { actionText: after.extraOnly ? '建立額外費用補單草稿' : Number.isSafeInteger(after.courseId) ? '建立課程補單草稿' : '建立主帳單草稿', detailText: amountText }
   }
 
   if (before?.status === TUITION_BILL_STATUS.DRAFT && after?.status === TUITION_BILL_STATUS.ISSUED) {
@@ -41,6 +41,8 @@ function describeTuitionBillChange({ before, after }) {
       detailText: releasedCount > 0 ? `保留原明細，釋放 ${releasedCount} 筆請假折抵` : '保留原明細'
     }
   }
+
+  if (Number.isSafeInteger(after?.correctedPaymentId)) return {actionText:'更正誤登收款',detailText:`原收款 #${after.correctedPaymentId}｜恢復應收 NT$ ${after.amount}（非退款）`}
 
   if (Number.isSafeInteger(after?.refundId) && Number.isSafeInteger(after?.refundAmount)) {
     return {
@@ -152,21 +154,21 @@ const tuitionBillController = {
   },
 
   createSupplementalTuitionBillDraft: async (req, res) => {
-    const { courseId: rawCourseId, billingMonth, tuitionFormToken, page, status } = req.body ?? {}
+    const { courseId: rawCourseId, billingMonth, tuitionFormToken, page, status, extraOnly } = req.body ?? {}
     if (!isValidSessionFormToken(tuitionFormToken, req.session?.tuitionFormToken)) {
       return sendPageError(res, 403, responses.createSupplementalTuitionBillDraftInvalid)
     }
 
     const studentId = readPositiveId(req.params.studentId)
     const courseId = readPositiveId(rawCourseId)
-    if (![studentId, courseId].every(Number.isSafeInteger) ||
+    if (!Number.isSafeInteger(studentId) || (extraOnly === '1' ? rawCourseId !== undefined : !Number.isSafeInteger(courseId)) ||
         !getTaipeiMonthRange(billingMonth)) {
       return sendPageError(res, 400, responses.createSupplementalTuitionBillDraftInvalidMonthStudentCourse)
     }
 
-    const result = await tuitionBillService.createSupplementalTuitionBillDraft({
-      studentId, billingMonth, courseId, actorId: req.user.id
-    })
+    const result = extraOnly === '1'
+      ? await tuitionBillService.createExtraTuitionBillDraft({studentId,billingMonth,actorId:req.user.id})
+      : await tuitionBillService.createSupplementalTuitionBillDraft({studentId,billingMonth,courseId,actorId:req.user.id})
     if (!result.ok) {
       const errors = responses.createSupplementalTuitionBillDraftErrors
       req.flash('error_messages', errors[result.code] ?? responses.createSupplementalTuitionBillDraftUnavailableBill)
@@ -299,7 +301,7 @@ const tuitionBillController = {
 
         const today = getTaipeiDate()
         const paymentRows = result.payments.map(({ id, time, amount, TuitionPaymentGroupId }) => ({
-          id, amount, paidOn: isTaipeiDateKey(time) ? time : null,
+          id, amount, documentUrl:TuitionPaymentGroupId ? null : `/cramschool/tuition/bills/${bill.id}/payments/${id}/document`, paidOn: isTaipeiDateKey(time) ? time : null,
           paymentGroupId: TuitionPaymentGroupId,
           paymentGroupUrl: TuitionPaymentGroupId
             ? `/cramschool/tuition/payment-groups/${TuitionPaymentGroupId}`
@@ -364,7 +366,7 @@ const tuitionBillController = {
         refundSummary = { errorMessage: REFUND_MESSAGES[refund.code] ?? responses.getTuitionBillDetailsPageUnavailableProfile }
       } else {
         refundSummary = {
-          rows: refund.rows,
+          rows: refund.rows.map(row=>({...row,documentUrl:`/cramschool/tuition/bills/${bill.id}/refunds/${row.id}/document`})),
           refundedAmount: refund.refundedAmount,
           netPaidAmount: refund.netPaidAmount,
           blockedMessage: REFUND_MESSAGES[refund.blockedCode],
@@ -405,7 +407,8 @@ const tuitionBillController = {
       paymentNotice: buildTuitionPaymentNotice(bill, result.paymentStatus, refund),
       billHistory: buildTuitionBillHistory(result.history),
       previewUrl,
-      isDraft, 
+      isDraft,
+      canRefreshDraft:isDraft && !bill.isExtraSupplement,
       discountForm,
       leaveCreditPanel,
       issueForm,

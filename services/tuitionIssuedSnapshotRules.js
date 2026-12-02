@@ -9,7 +9,7 @@ const { readTuitionBillDiscount } = require('./tuitionDraftRules')
 const { getTaipeiMonthRange } = require('../utils/date')
 const isId = value => Number.isSafeInteger(value) && value > 0
 const text = value => typeof value === 'string' && value.trim() && value.length <= 255
-const HEADER = ['id','StudentId','SupplementCourseId','billingMonth','studentNameSnapshot','currency','draftNo','billNo','issuedAt','totalAmount','issuedSnapshotHash','status']
+const HEADER = ['id','StudentId','SupplementCourseId','billingMonth','studentNameSnapshot','currency','draftNo','billNo','issuedAt','totalAmount','issuedSnapshotHash','status','isExtraSupplement']
 const ITEMS = ['id','TuitionBillId','CourseId','ExtraFeeId','kind','descriptionSnapshot','quantity','unitPrice','amount','reason','ActiveLeaveAttendId','sourceSnapshot']
 
 function validateDraftForIssue(bill, items) {
@@ -43,7 +43,9 @@ function validateDraftForIssue(bill, items) {
     total += item.amount
     if (!Number.isSafeInteger(total)) return invalid
   }
-  if (!courses.size) return invalid
+  if (bill.isExtraSupplement) {
+    if (bill.SupplementCourseId != null || !extras.size || courses.size || credits.size) return invalid
+  } else if (!courses.size) return invalid
   const discount = readTuitionBillDiscount(items)
   if (!discount.ok) return discount
   if (total !== bill.totalAmount) return { ok:false, code:'DRAFT_TOTAL_MISMATCH' }
@@ -59,6 +61,7 @@ function computeIssuedSnapshotHash(bill, items, { billNo = bill.billNo, issuedAt
   // DATETIME 原欄位為秒精度，避免資料庫往返造成毫秒差異。
   const second = Math.floor(new Date(issuedAt).getTime()/1000)
   const header = [bill.id,bill.StudentId,bill.SupplementCourseId,bill.billingMonth,bill.studentNameSnapshot,bill.currency,bill.draftNo,billNo,second,bill.totalAmount]
+  if (bill.isExtraSupplement) header.push('extra-supplement') // 舊版摘要格式不改動。
   const lines = [...items].sort((a,b)=>a.id-b.id).map(item => [item.id,item.TuitionBillId,item.CourseId,item.kind,item.descriptionSnapshot,item.quantity,item.unitPrice,item.amount,item.reason,item.sourceSnapshot])
   return createHash('sha256').update(JSON.stringify(canonical(['tuition-issued-v1',header,lines]))).digest('hex')
 }
@@ -66,6 +69,7 @@ function inspectIssuedSnapshot(bill, items) {
   if (bill.issuedSnapshotHash == null) return 'legacy_unverified'
   if (!/^[a-f0-9]{64}$/.test(bill.issuedSnapshotHash) || !bill.issuedAt || !Number.isFinite(new Date(bill.issuedAt).getTime()) ||
       (bill.status === 'issued' && items.some(item => item.kind === KIND.LEAVE_CREDIT && (!isId(item.ActiveLeaveAttendId) || item.ActiveLeaveAttendId !== item.sourceSnapshot?.attendId))) ||
+      items.some(item => item.kind === KIND.EXTRA_FEE && item.ExtraFeeId !== item.sourceSnapshot?.extraFeeId) ||
       computeIssuedSnapshotHash(bill,items) !== bill.issuedSnapshotHash) return 'mismatch'
   return 'verified'
 }

@@ -114,6 +114,8 @@ const tuitionReportController = {
         hasAmount: Number.isSafeInteger(amount) && amount >= 0,
         amountUnavailableText: isVoid ? '—' : '待核對',
         statusText,
+        billKindText:bill.isExtraSupplement?'額外費用補單':bill.SupplementCourseId!=null?'課程補單':'主帳單',
+        remainingText:isIssued ? (paymentStatus?.ok ? `NT$ ${amountFormat.format(paymentStatus.remainingAmount)}` : '待核對') : '—',
         refundedText: getRefundAmountText(refunds, 'refundedAmount'),
         netReceivedText: getRefundAmountText(refunds, 'netReceivedAmount'),
         paidOnText,

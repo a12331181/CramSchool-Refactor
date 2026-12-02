@@ -6,11 +6,14 @@ const STATUS = require('../constants/tuitionBillStatus')
 
 function buildMonthActions(preview, billsResult, issuedFees) {
   const adjusted = excludeIssuedCourseFees(preview, issuedFees)
-  const unavailable = { adjusted, canCreateDraft: false, supplement: null }
+  const rows = billsResult.ok ? billsResult.rows.filter(row=>row.status!==STATUS.VOID) : []
+  const canCreateExtraSupplement = rows.some(row=>row.status===STATUS.ISSUED&&!row.isExtraSupplement) &&
+    !rows.some(row=>row.status===STATUS.DRAFT&&row.isExtraSupplement)
+  const unavailable = { adjusted, canCreateDraft: false, supplement: null, canCreateExtraSupplement }
   if (!adjusted.ok || !billsResult.ok) return unavailable
   const active = billsResult.rows.filter(row => row.status !== STATUS.VOID)
-  const hasMain = active.some(row => row.SupplementCourseId == null)
-  const hasIssued = active.some(row => row.status === STATUS.ISSUED)
+  const hasMain = active.some(row => row.SupplementCourseId == null && !row.isExtraSupplement)
+  const hasIssued = active.some(row => row.status === STATUS.ISSUED && !row.isExtraSupplement)
   const supplementDrafts = new Set(active.filter(row => row.status === STATUS.DRAFT).map(row => row.SupplementCourseId))
   const blocking = adjusted.reviewItems.filter(row => !DRAFT_NON_BLOCKING_REVIEW_CODES.has(row.code))
   const globalReview = blocking.some(row => row.courseId == null)
@@ -22,7 +25,7 @@ function buildMonthActions(preview, billsResult, issuedFees) {
       !supplementDrafts.has(entry.course.id) &&
       buildDraftCourseFeeItems({ ...adjusted, courses: [entry], reviewItems: adjusted.reviewItems.filter(row => row.courseId == null || row.courseId === entry.course.id) }).ok)
   } : null
-  return { adjusted, canCreateDraft, supplement }
+  return { adjusted, canCreateDraft, supplement, canCreateExtraSupplement }
 }
 
 function createMonthlyTuitionReader({ readTuitionSnapshot, getStudentTuitionPreview, getStudentTuitionBillsForMonth, getIssuedCourseFees, getPreviousMonthLeaveReviews }) {

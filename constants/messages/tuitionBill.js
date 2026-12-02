@@ -152,6 +152,7 @@ module.exports = Object.freeze({
     BILL_NOT_ISSUED: '這張帳單目前無法作廢，請核對帳單狀態。',
     BILL_VERSION_CONFLICT: '帳單已變更，請核對重新載入的明細後再試。',
     BILL_HAS_PAYMENT: '這張帳單已有收款紀錄，帳單未作廢。',
+    BILL_HAS_SUPPLEMENTS: '本月仍有有效補單，主帳單不得作廢。',
     LEAVE_CREDIT_REQUIRES_REVIEW: '有請假折抵來源需要核對，帳單未作廢。'
   },
   createTuitionBillDraftInvalidMonthStudent: '學生 ID 或計費月份不正確。',

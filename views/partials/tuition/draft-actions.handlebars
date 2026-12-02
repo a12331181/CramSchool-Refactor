@@ -1,4 +1,4 @@
-{{#if isDraft}}
+{{#if canRefreshDraft}}
 <section class="ws-screen-only my-4 border-top pt-3" aria-labelledby="refresh-draft-heading">
   <h2 id="refresh-draft-heading" class="h5">更新草稿</h2>
   <p class="text-muted">
@@ -37,7 +37,7 @@
     <label for="leave-credit-skip-reason">本張不折抵的原因</label>
     <textarea id="leave-credit-skip-reason" name="leaveCreditSkipReason" class="form-control mb-2" rows="2"
       maxlength="255" required></textarea>
-    <p class="text-muted">本張未折抵的項目不會自動轉到下一期。</p>
+    <p class="text-muted">本張未折抵的資格仍可於後續月份核對後使用，不會自動扣款。</p>
     <button type="submit" class="btn btn-primary">本張不折抵，正式出帳</button>
     {{else}}
     <button type="submit" class="btn btn-primary">正式出帳</button>

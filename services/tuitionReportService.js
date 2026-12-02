@@ -35,7 +35,7 @@ async function getStudentTuitionBillsForMonth({ studentId, billingMonth, allIssu
 
   const read = async transaction => {
     const bills = await TuitionBill.findAll({
-      attributes: ['id', 'draftNo', 'billNo', 'studentNameSnapshot', 'SupplementCourseId', 'status', 'totalAmount', 'issuedAt', 'version', 'currency', 'billingMonth'],
+      attributes: ['id', 'draftNo', 'billNo', 'studentNameSnapshot', 'SupplementCourseId', 'status', 'totalAmount', 'issuedAt', 'version', 'currency', 'billingMonth','isExtraSupplement'],
       where: { StudentId: studentId, ...(allIssuedMonths ? {status:TUITION_BILL_STATUS.ISSUED} : {billingMonth}) },
       order: [['id', 'DESC']],
       raw: true,
@@ -218,7 +218,7 @@ async function getStudentTuitionHistory({ courseId, studentId } = {}) {
     if (!student) return { ok: false, code: 'STUDENT_NOT_FOUND' }
 
     const savedBills = await TuitionBill.findAll({
-      attributes: ['id', 'draftNo', 'billNo', 'billingMonth', 'status', 'issuedAt', 'totalAmount'],
+      attributes: ['id', 'draftNo', 'billNo', 'billingMonth', 'status', 'issuedAt', 'totalAmount','SupplementCourseId','isExtraSupplement'],
       where: {
         StudentId: studentId,
         status: {

@@ -8,7 +8,7 @@ const singleLine = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').
 
 function buildTuitionPaymentNotice(bill, paymentStatus, refundSummary) {
   const hasRefund =
-    paymentStatus?.isFullyPaid && refundSummary?.ok && refundSummary.refundedAmount > 0 &&
+    paymentStatus?.ok && refundSummary?.ok && refundSummary.refundedAmount > 0 &&
     refundSummary.netPaidAmount === paymentStatus.paidAmount - refundSummary.refundedAmount
   if (
     bill.status !== TUITION_BILL_STATUS.ISSUED || !paymentStatus?.ok ||
@@ -47,7 +47,7 @@ function buildTuitionPaymentNotice(bill, paymentStatus, refundSummary) {
     totals.push(
       `累計已退：${money(refundSummary.refundedAmount)}`,
       `扣除退費後實收：${money(refundSummary.netPaidAmount)}`,
-      '本期已結清，無須再繳費。'
+      remainingAmount > 0 ? `尚需繳費：${money(remainingAmount)}` : '本期已結清，無須再繳費。'
     )
   } else {
     totals.push(`尚需繳費：${money(remainingAmount)}`)
@@ -84,7 +84,7 @@ function buildMonthlyPaymentNotice({ billingMonth, bills = [], summary }) {
     if (!state?.ok || !bill.refunds?.ok || state.totalAmount !== bill.totalAmount) return null
 
     const names = (bill.courseNames ?? []).map(singleLine).filter(Boolean).join('、')
-    const label = bill.SupplementCourseId == null ? '主帳單' : '補單'
+    const label = bill.isExtraSupplement ? '額外費用補單' : bill.SupplementCourseId == null ? '主帳單' : '課程補單'
     const refund = bill.refunds.refundedAmount > 0 ? `｜已退 ${money(bill.refunds.refundedAmount)}` : ''
     return `・${label} ${getTuitionDocumentNo(bill)}${names ? '（' + names + '）' : ''}：應收 ${money(state.totalAmount)}｜已收 ${money(state.paidAmount)}${refund}｜待繳 ${money(state.remainingAmount)}`
   })
