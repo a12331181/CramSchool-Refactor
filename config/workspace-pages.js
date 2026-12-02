@@ -1,4 +1,4 @@
-const { breadcrumbs } = require('../utils/workspaceNavigation')
+const { breadcrumbs, hasAdminRole } = require('../utils/workspaceNavigation')
 
 const pages = {
   'admin/audit/index': { tab: 'admin-audit', icon: 'journal', title: '操作紀錄' },
@@ -14,10 +14,10 @@ const pages = {
   'school/student-attendance-analysis': { tab: 'student-analysis', icon: 'checklist', title: '學生出缺勤分析' },
   'school/schedule/index': { tab: 'timetable', icon: 'calendar', title: '校務課表' },
   'school/schedule/conflicts': { tab: 'timetable', icon: 'calendar', title: '核對衝堂學生' },
-  'admin/announcements/index': { tab: 'admin-announcements', icon: 'info', title: '公告管理' },
-  'admin/announcements/create': { tab: 'admin-announcements', icon: 'info', title: '新增公告' },
-  'admin/announcements/edit': { tab: 'admin-announcements', icon: 'info', title: '修改公告' },
-  'admin/announcements/detail': { tab: 'admin-announcements', icon: 'info', title: '公告內容' },
+  'admin/announcements/index': { tab: 'admin-announcements', breadcrumbGroup: '管理', icon: 'info', title: '公告管理' },
+  'admin/announcements/create': { tab: 'admin-announcements', breadcrumbGroup: '管理', icon: 'info', title: '新增公告' },
+  'admin/announcements/edit': { tab: 'admin-announcements', breadcrumbGroup: '管理', icon: 'info', title: '修改公告' },
+  'admin/announcements/detail': { tab: 'admin-announcements', breadcrumbGroup: '管理', icon: 'info', title: '公告內容' },
   'school/home': { tab: 'home', icon: 'grid', title: '校務總覽' },
   'courses/index': { tab: 'courses', icon: 'book', title: '課程列表' },
   'courses/calendar': { tab: 'courses', icon: 'book', title: '課程行事曆' },
@@ -87,7 +87,7 @@ function getWorkspacePage(view, context) {
     tab: context.activeNav ?? (courseHistory ? 'fees' : page.tab),
     icon: courseHistory ? 'wallet' : page.icon
   }
-  return { ...result, breadcrumbs: breadcrumbs(result, context.workspaceNav, context.user?.isAdmin === true, context) }
+  return { ...result, breadcrumbs: breadcrumbs({ ...result, breadcrumbGroup: page.breadcrumbGroup }, context.workspaceNav, hasAdminRole(context.user), context) }
 }
 
 module.exports = getWorkspacePage

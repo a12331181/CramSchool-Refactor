@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const { createAdminAnnouncementController }=require('../controllers/adminAnnouncementController')
-const { navigationFor,navigationUrl,returnUrl }=require('../utils/workspaceNavigation')
+const { navigationFor,navigationUrl,returnUrl,workspaceNavigation }=require('../utils/workspaceNavigation')
 const page=require('../config/workspace-pages')
 const root='/admin/announcements', admin={id:1,isActive:true,isAdmin:true}
 const teacher={...admin,isAdmin:false}
@@ -54,8 +54,29 @@ test('announcement breadcrumbs and form links retain administrator directory pag
  const origin=root+'?page=2', edit=navigationUrl(navigationFor(origin,true),root+'/9/edit')
  const nav=navigationFor(edit,true)
  const result=page('admin/announcements/edit',{user:admin,workspaceNav:nav})
- assert.deepEqual(result.breadcrumbs.map(b=>b.label),['後台總覽','公告管理','修改公告'])
+ assert.deepEqual(result.breadcrumbs.map(b=>b.label),['管理','公告管理','修改公告'])
  assert.equal(result.breadcrumbs[1].href,origin)
  assert.equal(returnUrl(nav,root),origin)
  assert.equal(navigationFor(edit,false).root,null)
+})
+
+test('announcement breadcrumbs match approved management group for every view and numeric admin role',()=>{
+ for(const isAdmin of [true,1]) {
+   const user={...admin,isAdmin}
+   const origin=root+'?page=3'
+   for(const [view,suffix,title] of [['index','','公告管理'],['create','/create','新增公告'],['detail','/9','公告內容'],['edit','/9/edit','修改公告']]) {
+     const res={locals:{}}
+     const url=suffix?root+suffix+'?navFrom='+encodeURIComponent(origin):origin
+     workspaceNavigation({originalUrl:url,user,method:'GET'},res,()=>{})
+     const trail=page('admin/announcements/'+view,{user,...res.locals}).breadcrumbs
+     assert.deepEqual(trail[0],{label:'管理'})
+     assert.deepEqual(trail.at(-1),{label:title,current:true})
+     assert.equal(trail.length,suffix?3:2)
+     if(suffix) assert.deepEqual(trail[1],{label:'公告管理',href:origin})
+   }
+ }
+ const user={...admin,isAdmin:false}
+ const trail=page('admin/announcements/edit',{user,workspaceNav:navigationFor(root+'/9/edit',false)}).breadcrumbs
+ assert.ok(trail.every(crumb=>!crumb.href?.startsWith('/admin/')))
+ assert.equal(trail[0].label,'校務總覽')
 })

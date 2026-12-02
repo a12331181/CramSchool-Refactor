@@ -2,6 +2,8 @@
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647
 const month = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
 const studentTuitionStatus = require('../constants/studentTuitionStatus')
+// 導覽角色表示需與帳號授權接受的布林／數字格式一致；不取代 Route 授權。
+const hasAdminRole = user => user?.isAdmin === true || user?.isAdmin === 1
 const fields = { page: id, courseId: id, q: value => value.length <= 80,
   month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
   status: value => ['all','active','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
@@ -156,7 +158,10 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
   const trail = []
   const adminPage = page.tab.startsWith('admin-') || ['accounts', 'extra-fees', 'makeups'].includes(page.tab)
   const home = adminPage && admin ? { path: '/admin/cramschool', label: '後台總覽' } : { path: '/cramschool', label: '校務總覽' }
-  if (page.tab !== 'home' && page.tab !== 'admin-home') trail.push({ href: home.path, label: home.label })
+  if (page.tab !== 'home' && page.tab !== 'admin-home') {
+    if (adminPage && admin && page.breadcrumbGroup) trail.push({ label: page.breadcrumbGroup })
+    else trail.push({ href: home.path, label: home.label })
+  }
   const root = page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses'
     ? navRoots.courses : navRoots[page.tab]
   if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {
@@ -182,8 +187,8 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
 }
 
 function workspaceNavigation(req, res, next) {
-  res.locals.workspaceNav = navigationFor(req.originalUrl, req.user?.isAdmin === true, req.method)
+  res.locals.workspaceNav = navigationFor(req.originalUrl, hasAdminRole(req.user), req.method)
   next()
 }
 
-module.exports = { navigationFor, navigationUrl, paginationUrl, returnUrl, breadcrumbs, workspaceNavigation }
+module.exports = { navigationFor, navigationUrl, paginationUrl, returnUrl, breadcrumbs, workspaceNavigation, hasAdminRole }
