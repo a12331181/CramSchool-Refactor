@@ -1,2 +1,27 @@
-{{> workspace/record-editor}}
-<label for="content">內容</label><textarea class="form-control" id="content" name="content" rows="8" required>{{meeting.content}}</textarea>
+<div class="preview-field">
+  <label for="content">內容</label>
+  <div class="preview-editor">
+    <div class="preview-toolbar" aria-label="內文編輯工具">
+      <button type="button" class="ws-btn" data-record-style="bold">粗體</button>
+      <button type="button" class="ws-btn" data-record-style="list">項目清單</button>
+      <label class="preview-muted" for="record-picture">內文圖片</label>
+      <select class="form-select" id="record-picture" aria-label="選擇內文圖片"><option value="">選擇圖片</option></select>
+      <button type="button" class="ws-btn" data-record-style="image">插入圖片</button>
+    </div>
+    <textarea class="form-control" id="content" name="content" rows="8" required placeholder="輸入會議內容">{{meeting.content}}</textarea>
+  </div>
+  <p class="preview-muted">內文圖片會引用下方附件中的圖片；插入後以 [[圖片編號]] 表示。</p>
+</div>
+<div class="preview-field">
+  <label for="attachments">圖片或文件（最多 3 個，每檔 3 MB）</label>
+  {{#if editing}}
+  <div class="preview-callout"><p class="preview-attachment-help">現有附件按原順序保留。全部替換時，請重新上傳完整附件並核對內文圖片編號。</p>
+    <label class="d-flex align-items-center gap-2 mt-2"><input type="checkbox" name="replace" id="replace" value="1">全部替換附件（不選檔即移除全部）</label></div>
+  {{/if}}
+  <div class="preview-stack" id="existing-files">{{#each attachments}}<div class="preview-file-row" data-file-name="{{name}}" data-image="{{#if image}}1{{/if}}">{{> workspace/icon name="receipt"}}<div>{{name}}</div></div>{{/each}}</div>
+  <div class="preview-stack" id="new-files"></div>
+  <input type="file" class="form-control" id="attachments" name="attachments" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" {{#if editing}}disabled{{/if}}>
+  <span id="file-error" class="preview-danger" role="status"></span>
+  <input type="hidden" name="format" value="simple">
+</div>
+<script defer src="/assets/workspace/meeting-editor.js"></script>
