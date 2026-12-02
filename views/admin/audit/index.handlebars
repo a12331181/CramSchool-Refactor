@@ -1,7 +1,7 @@
 {{> workspace/page-heading}}
 <div class="ws-content school-polish">
 <p class="text-muted">管理員專用 · 唯讀查詢。刪除後仍可查閱保留的異動歷史。沒有寫入紀錄的歷史操作無法補查。</p>
-{{#if history}}<p class="preview-callout">異動歷史：指定資料 #{{filters.entity}}。<a href="/admin/audit-logs">查看全系統操作紀錄</a></p>{{/if}}
+{{#if history}}<p class="preview-callout">異動歷史：指定資料 #{{filters.entity}}。<a href="/admin/audit-logs">查看全系統操作紀錄</a>{{#if historyBack}} · <a href="{{historyBack}}">返回原列表</a>{{/if}}</p>{{/if}}
 <form class="ws-filter d-block" action="/admin/audit-logs" method="GET">
   <div class="preview-audit-filter">
     <div class="preview-field"><label for="type">功能模組</label><select class="form-select" id="type" name="type"><option value="">全部</option>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>

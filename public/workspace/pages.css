@@ -227,3 +227,9 @@
 .school-polish [hidden] {display:none!important}
 
 .school-polish .preview-meta-people {grid-column:1/-1}
+.school-polish .preview-history {overflow-wrap:anywhere;white-space:pre-wrap}
+.school-polish .preview-history details {border:0;margin:0;padding:0}
+.school-polish .preview-dialog {margin:auto}
+.school-polish .preview-meta .ws-icon {width:16px;height:16px}
+.school-polish .preview-row h2 {margin:0}
+.school-polish .preview-diff th:first-child {width:22%}

@@ -24,8 +24,8 @@
         <div class="ws-actions">
           <a class="ws-action" href="{{navHref @root "/cramschool/meetings/" id}}">{{> workspace/icon name="info"}}會議內容</a>
           {{#if canEdit}}<a class="ws-action" href="/cramschool/meetings/{{id}}/edit">{{> workspace/icon name="edit"}}修改</a>{{/if}}
-          {{#if canDelete}}<a class="ws-action" href="/admin/audit-logs?type=meeting&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
-          <form method="POST" action="/cramschool/meetings/{{id}}?_method=DELETE" data-confirm="確定要刪除此會議嗎？">
+          {{#if canDelete}}<a class="ws-action" data-audit-history href="/admin/audit-logs?type=meeting&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
+          <form method="POST" action="/cramschool/meetings/{{id}}?_method=DELETE" data-confirm="確定要刪除此會議嗎？" data-confirm-title="{{subject}}">
             <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
             <button class="ws-action preview-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button>
           </form>{{/if}}
@@ -41,3 +41,5 @@
 {{> pagination ariaLabel="會議紀錄分頁"}}
 
 </div>
+
+<script defer src="/assets/workspace/school-records.js"></script>

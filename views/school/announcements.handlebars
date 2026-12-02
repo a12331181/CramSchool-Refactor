@@ -15,8 +15,8 @@
   {{#if @root.canManage}}
   <div class="ws-actions">
     <button type="button" class="ws-action" data-open-details="announcement-{{id}}">{{> workspace/icon name="edit"}}修改</button>
-    <a class="ws-action" href="/admin/audit-logs?type=SchoolAnnouncement&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
-    <form method="POST" action="/cramschool/announcements/{{id}}?_method=DELETE" data-confirm="確定要刪除此公告嗎？">
+    <a class="ws-action" data-audit-history href="/admin/audit-logs?type=SchoolAnnouncement&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
+    <form method="POST" action="/cramschool/announcements/{{id}}?_method=DELETE" data-confirm="確定要刪除此公告嗎？" data-confirm-title="{{title}}">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
       <button class="ws-action preview-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button>
     </form>
