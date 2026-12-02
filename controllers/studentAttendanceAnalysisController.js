@@ -17,6 +17,6 @@ async function report(req,res){
   const models=require('../models')
   const [students,courses,data]=await Promise.all([models.Student.findAll({attributes:['id','name','studentNo'],raw:true,order:[['name','ASC']]}),models.Course.findAll({attributes:['id','name','courseNo'],raw:true,order:[['name','ASC']]}),analysisService().report(month,{...filters,start,end,settings})])
   if((filters.studentId&&!students.some(s=>s.id===filters.studentId))||(filters.courseId&&!courses.some(c=>c.id===filters.courseId)))return sendPageError(res,404)
-  return res.render('school/student-attendance-analysis',{workspaceTitle:'學生出缺勤分析',activeNav:'student-analysis',month,...filters,students,courses,...data,totals:display(data.totals),settings,start,end})
+  return res.render('school/student-attendance-analysis',{workspaceTitle:'學生出缺勤分析',activeNav:'student-analysis',month,...filters,students,courses,...data,totals:display(data.totals),trend:data.trend.map(display),settings,start,end,courseTotals:groupSummary(data.rows,'courseId','courseName').map(display),studentTotals:groupSummary(data.rows,'studentId','studentName').map(display)})
 }
 module.exports={report,display}
