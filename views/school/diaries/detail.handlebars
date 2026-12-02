@@ -1,17 +1,14 @@
 {{> workspace/page-heading}}
-
-<div class="ws-content">
-<article class="ws-sheet">
-  <h2>{{diary.subject}}</h2>
-  <p class="text-muted"><time>{{diary.date}}</time> · 教師　{{referenceLabel diary.Teacher.User.userNo diary.Teacher.name}}</p>
-  {{> workspace/record-content content=diary.content}}
-  {{#if diary.CalendarId}}<p>場次 #{{diary.CalendarId}}</p>{{else}}<p>歷史日誌：場次未確認，唯讀。</p>{{/if}}
+<div class="ws-content school-polish">
+<article class="ws-sheet ws-meeting-detail preview-detail">
+  <h1>{{diary.subject}}</h1>
+  <dl class="preview-meta">
+    <div><dt>{{> workspace/icon name="book"}} 班級</dt><dd>{{referenceLabel diary.course.courseNo diary.course.name}}</dd></div>
+    <div><dt>{{> workspace/icon name="teacher"}} 授課教師</dt><dd>{{diary.teacherLabel}}</dd></div>
+    <div><dt>{{> workspace/icon name="calendar"}} 授課日期</dt><dd>{{diary.date}}</dd></div>
+    <div class="preview-meta-people"><dt>{{> workspace/icon name="calendar"}} 授課時間</dt><dd>{{diary.sessionLabel}}</dd></div>
+  </dl>
+  <div class="preview-stack mt-4"><h2>日誌內容</h2><div class="preview-body">{{#if blocks}}<div class="ws-record-body">{{#each blocks}}<div {{#if list}}class="ws-record-item"{{/if}}>{{#each parts}}{{#if bold}}<strong>{{bold}}</strong>{{else if picture}}<img loading="lazy" src="{{picture.url}}" alt="{{picture.name}}">{{else}}{{text}}{{/if}}{{/each}}</div>{{/each}}</div>{{else}}<p class="ws-record">{{diary.content}}</p>{{/if}}</div></div>
+  <section class="ws-record-files preview-stack"><h2>附件</h2>{{#each attachments}}<div class="preview-file-row">{{> workspace/icon name="receipt"}}<div>{{name}}</div><a class="ws-action" href="{{url}}?download=1">{{> workspace/icon name="arrow"}}下載</a></div>{{else}}<p class="preview-muted">沒有附件</p>{{/each}}</section>
 </article>
-{{#if diary.canEdit}}
-<a href="/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}/edit">修改日誌</a>
-<form method="POST" action="/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}?_method=DELETE">
-<input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{diary.version}}">
-<label>刪除原因 <input name="reason" maxlength="255" required></label><button class="btn btn-danger">邏輯刪除</button>
-</form>{{/if}}
-<a href="{{navBack @root "/cramschool/diaries"}}">返回列表</a>
 </div>

@@ -1,39 +1,19 @@
 {{#> workspace/page-heading}}
   {{#if canCreate}}{{> workspace/action-link href=(navHref @root "/cramschool/courses/" course.id "/diaries/create") label="建立教師日誌" icon="plus" primary=true}}{{/if}}
 {{/workspace/page-heading}}
-
-<div class="ws-content">
-<p class="text-muted">舊格式日誌保留唯讀；新增須指定已結束的本人實際授課場次。</p>
-<p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
-<div class="table-responsive">
-<table class="ws-mobile-cards table table-bordered">
-  <thead>
-    <tr>
-      <th scope="col">序號</th>
-      <th scope="col">日期</th>
-      <th scope="col">主題</th>
-      <th scope="col">操作</th>
-    </tr>
-  </thead>
-  <tbody>
-    {{#each diaries}}
-    <tr>
-      <th scope="row" data-label="序號">{{rowNumber}}</th>
-      <td data-label="日期">{{this.date}}</td>
-      <td class="ws-cell-title" data-label="主題">{{this.subject}}</td>
-      <td class="ws-cell-actions" data-label="操作">
-        <a href="{{navHref @root "/cramschool/courses/" ../course.id "/diaries/" this.id}}" class="btn btn-sm btn-dark my-1">日誌內容</a>
-      </td>
-    </tr>
-    {{/each}}
-    {{#if isDiaryNotExist}}
-    <tr>
-      <th colspan="4">目前暫無教師日誌</th>
-    </tr>
-    {{/if}}
-  </tbody>
-</table>
-</div>
+<div class="ws-content school-polish">
+<p class="ws-context">{{referenceLabel course.courseNo course.name}}{{#unless course.isActive}}（已關課）{{/unless}}</p>
+<div class="table-responsive"><table class="ws-mobile-cards table table-bordered">
+<thead><tr><th scope="col">序號</th><th scope="col">日期</th><th scope="col">授課教師</th><th scope="col">主題</th><th scope="col">操作</th></tr></thead>
+<tbody>{{#each diaries}}<tr>
+<th scope="row" data-label="序號">{{rowNumber}}</th><td data-label="日期">{{date}}</td><td data-label="授課教師">{{teacherLabel}}</td><td class="ws-cell-title" data-label="主題">{{subject}}</td>
+<td class="ws-cell-actions" data-label="操作"><div class="ws-actions">
+<a class="ws-action" href="{{navHref @root "/cramschool/courses/" ../course.id "/diaries/" id}}">{{> workspace/icon name="info"}}日誌內容</a>
+{{#if canEdit}}<a class="ws-action" href="{{navHref @root "/cramschool/courses/" ../course.id "/diaries/" id "/edit"}}">{{> workspace/icon name="edit"}}修改</a>
+<form method="POST" action="/cramschool/courses/{{../course.id}}/diaries/{{id}}?_method=DELETE" data-confirm="確定要刪除此日誌嗎？" data-confirm-title="{{subject}}"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}"><button type="submit" class="ws-action preview-danger">{{> workspace/icon name="trash"}}刪除</button></form>{{/if}}
+{{#if canViewHistory}}<a class="ws-action" data-audit-history href="/admin/audit-logs?type=diary&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>{{/if}}
+</div></td></tr>{{else}}<tr><td colspan="5">目前沒有教師日誌。</td></tr>{{/each}}</tbody>
+</table></div>
 {{> pagination ariaLabel="課程教師日誌分頁"}}
-<a href="{{navBack @root "/cramschool/courses"}}">回課程列表</a>
 </div>
+<script defer src="/assets/workspace/school-records.js"></script>

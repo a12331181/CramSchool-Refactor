@@ -6,7 +6,7 @@ const { accountLabel } = require('../utils/accountLabel')
 const modules = {
   SchoolAnnouncement:['校務公告',{title:'標題',content:'內容',publishedOn:'發布日期',deletedAt:'刪除時間'}],
   meeting:['會議紀錄',{subject:'主題',date:'開會日期',organizerId:'主持人',participants:'參與者',content:'內容',attachments:'附件編號',richText:'內文格式',deletedAt:'刪除時間'}],
-  diary:['教師日誌',{date:'日期',content:'內容',subject:'主題',deletedAt:'刪除時間',CalendarId:'課堂 ID'}],
+  diary:['教師日誌',{date:'日期',content:'內容',subject:'主題',deletedAt:'刪除時間',CalendarId:'課堂 ID',attachments:'附件編號',richText:'內文格式'}],
   CourseInventory:['教材庫存',{name:'教材名稱',quantity:'庫存數量',unit:'單位',safetyStock:'安全庫存',isActive:'啟用狀態',transferId:'移轉編號'}],
   Course:['課程管理',{name:'名稱',status:'狀態',isActive:'啟用狀態',TeacherId:'教師 ID',price:'金額'}],
   Calendar:['課堂管理',{startAt:'開始時間',endAt:'結束時間',status:'狀態',TeacherId:'教師 ID',ClassroomId:'教室 ID'}],
@@ -56,11 +56,11 @@ function presentAudit(row,people=new Map()) {
     const a=safeValue(key,before[key],people), b=safeValue(key,after[key],people)
     if(a!==b)changes.push({label,before:a,after:b})
   }
-  const titleKey=row.entityType==='meeting'?'subject':row.entityType==='SchoolAnnouncement'?'title':own(fields,'name')?'name':null
+  const titleKey=['meeting','diary'].includes(row.entityType)?'subject':row.entityType==='SchoolAnnouncement'?'title':own(fields,'name')?'name':null
   const name=titleKey&&(after[titleKey]??before[titleKey])
   return {id:row.id,entityId:row.entityId,module,action:actionLabel(row.action),actor:people.get(row.actorId)||`帳號 #${row.actorId}`,time:formatTaipeiDateTime(new Date(row.occurredAt)),title:typeof name==='string'?name:`${module} #${row.entityId}`,changes,
     reason:own(modules,row.entityType)&&(row.entityType!=='User'||['role_change','activation_change'].includes(row.action))&&(row.entityType!=='Teacher'||row.action==='employment_change')&&typeof row.reason==='string'?row.reason:null,
-    requestId:row.requestId,limited:row.entityType!=='meeting'&&row.entityType!=='SchoolAnnouncement'}
+    requestId:row.requestId,limited:!['meeting','diary','SchoolAnnouncement'].includes(row.entityType)}
 }
 function createAuditQueryService({AuditLog,User,Sequelize}) {
   const {Op,fn,col,where:expression}=Sequelize
