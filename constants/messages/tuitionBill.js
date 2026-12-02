@@ -98,6 +98,7 @@ module.exports = Object.freeze({
     INVALID_BILL_AMOUNT: '帳單明細的金額需要核對。',
     DRAFT_TOTAL_MISMATCH: '草稿總額與明細合計不一致，請先核對。',
     DRAFT_COURSE_FEES_REQUIRE_REVIEW: '草稿的課程明細已變動或無法核對，請更新草稿後再試。',
+    ISSUED_COURSE_FEES_REQUIRE_REVIEW: common.ISSUED_COURSE_FEES_REQUIRE_REVIEW,
     NO_UNBILLED_COURSE_FEES: '本張課程費已出帳或不再適用，請核對後捨棄草稿。',
     SUPPLEMENT_REQUIRES_ISSUED_BILL: common.SUPPLEMENT_REQUIRES_ISSUED_BILL,
     DISCOUNT_REQUIRES_REVIEW: '草稿裡有帳單折扣需要核對，暫時不能出帳。',

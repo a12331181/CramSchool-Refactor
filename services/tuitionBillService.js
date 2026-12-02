@@ -4,7 +4,7 @@ const { isDeepStrictEqual } = require('node:util')
 
 const { Op, Transaction, UniqueConstraintError, ValidationError } = require('sequelize')
 
-const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
+const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionCourseClaim, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
 
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { canReleaseLeaveCredits, hasDependentLeaveCredits } = require('./leaveCreditProtection')
@@ -20,6 +20,8 @@ const { DRAFT_ADJUSTMENT_REMOVAL_REASONS, DRAFT_NON_BLOCKING_REVIEW_CODES } = re
 
 const { allocateTuitionDocumentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 const { getIssuedCourseFees, excludeIssuedCourseFees } = require('./tuitionCourseChargeService')
+const { buildCourseClaims } = require('./tuitionChargeRules')
+class CourseClaimConflict extends Error {}
 const paymentAllocationService = require('./tuitionPaymentAllocationService')
 const { getTuitionBillPaymentStatus, getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 const { getStudentTuitionPreview } = require('./tuitionPricingService')
@@ -574,6 +576,11 @@ async function voidUnpaidTuitionBill({ billId, billVersion, actorId, reason } = 
       })
     }
 
+    if (!fromDraft) {
+      await TuitionCourseClaim.update({ releasedAt: new Date() }, {
+        where: { TuitionBillId: bill.id, releasedAt: null }, transaction
+      })
+    }
     await bill.update({ status: TUITION_BILL_STATUS.VOID, version }, { transaction })
     await AuditLog.create({
       actorId,
@@ -937,6 +944,16 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
       }
     }
 
+    const claims = buildCourseClaims(bill, items)
+    if (!claims) return { ok: false, code: 'ISSUED_COURSE_FEES_REQUIRE_REVIEW' }
+    if (claims.length) {
+      try {
+        await TuitionCourseClaim.bulkCreate(claims, { transaction })
+      } catch (error) {
+        if (error instanceof UniqueConstraintError) throw new CourseClaimConflict()
+        throw error
+      }
+    }
     const issuedAt = new Date()
     const billNo = await allocateTuitionDocumentNo('bill', issuedAt, transaction)
     const version = bill.version + 1
@@ -967,6 +984,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
 
     return { ok: true, changed: true, billId: bill.id, billNo, issuedAt, version }
   }).catch(error => {
+    if (error instanceof CourseClaimConflict) return { ok: false, code: 'ISSUED_COURSE_FEES_REQUIRE_REVIEW' }
     if (error instanceof ReferenceNumberExhaustedError) return { ok: false, code: 'BILL_NUMBER_EXHAUSTED' }
     throw error
   })
