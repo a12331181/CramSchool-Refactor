@@ -6,7 +6,7 @@ const { meetingWhere, canEditMeeting } = require('../policies/recordAccess')
 const { isEnabled, isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
-const { participantIds, validMeeting, validReferences } = require('./meetingRules')
+const { participantIds, validMeeting, validReferences, attachmentPlan } = require('./meetingRules')
 const summary = ['id', 'date', 'subject']
 const { accountLabel } = require('../utils/accountLabel')
 const order = [['createdAt', 'DESC'], ['id', 'DESC']]
@@ -41,7 +41,7 @@ async function getMeetingAuthor(viewer) {
   const rows = await Teacher.findAll({ attributes: ['id', 'name'], raw: true, nest: true, where: { UserId: viewer.id }, include: [getTeacherAccountInclude()], limit: 2 })
   return rows.length === 1 ? rows[0] : isEffectiveAdmin(viewer) ? { id: null, name: viewer.name, User: { id:viewer.id, userNo:viewer.userNo } } : null
 }
-async function write({ viewer, meetingId, version, date, subject, content, attachments = [], richText = false, participants = '', replace = false, remove = false }) {
+async function write({ viewer, meetingId, version, date, subject, content, attachments = [], richText = false, participants = '', replace = false, removedAttachmentIds, remove = false }) {
   const creating = meetingId === undefined
   const id = creating ? null : readPositiveId(meetingId)
   const expected = creating ? 0 : readNonNegativeInt32(version)
@@ -60,10 +60,12 @@ async function write({ viewer, meetingId, version, date, subject, content, attac
     if (!creating && (!canEditMeeting(user, record, teacherId) || record.version !== expected || (remove && !isEffectiveAdmin(user)))) return false
     const oldFiles = creating ? [] : await RecordAttachment.findAll({ ...locked, attributes: ['id','mime'], where: { MeetingId: id, DiaryId: null, retiredAt: null }, order: [['id','ASC']], raw: true })
     const oldMembers = creating ? [] : await MeetingParticipant.findAll({ ...locked, where: { MeetingId: id }, raw: true })
+    let plan
     if (!remove) {
+      plan = attachmentPlan(oldFiles, attachments, { creating, replace, removedAttachmentIds })
       const newIds = ids.filter(id => !oldMembers.some(member => member.UserId === id))
       const users = newIds.length ? await User.findAll({ attributes: ['id'], where: { id: newIds, isActive: true }, transaction, raw: true }) : []
-      if (users.length !== newIds.length || attachments.length > 3 || (!creating && !replace && attachments.length) || !validReferences(content, richText, creating || replace ? attachments : oldFiles)) return false
+      if (users.length !== newIds.length || !plan || !validReferences(content, richText, plan.active)) return false
     }
     const before = record ? { ...record.get({ plain: true }), attachments: oldFiles.map(f=>f.id), participants: oldMembers.map(m=>m.UserId) } : null
     let saved = record
@@ -71,14 +73,15 @@ async function write({ viewer, meetingId, version, date, subject, content, attac
     else if (remove) await saved.update({ deletedAt: new Date(), version: expected + 1 }, { transaction })
     else {
       await saved.update({ ...values, version: expected + 1 }, { transaction })
-      if (replace) {
-        await RecordAttachment.update({ retiredAt: new Date() }, { where: { MeetingId: id, DiaryId: null, retiredAt: null }, transaction })
-        for (const file of attachments) await RecordAttachment.create({ ...file, MeetingId: id }, { transaction })
+      const retiredAt = new Date()
+      for (const file of plan.retired) {
+        await RecordAttachment.update({ retiredAt }, { where: { id: file.id, MeetingId: id, DiaryId: null, retiredAt: null }, transaction })
       }
+      for (const file of attachments) await RecordAttachment.create({ ...file, MeetingId: id }, { transaction })
       await MeetingParticipant.destroy({ where: { MeetingId: id }, transaction })
     }
     if (!remove) for (const UserId of ids) await MeetingParticipant.create({ MeetingId: saved.id, UserId }, { transaction })
-    const files = await RecordAttachment.findAll({ attributes: ['id'], where: { MeetingId: saved.id, DiaryId: null, retiredAt: null }, transaction, raw: true })
+    const files = await RecordAttachment.findAll({ attributes: ['id'], where: { MeetingId: saved.id, DiaryId: null, retiredAt: null }, order: [['id','ASC']], transaction, raw: true })
     await AuditLog.create({ actorId: user.id, entityType: 'meeting', entityId: saved.id, action: creating ? 'create' : remove ? 'delete' : 'update', before, after: { ...saved.get({ plain: true }), attachments: files.map(f=>f.id), participants: remove ? oldMembers.map(m=>m.UserId) : ids }, reason: null }, { transaction })
     return saved
   })

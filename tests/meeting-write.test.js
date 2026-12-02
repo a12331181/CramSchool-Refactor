@@ -7,7 +7,7 @@ function fixture(){
  Teacher:{findAll:async q=>q.where.UserId===1?[{id:7}]:q.where.UserId===2?[{id:8}]:[]},
  Meeting:{findByPk:async id=>meetings.find(m=>m.id===id)},
  MeetingParticipant:{findAll:async q=>members.filter(m=>m.MeetingId===q.where.MeetingId),destroy:async q=>{assert.equal(q.transaction,tx);for(let i=members.length-1;i>=0;i--)if(members[i].MeetingId===q.where.MeetingId)members.splice(i,1)},create:async(v,o)=>{assert.equal(o.transaction,tx);members.push(v)}},
- RecordAttachment:{findAll:async q=>files.filter(f=>f.MeetingId===q.where.MeetingId&&!f.retiredAt),update:async(v,o)=>{assert.equal(o.transaction,tx);files.filter(f=>f.MeetingId===o.where.MeetingId&&!f.retiredAt).forEach(f=>Object.assign(f,v))},create:async(v,o)=>{assert.equal(o.transaction,tx);files.push({id:files.length+1,...v})}},
+ RecordAttachment:{findAll:async q=>files.filter(f=>f.MeetingId===q.where.MeetingId&&!f.retiredAt),update:async(v,o)=>{assert.equal(o.transaction,tx);files.filter(f=>f.MeetingId===o.where.MeetingId&&!f.retiredAt&&(o.where.id===undefined||f.id===o.where.id)).forEach(f=>Object.assign(f,v))},create:async(v,o)=>{assert.equal(o.transaction,tx);files.push({id:files.length+1,...v})}},
  AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);audits.push(v)}}}
  const createSchoolRecord=async(model,values,attachments,transaction)=>{assert.equal(transaction,tx);const m=row({id:meetings.length+1,version:0,deletedAt:null,...values});meetings.push(m);for(const f of attachments)await models.RecordAttachment.create({...f,MeetingId:m.id},{transaction});return m}
  const file=require.resolve('../services/meetingService'),original=Module._load
@@ -43,4 +43,21 @@ test('existing inactive participants can remain or be removed, but cannot be new
  assert.ok(await service.updateMeeting(edit));assert.deepEqual(members,[{MeetingId:1,UserId:2}])
  assert.ok(await service.updateMeeting({...edit,version:'1',participants:''}));assert.deepEqual(members,[])
  assert.equal(await service.updateMeeting({...edit,version:'2',participants:'2'}),false)
+})
+
+test('selective removal retains attachment IDs, appends uploads and audits active order',async()=>{
+ const {service,actor,files,audits}=fixture()
+ const pdf={name:'notes.pdf',mime:'application/pdf',data:Buffer.from('%PDF-')}
+ await service.createMeeting({...input,viewer:actor,content:'[[圖片2]]',attachments:[pdf,image]})
+ const edit={...input,viewer:actor,meetingId:'1',version:'0',removedAttachmentIds:'1',attachments:[{...image,name:'new.png'}],content:'[[圖片1]] [[圖片2]]'}
+ for(const removedAttachmentIds of ['999','1,1','01',['1']])assert.equal(await service.updateMeeting({...edit,removedAttachmentIds}),false)
+ assert.equal(await service.updateMeeting({...edit,removedAttachmentIds:'',attachments:[image,image]}),false)
+ assert.equal(await service.updateMeeting({...edit,content:'[[圖片3]]'}),false)
+ assert.equal(audits.length,1)
+ assert.ok(await service.updateMeeting(edit))
+ assert.ok(files[0].retiredAt);assert.equal(files[1].retiredAt,undefined);assert.equal(files[2].retiredAt,undefined)
+ assert.deepEqual(audits[1].before.attachments,[1,2]);assert.deepEqual(audits[1].after.attachments,[2,3])
+ assert.equal(await service.updateMeeting({...edit,version:'1',attachments:[]}),false) // already retired ID
+ assert.ok(await service.updateMeeting({...edit,version:'1',removedAttachmentIds:'2,3',attachments:[],content:'無附件'}))
+ assert.ok(files.every(f=>f.retiredAt));assert.deepEqual(audits[2].after.attachments,[])
 })

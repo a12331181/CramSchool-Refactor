@@ -84,8 +84,8 @@ const meetingController = {
   updateMeeting: async (req, res) => {
     const attachments = await validateUploads(req.files)
     if (!attachments) return sendPageError(res, 400)
-    const { date, subject, content, version, participants, replace, format } = req.body ?? {}
-    const saved = await meetingService.updateMeeting({ viewer: req.user, meetingId: req.params.meetingId, date, subject, content, version, participants, replace: replace === '1', richText: format === 'simple', attachments })
+    const { date, subject, content, version, participants, replace, removedAttachmentIds, format } = req.body ?? {}
+    const saved = await meetingService.updateMeeting({ viewer: req.user, meetingId: req.params.meetingId, date, subject, content, version, participants, replace: replace === '1', removedAttachmentIds, richText: format === 'simple', attachments })
     if (!saved) return sendPageError(res, 409, '會議或表單已變更，或參與者／附件資料不合法。')
     return res.redirect(303, '/cramschool/meetings/' + saved.id)
   },
