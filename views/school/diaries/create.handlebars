@@ -1,28 +1,2 @@
 {{> workspace/page-heading}}
-
-<div class="ws-content">
-<p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
-<p class="text-muted">請選擇本人已結束的實際授課場次；同日多堂及獨立補課分開記錄。</p>
-<form class="ws-form" action="{{navHref @root "/cramschool/courses/" course.id "/diaries"}}" method="POST" enctype="multipart/form-data">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-  <div class="mb-3">
-    <label for="calendarId" class="form-label">實際課堂:</label>
-    <select class="form-select" id="calendarId" name="calendarId" required><option value="">選擇場次</option>{{#each course.sessions}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
-  </div>
-
-  <div class="mb-3">
-    <label for="subject" class="form-label">主題: </label>
-    <input type="text" class="form-control" id="subject" name="subject" placeholder="...輸入日誌主題" maxlength="40"
-        required>
-  </div>
-
-  <div class="mb-3">
-    <label for="content" class="form-label">內容: </label>
-    {{> workspace/record-editor}}
-    <textarea class="form-control" id="content" rows="3" name="content" placeholder="...輸入內容" required></textarea>
-  </div>
-
-  <button type="submit" class="btn btn-primary">送出</button>
-</form>
-<a href="{{navBack @root "/cramschool/courses/" course.id "/diaries"}}">返回列表</a>
-</div>
+{{> workspace/diary-form}}

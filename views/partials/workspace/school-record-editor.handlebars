@@ -5,7 +5,7 @@
       <button type="button" class="ws-btn" data-record-style="bold">粗體</button>
       <button type="button" class="ws-btn" data-record-style="list">項目清單</button>
     </div>
-    <textarea class="form-control" id="content" name="content" rows="8" required placeholder="輸入會議內容">{{meeting.content}}</textarea>
+    <textarea class="form-control" id="content" name="content" rows="8" required placeholder="{{editorPlaceholder}}">{{editorContent}}</textarea>
   </div>
   <div class="preview-field preview-image-tools">
     <label for="record-picture">內文圖片</label>
@@ -26,7 +26,7 @@
   <div class="preview-row"><button type="button" class="ws-btn" id="choose-attachment">選擇附件</button><span id="attachment-count" class="preview-muted" aria-live="polite"></span></div>
   <input type="file" id="attachment-picker" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" hidden>
   <input type="file" id="attachments" name="attachments" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" hidden>
-  <span class="preview-muted">可分次選取；點擊檔案後方 × 即可移除，修改會議時於儲存後生效。</span>
+  <span class="preview-muted">可分次選取；點擊檔案後方 × 即可移除，修改時於儲存後生效。</span>
   <span id="file-error" class="preview-danger" role="status"></span>
   <input type="hidden" name="format" value="simple">
 </div>

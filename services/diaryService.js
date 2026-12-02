@@ -9,8 +9,7 @@ const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { uniqueEndedSession } = require('../utils/legacyDiaryEligibility')
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
 const { accountLabel } = require('../utils/accountLabel')
-const { readReason } = require('../utils/accountLifecycle')
-const { validMeeting, validReferences } = require('./meetingRules')
+const { validMeeting, validReferences, attachmentPlan } = require('./meetingRules')
 const { canWriteSessionDiary } = require('./diaryRules')
 
 const summary = ['id', 'date', 'subject', 'CourseId', 'CalendarId', 'TeacherId', 'version']
@@ -101,14 +100,14 @@ async function getCreateDiaryFormData({ courseId, viewer }) {
   return { ...course, teacherLabel:teacherLabel(teacher), sessions: sessions.filter(s=>s.startAt instanceof Date && uniqueEndedSession([s],getTaipeiDate(s.startAt)) && !existing.some(d=>d.CalendarId===s.id || (d.CalendarId==null&&d.date===getTaipeiDate(s.startAt)))).map(s=>({id:s.id,label:`${formatTaipeiDateTime(s.startAt)} – ${formatTaipeiDateTime(s.endAt)}${s.sessionKind==='standalone_makeup'?'（獨立補課）':''}`})) }
 }
 
-async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subject, content, attachments = [], richText = false, reason, replace = false, remove = false }) {
+async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subject, content, attachments = [], richText = false, replace = false, removedAttachmentIds, remove = false }) {
   const id = readPositiveId(courseId)
   const creating = diaryId === undefined
   const sessionId = creating ? readPositiveId(calendarId) : null
   const entryId = creating ? null : readPositiveId(diaryId)
   const expected = creating ? 0 : readNonNegativeInt32(version)
   const scope = await getRecordScope(viewer)
-  if (!Number.isSafeInteger(id) || !scope || scope.admin || (creating ? !Number.isSafeInteger(sessionId) : (!Number.isSafeInteger(entryId) || !Number.isSafeInteger(expected) || expected>=2147483647 || !readReason(reason)))) return false
+  if (!Number.isSafeInteger(id) || !scope || scope.admin || (creating ? !Number.isSafeInteger(sessionId) : (!Number.isSafeInteger(entryId) || !Number.isSafeInteger(expected) || expected>=2147483647))) return false
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
@@ -125,20 +124,19 @@ async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subj
     if (creating && (await Diary.findOne({ ...locked, where: { CalendarId: session.id, deletedAt: null } }) || await Diary.findOne({ ...locked, where: { CourseId: id, TeacherId: current.teacherId, CalendarId: null, date, deletedAt: null } }))) return false
     const oldFiles = creating ? [] : await RecordAttachment.findAll({ ...locked, attributes: ['id','mime'], where: { DiaryId: entryId, MeetingId: null, retiredAt: null }, raw: true, order: [['id','ASC']] })
     const values = { date, subject, content, richText }
-    if (!remove && (!validMeeting(values) || attachments.length>3 || (!creating&&!replace&&attachments.length) || !validReferences(content,richText,creating||replace?attachments:oldFiles))) return false
+    const plan = remove ? null : attachmentPlan(oldFiles, attachments, { creating, replace, removedAttachmentIds })
+    if (!remove && (!validMeeting(values) || !plan || !validReferences(content,richText,plan.active))) return false
     const before = diary ? { ...diary.get({plain:true}), attachments:oldFiles.map(f=>f.id) } : null
     let saved = diary
     if (creating) saved=await createSchoolRecord(Diary,{...values,TeacherId:current.teacherId,CourseId:id,CalendarId:session.id},attachments,transaction)
     else if(remove) await saved.update({deletedAt:new Date(),version:expected+1},{transaction})
     else {
       await saved.update({...values,version:expected+1},{transaction})
-      if(replace){
-        await RecordAttachment.update({retiredAt:new Date()},{where:{DiaryId:entryId,MeetingId:null,retiredAt:null},transaction})
-        for(const file of attachments) await RecordAttachment.create({...file,DiaryId:entryId},{transaction})
-      }
+      if (plan.retired.length) await RecordAttachment.update({retiredAt:new Date()},{where:{id:plan.retired.map(file=>file.id),DiaryId:entryId,MeetingId:null,retiredAt:null},transaction})
+      for(const file of attachments) await RecordAttachment.create({...file,DiaryId:entryId},{transaction})
     }
-    const files=await RecordAttachment.findAll({attributes:['id'],where:{DiaryId:saved.id,MeetingId:null,retiredAt:null},transaction,raw:true})
-    await AuditLog.create({actorId:user.id,entityType:'diary',entityId:saved.id,action:creating?'create':remove?'delete':'update',before,after:{...saved.get({plain:true}),attachments:files.map(f=>f.id)},reason:creating?null:readReason(reason)},{transaction})
+    const files=await RecordAttachment.findAll({attributes:['id'],where:{DiaryId:saved.id,MeetingId:null,retiredAt:null},transaction,raw:true,order:[['id','ASC']]})
+    await AuditLog.create({actorId:user.id,entityType:'diary',entityId:saved.id,action:creating?'create':remove?'delete':'update',before,after:{...saved.get({plain:true}),attachments:files.map(f=>f.id)},reason:null},{transaction})
     return saved
   })
 }

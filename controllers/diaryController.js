@@ -101,7 +101,7 @@ const diaryController = {
   getEditDiaryPage: async (req,res) => {
     const diary=await diaryService.getDiaryDetails({...req.params,viewer:req.user})
     if(!diary?.canEdit)return sendPageError(res,404)
-    return res.render('school/diaries/edit',{diary,...await recordContents(diary,'diary',`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)})
+    return res.render('school/diaries/edit',{diary,course:diary.course,editing:true,...await recordContents(diary,'diary',`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)})
   },
   authorizeDiaryEdit: async(req,res,next)=>{
     const diary=await diaryService.getDiaryDetails({...req.params,viewer:req.user})
@@ -111,14 +111,14 @@ const diaryController = {
   updateDiary: async(req,res)=>{
     const attachments=await validateUploads(req.files)
     if(!attachments)return sendPageError(res,400)
-    const {subject,content,version,reason,replace,format}=req.body??{}
-    const diary=await diaryService.updateDiary({...req.params,viewer:req.user,subject,content,version,reason,replace:replace==='1',richText:format==='simple',attachments})
+    const {subject,content,version,replace,removedAttachmentIds,format}=req.body??{}
+    const diary=await diaryService.updateDiary({...req.params,viewer:req.user,subject,content,version,removedAttachmentIds,replace:replace==='1',richText:format==='simple',attachments})
     if(!diary)return sendPageError(res,409,'日誌或場次狀態已變更，或附件不合法。')
     return res.redirect(303,`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)
   },
   deleteDiary: async(req,res)=>{
     if(!req.params.courseId)return sendPageError(res,404)
-    if(!await diaryService.deleteDiary({...req.params,viewer:req.user,version:req.body?.version,reason:req.body?.reason}))return sendPageError(res,409)
+    if(!await diaryService.deleteDiary({...req.params,viewer:req.user,version:req.body?.version}))return sendPageError(res,409)
     return res.redirect(303,`/cramschool/courses/${req.params.courseId}/diaries`)
   }
 }

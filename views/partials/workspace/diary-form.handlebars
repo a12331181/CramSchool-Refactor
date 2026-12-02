@@ -1,0 +1,14 @@
+<div class="ws-content school-polish">
+<form class="ws-form preview-form preview-stack" method="POST" enctype="multipart/form-data" action="{{#if editing}}/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}/edit{{else}}{{navHref @root "/cramschool/courses/" course.id "/diaries"}}{{/if}}">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+  {{#if editing}}<input type="hidden" name="version" value="{{diary.version}}">{{/if}}
+  <div class="preview-grid">
+    <div class="preview-field"><label for="course-label">班級</label><input type="text" class="form-control" id="course-label" value="{{referenceLabel course.courseNo course.name}}" readonly></div>
+    <div class="preview-field"><label for="teacher-label">授課教師</label><input type="text" class="form-control" id="teacher-label" value="{{#if editing}}{{diary.teacherLabel}}{{else}}{{course.teacherLabel}}{{/if}}" readonly></div>
+  </div>
+  <div class="preview-field"><label for="calendarId">實際課堂</label>{{#if editing}}<input class="form-control" id="calendarId" value="{{diary.sessionLabel}}" readonly>{{else}}<select class="form-select" id="calendarId" name="calendarId" required><option value="">選擇場次</option>{{#each course.sessions}}<option value="{{id}}">{{label}}</option>{{/each}}</select><p class="preview-muted">請選擇本人已結束且尚未建立日誌的實際授課場次；同日多堂及獨立補課分開記錄。</p>{{/if}}</div>
+  <div class="preview-field"><label for="subject">主題</label><input type="text" class="form-control" id="subject" name="subject" value="{{diary.subject}}" placeholder="輸入日誌主題" maxlength="40" required></div>
+  {{> workspace/school-record-editor editorContent=diary.content editorPlaceholder="輸入日誌內容"}}
+  <div class="ws-form-actions">{{#if editing}}{{> workspace/action-button label="保存修改" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出" primary=true submit=true}}{{/if}}{{> workspace/action-link href=(navBack @root "/cramschool/courses/" course.id "/diaries") label="取消"}}</div>
+</form>
+</div>

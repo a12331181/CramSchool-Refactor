@@ -8,7 +8,7 @@
   </div>
   <div class="preview-field"><label for="subject">主題</label><input type="text" class="form-control" id="subject" name="subject" value="{{meeting.subject}}" placeholder="輸入開會主題" maxlength="40" required></div>
   {{> workspace/meeting-participants}}
-  {{> workspace/meeting-editor}}
+  {{> workspace/school-record-editor editorContent=meeting.content editorPlaceholder="輸入會議內容"}}
   <div class="ws-form-actions">{{#if editing}}{{> workspace/action-button label="保存修改" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出" primary=true submit=true}}{{/if}}
     {{> workspace/action-link href=(navBack @root "/cramschool/meetings") label="取消"}}
   </div>
