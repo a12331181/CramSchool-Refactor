@@ -59,7 +59,7 @@ function load(name, models, deps = {}) {
   const Op = Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k => [k, Symbol(k)]))
   Module._load = function (request, parent, ...rest) {
     if (request === 'sequelize') return { Op }
-    if (parent?.filename === file) { if (request === '../models') return models; if (Object.hasOwn(deps, request)) return deps[request] }
+    if (parent?.filename === file) { if (request === '../models') return { SessionEnrollmentGrant: { findAll: async () => [] }, ...models }; if (Object.hasOwn(deps, request)) return deps[request] }
     return original.call(this, request, parent, ...rest)
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
@@ -126,4 +126,51 @@ test('standalone attendance roster never reads anchor enrollment',async()=>{
  const session={id:5,CourseId:1,TeacherId:8,sessionKind:'standalone_makeup',startAt:time('16:00'),endAt:time('17:00'),status:'scheduled',Teacher:{UserId:9},Course:{id:1,isActive:true}}
  const {getAttendanceRoster}=load('attendanceService',{User:{findByPk:async()=>({id:9,isAdmin:true,isActive:true})},Calendar:{findOne:async()=>session},Course:{},Teacher:{},Enrollment:{findAll:async()=>{throw Error('anchor enrollment must not be loaded')}},Student:{findAll:async()=>[{id:2}]},MakeupLesson:{findAll:async()=>[{id:3,AttendId:4,state:'scheduled',version:1,Attend:{StudentId:2,status:'excused'}}]},MakeupAttempt:{findAll:async()=>[]},Attend:{findAll:async()=>[]}},{'./teacherService':{}})
  const result=await getAttendanceRoster({courseId:1,calendarId:5,userId:9});assert.equal(result.standaloneMakeup,true);assert.deepEqual(result.students,[]);assert.equal(result.makeups[0].id,2)
+})
+
+test('single-session grant is shared by pricing, formal roster and student timetable without altering enrollment time', async () => {
+  const enrollment = row({StudentId:2, CourseId:1, startsAt:time('16:15')})
+  const first = {id:5,CourseId:1,TeacherId:8,version:0,startAt:time('16:00'),endAt:time('17:00'),status:'scheduled',sessionKind:'regular',Teacher:{UserId:9},Course:{id:1,name:'A',isActive:true}}
+  const second = {...first,id:6,startAt:time('17:00'),endAt:time('18:00')}
+  const grant = {id:7,CalendarId:5,CourseId:1,StudentId:2,EnrollmentId:1,calendarVersion:0,startAt:first.startAt,endAt:first.endAt,Enrollment:enrollment}
+  const common = {Enrollment:{findAll:async()=>[enrollment]},SessionEnrollmentGrant:{findAll:async()=>[grant]},Attend:{findAll:async()=>[]}}
+  const pricing = load('tuitionPricingService',{...common,sequelize:{options:{timezone:'+00:00'}},Course:{findByPk:async()=>({id:1,type:'依堂數計費',price:500})},Calendar:{findAll:async()=>[first,second],count:async()=>0}})
+  const preview = await pricing.getTuitionPreview({courseId:1,studentId:2,billingMonth:'2026-12'})
+  assert.equal(preview.ok,true); assert.equal(preview.baseAmount,1000); assert.deepEqual(preview.calendars.map(c=>[c.id,c.sessionGrantId]),[[5,7],[6,undefined]])
+  const attendance = load('attendanceService',{...common,User:{findByPk:async()=>({id:9,isAdmin:true,isActive:true})},Calendar:{findOne:async()=>first},Course:{},Teacher:{},Student:{findAll:async()=>[{id:2}]},MakeupLesson:{findAll:async()=>[]}}, {'./teacherService':{}})
+  const roster = await attendance.getAttendanceRoster({courseId:1,calendarId:5,userId:9})
+  assert.equal(roster.students[0].id,2); assert.equal(roster.students[0].sessionGrantId,7); assert.equal(roster.students[0].needsEnrollmentReview,false)
+  const timetable = load('timetableService',{...common,Calendar:{findAll:async q=>q.where.date?[]:[first,second]},Course:{},Classroom:{},Teacher:{},Student:{}},{'./makeupService':{getStudentMakeupIds:async()=>new Set()}})
+  assert.deepEqual((await timetable.getSchedule({day,mode:'day',studentId:2})).sessions.map(c=>c.id),[5,6])
+  assert.equal(enrollment.startsAt.getTime(),time('16:15').getTime()); assert.equal(enrollment.sessionGrantId,undefined)
+  const {mergeSessionGrants}=require('../services/sessionEnrollmentGrantRules')
+  const {rosterKey}=require('../services/rosterVersion')
+  const merged=mergeSessionGrants([enrollment],[grant],first)
+  assert.notEqual(rosterKey(first,2,merged,[]),rosterKey(first,2,[enrollment],[]))
+  assert.equal(state(mergeSessionGrants([enrollment],[grant],{...first,version:1})[0],first.startAt),'review')
+  assert.equal(state(mergeSessionGrants([enrollment],[grant],{...first,sessionKind:'standalone_makeup'})[0],first.startAt),'outside')
+})
+
+test('admin grant requires real enrollment, atomic audit and no issued bill or unresolved completed attendance', async () => {
+  const date='2026-11-20', start=at(date+'T16:00'), end=at(date+'T17:00')
+  const session={id:5,CourseId:1,TeacherId:8,version:0,startAt:start,endAt:end,status:'scheduled',sessionKind:'regular'}
+  const enrollment=row({StudentId:2,CourseId:1,startsOn:date,startsAt:at(date+'T16:15')})
+  const tx={LOCK:{UPDATE:'UPDATE'}}, calls=[];let issued=false, existing=null, active=true, authorized=true, other=[]
+  const service=load('sessionEnrollmentGrantService',{
+    sequelize:{options:{timezone:'+00:00'},transaction:fn=>fn(tx),query:async(sql,options)=>{assert.equal(options.transaction,tx);calls.push('lock');return [[{id:1}]]}},
+    User:{findByPk:async()=>({id:9,isActive:true,isAdmin:authorized,sessionVersion:1})}, Student:{findByPk:async()=>({id:2,status:1})}, Course:{findByPk:async()=>({id:1,isActive:active})},
+    Calendar:{findByPk:async()=>session,findAll:async()=>other}, Enrollment:{findByPk:async()=>enrollment,findAll:async()=>[enrollment]},
+    SessionEnrollmentGrant:{findAll:async()=>[],findOne:async()=>existing,create:async(data,options)=>{assert.equal(options.transaction,tx);calls.push('grant');existing={...data,id:7};return existing}},
+    Attend:{findOne:async()=>null},MakeupLesson:{findAll:async()=>[]},MakeupAttempt:{findOne:async()=>null},TuitionBill:{findOne:async()=>issued?{id:8}:null},
+    AuditLog:{create:async(data,options)=>{assert.equal(options.transaction,tx);assert.equal(data.entityId,7);assert.equal(data.reason,'確認本堂實際參與');calls.push('audit')}}
+  })
+  const params={courseId:1,calendarId:5,studentId:2,enrollmentId:1,actorId:9,actorSessionVersion:1,calendarVersion:0,calendarStartAt:start.toISOString(),calendarEndAt:end.toISOString(),reason:'確認本堂實際參與'}
+  issued=true;assert.equal((await service.grantSessionEligibility(params)).code,'BILL_ALREADY_ISSUED');issued=false
+  session.status='completed';assert.equal((await service.grantSessionEligibility(params)).code,'SOURCE_REQUIRES_REVIEW');session.status='scheduled'
+  active=false;assert.equal((await service.grantSessionEligibility(params)).code,'SESSION_UNAVAILABLE');active=true
+  authorized=false;assert.equal((await service.grantSessionEligibility(params)).code,'FORBIDDEN');authorized=true
+  other=[{...session,id:6,startAt:at(date+'T16:30'),endAt:at(date+'T17:30')}];assert.equal((await service.grantSessionEligibility(params)).code,'STUDENT_CONFLICT');other=[]
+  assert.deepEqual(await service.grantSessionEligibility(params),{ok:true,grantId:7})
+  assert.deepEqual(calls.slice(-3),['lock','grant','audit']);assert.equal(existing.EnrollmentId,1);assert.equal(enrollment.startsAt.getTime(),at(date+'T16:15').getTime())
+  assert.equal((await service.grantSessionEligibility(params)).code,'GRANT_EXISTS')
 })

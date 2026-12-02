@@ -38,7 +38,7 @@ test('started assignments cannot be rewritten and completion waits until end plu
 })
 test('resource scope rechecks actual session status, teacher and exact enrollment before granting personal data', async () => {
   const session = { ...formal }; const viewer = { id: 5, isActive: true, isAdmin: false }
-  const scope = createResourceScope({ Op: { ne: Symbol(), gt: Symbol() }, Teacher: { findAll: async () => [{ id: 7 }] }, Course: { findAll: async () => [] },
+  const scope = createResourceScope({ SessionEnrollmentGrant:{findAll:async()=>[]}, Op: { ne: Symbol(), gt: Symbol() }, Teacher: { findAll: async () => [{ id: 7 }] }, Course: { findAll: async () => [] },
     Calendar: { findAll: async () => [session] }, Enrollment: { findAll: async () => [
       { CourseId: 3, StudentId: 2, startsOn: '2026-12-01', startsAt: shift(startAt, -10), endsOn: null, status: 'active' },
       { CourseId: 3, StudentId: 3, startsOn: '2026-12-01', startsAt: shift(startAt, 10), endsOn: null, status: 'active' }
@@ -53,29 +53,31 @@ function load(name, models, deps = {}) {
   const Op = Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k => [k, Symbol(k)]))
   Module._load = function (request, parent, ...rest) {
     if (request === 'sequelize') return { Op, col: x => x, fn: () => ({}), where: () => ({}), literal: x => x, UniqueConstraintError: class extends Error {} }
-    if (parent?.filename === file) { if (request === '../models') return models; if (Object.hasOwn(deps, request)) return deps[request] }
+    if (parent?.filename === file) { if (request === '../models') return { SessionEnrollmentGrant: { findAll: async () => [] }, ...models }; if (Object.hasOwn(deps, request)) return deps[request] }
     return original.call(this, request, parent, ...rest)
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
-function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false, standalone=false } = {}) {
+function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false, standalone=false, grant=false } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }, now = new Date()
   const begin = shift(now, phase === 'late' ? -180 : -15), end = shift(begin, 60)
   const session = { ...formal, startAt: begin, endAt: end, status, Course: { id: 3, isActive: courseActive }, Teacher: { UserId: 5 } }
   if(standalone)session.sessionKind='standalone_makeup'
-  const period = { id: 12, StudentId: 2, startsOn: getTaipeiDate(shift(begin, lateJoin ? 1 : -10)), startsAt: shift(begin, lateJoin ? 1 : -10), endsOn: null, status: 'active' }
+  const period = { id: 12, CourseId: 3, StudentId: 2, startsOn: getTaipeiDate(shift(begin, lateJoin ? 1 : -10)), startsAt: shift(begin, lateJoin ? 1 : -10), endsOn: null, status: 'active' }
+  const grants = grant ? [{id:7, CalendarId:8, CourseId:3, StudentId:2, EnrollmentId:12, calendarVersion:0, startAt:begin,endAt:end,Enrollment:period}] : []
   const attend = { id: 9, StudentId: 2, EnrollmentId: 12, status: 'absent', reason: '', version: 0, isAttend: false, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]); Object.assign(attend, v) } }
   const service = load('attendanceService', {
     sequelize: { transaction: fn => fn(tx), query: async (sql, o) => { assert.equal(o.transaction, tx); calls.push('lock'); return [[{ id: 1 }]] } },
     User: { findByPk: async (id, q) => { if (q.transaction) { assert.equal(q.lock, 'UPDATE'); calls.push('user') } return { id, isAdmin, isActive: active, sessionVersion: version } } },
     Teacher: { findAll: async q => { calls.push('teacher'); return [{ id: teacherId }] } }, Course: { findByPk: async () => ({ isActive: courseActive }) },
     Calendar: { findOne: async q => { calls.push(['calendar', q.where]); return session } }, Student: { findByPk: async () => ({ id: 2 }), findAll: async q => q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]].map(id => ({ id })) },
+    SessionEnrollmentGrant: {findAll:async()=>grants},
     Enrollment: { findAll: async () => [period, { ...period, id: 13, StudentId: 3, startsOn: null, startsAt: null }].filter(r => r.StudentId === 2) },
     Attend: { findOne: async q => q.where.id || existing ? attend : null, findAll: async () => [attend], create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['create', v]); return { id: 9 } } },
     MakeupLesson: {findOne:async()=>compensation.makeup,findAll:async()=>compensation.roster??[]}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {} })
-  const rosterKey = require('../services/rosterVersion').rosterKey(session, 2, [period], compensation.roster ?? [])
+  const rosterKey = require('../services/rosterVersion').rosterKey(session, 2, require('../services/sessionEnrollmentGrantRules').mergeSessionGrants([period], grants, session), compensation.roster ?? [])
   const input = { rosterKey, courseId: 3, calendarId: 8, studentId: 2, userId: 5, sessionVersion: 3, calendarStartAt: begin.toISOString(), calendarEndAt: end.toISOString(), status: 'present' }
   return { service, calls, roster: () => service.getAttendanceRoster({courseId:3,calendarId:8,userId:5}), record: extra => service.recordAttendance({ ...input, ...extra }), update: extra => service.updateAttendance({ ...input, attendId: 9, attendVersion: 0, correctionReason: '核對後更正', ...extra }) }
 }
@@ -199,3 +201,23 @@ test('standalone ordinary attendance writes and ordinary session move cannot byp
     const g=attendanceFixture({isAdmin:true}); assert.equal((await g.update({rosterKey})).code,'ROSTER_CHANGED'); assert.ok(!g.calls.some(c=>c[0]==='update'))
   }
  })
+
+test('single-session grant provides substitute personal access only during the actual assignment', async () => {
+  const session={...formal,sessionKind:'regular'}
+  const enrollment={id:12,CourseId:3,StudentId:3,startsOn:'2026-12-01',startsAt:shift(startAt,10),endsOn:null,status:'active'}
+  const grant={id:1,CalendarId:8,CourseId:3,StudentId:3,EnrollmentId:12,calendarVersion:0,startAt,endAt,Enrollment:enrollment}
+  const viewer={id:5,isActive:true,isAdmin:false}
+  const scope=createResourceScope({Op:{ne:Symbol(),gt:Symbol(),in:Symbol()},Teacher:{findAll:async()=>[{id:7}]},Course:{findAll:async()=>[]},
+    Calendar:{findAll:async()=>[session]},Enrollment:{findAll:async()=>[enrollment]},SessionEnrollmentGrant:{findAll:async()=>[grant]},
+    MakeupLesson:{findAll:async()=>[]},Student:{findAll:async q=>q.where.id.map(id=>({id}))}})
+  assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[3])
+  assert.deepEqual(studentIds(await scope(viewer,endAt)),[])
+  session.version=1;assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[])
+  session.version=0;session.TeacherId=6;assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[])
+})
+
+test('actual teacher may record a granted session using the real enrollment id', async () => {
+  const f = attendanceFixture({lateJoin:true,grant:true})
+  assert.equal((await f.record()).created,true)
+  assert.equal(f.calls.find(c=>c[0]==="create")[1].EnrollmentId,12)
+})

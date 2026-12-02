@@ -16,6 +16,22 @@
 </p>
 {{/if}}
 
+{{#if canGrantEligibility}}
+<details class="ws-sheet mb-3"><summary>管理員：核准本堂特殊選課資格</summary>
+  <p>限已開始的正式課堂及同月真實選課。已正式出帳、補償或來源不明者不能直接核准。請先核對學生與選課 ID；原選退課時間不會修改。</p>
+  <form method="post" action="/cramschool/attend/courses/{{course.id}}/calendar/{{calendar.id}}/eligibility" class="ws-schedule-filters">
+    <input type="hidden" name="_csrf" value="{{csrfToken}}">
+    <input type="hidden" name="calendarVersion" value="{{calendar.version}}">
+    <input type="hidden" name="calendarStartAt" value="{{calendarStartAt}}">
+    <input type="hidden" name="calendarEndAt" value="{{calendarEndAt}}">
+    <label>學生 ID<input name="studentId" inputmode="numeric" class="form-control" required></label>
+    <label>既有選課 ID<input name="enrollmentId" inputmode="numeric" class="form-control" required></label>
+    <label>核對原因<input name="reason" maxlength="255" class="form-control" required></label>
+    <button class="btn btn-outline-primary">核准本堂資格</button>
+  </form>
+</details>
+{{/if}}
+
 {{#if makeupReviewCount}}<p class="alert alert-warning">補課資格待核對：{{makeupReviewCount}} 項（含重複資格或歷史異常）。</p>{{/if}}
 {{#if makeups}}<section class="ws-sheet mb-3"><h2>本堂補課學生</h2>
 <p>已安排補課 {{makeupPendingCount}} 位；實際出席須獨立點名，不新增普通選課。</p><ul>
@@ -68,6 +84,7 @@
       <th scope="row" class="ws-cell-title" data-label="姓名">{{this.name}}</th>
       <td data-label="點名結果">
         {{this.attendText}}
+        {{#if this.sessionGrantId}}<small class="d-block text-muted">人工核准資格 #{{this.sessionGrantId}}</small>{{/if}}
         {{#if this.needsEnrollmentReview}}<small class="d-block text-muted">選課待核對</small>{{/if}}
       </td>
       <td data-label="原因／備註">

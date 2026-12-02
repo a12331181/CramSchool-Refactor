@@ -13,7 +13,7 @@ function fixture({ standalone=false, teachers = [{ id: 7 }], sessions = [
   const calls = []
   const rows = [enroll(1, 21), enroll(1, 22, { startsOn: '2026-11-27' }), enroll(1, 23, { startsOn: null }),
     enroll(1, 24, { endsOn: '2026-11-26', status: 'ended' }), enroll(2, 31), enroll(2, 32), enroll(3, 41), enroll(4, 51)]
-  const get = createResourceScope({ Op,
+  const get = createResourceScope({ Op, SessionEnrollmentGrant:{findAll:async()=>[]},
     Teacher: { async findAll(q) { calls.push('teacher'); assert.equal(q.where.UserId, viewer.id); assert.equal(q.limit, 2); return teachers } },
     Course: { async findAll(q) { assert.equal(q.where.TeacherId, 7); return [{ id: 1, isActive: true }, { id: 4, isActive: false }] } },
     Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt], now); assert.equal(q.include[0].where.isActive, true); return sessions } },

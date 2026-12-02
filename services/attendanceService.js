@@ -5,8 +5,9 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { Op, col } = require('sequelize')
 const { isWritableVersion } = require('../utils/writeRequest')
 
-const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
+const { User, Course, Teacher, Calendar, Enrollment, SessionEnrollmentGrant, Student, Attend, AuditLog, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
+const { loadSessionEnrollments } = require('./sessionEnrollmentGrantRules')
 const { rosterKey } = require('./rosterVersion')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { resolutionVersion } = require('./makeupAttemptRules')
@@ -16,7 +17,7 @@ const { readCompensation } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 
-const { getCandidateEnrollmentWhere, getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
 const { getTeacherAccountInclude } = require('./teacherService')
 const { isEnabled, isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { attendancePermissions, validSession } = require('../policies/sessionAccess')
@@ -155,14 +156,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 
   const calendarDate = getTaipeiDate(calendar.startAt)
 
-  const enrollments = isStandaloneMakeup(calendar) ? [] : await Enrollment.findAll({
-    attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
-    where: {
-      CourseId: courseId,
-      ...getCandidateEnrollmentWhere(calendar.startAt, Op)
-    },
-    raw: true
-  })
+  const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, calendar)
 
   const attends = await Attend.findAll({
     attributes: ['id', 'StudentId', 'EnrollmentId', 'status', 'reason', 'version'],
@@ -205,6 +199,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     course: calendar.Course,
     isAdmin: viewer.isAdmin,
     calendarDate,
+    canGrantEligibility: viewer.isAdmin && !isStandaloneMakeup(calendar) && Number(calendar.Course.isActive) === 1 && calendar.startAt <= new Date(),
     pendingCount: formalRows.filter(row => !row.canMarkFormal).length,
     makeupPendingCount: makeupEntries.filter(row => row.makeups.some(m => m.state === 'scheduled')).length,
     makeupReviewCount: viewer.isAdmin ? makeupEntries.filter(row => row.makeupReview).length + roster.orphanCount : makeupEntries.filter(row => row.makeupReview).length,
@@ -222,7 +217,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     students: students.filter(student => rowById.has(student.id)).map(student => {
       const row = rowById.get(student.id)
       return { ...student, rosterKey: rosterKey(calendar, student.id, row.candidates, makeupRows), needsEnrollmentReview: !row.canMarkFormal, hasAttend: Boolean(row.attend),
-        attendStatus: row.attend?.status ?? null, attendReason: row.attend?.reason ?? '',
+        sessionGrantId: row.formalEnrollment?.sessionGrantId ?? null, attendStatus: row.attend?.status ?? null, attendReason: row.attend?.reason ?? '',
         attendId: row.attend?.id ?? null, attendVersion: row.attend?.version ?? null }
     })
   }
@@ -289,15 +284,7 @@ async function recordAttendance({
     })
 
 
-    const enrollments = await Enrollment.findAll({
-      ...locked,
-      attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
-      where: {
-        StudentId: studentId,
-        CourseId: courseId,
-        ...getCandidateEnrollmentWhere(calendar.startAt, Op)
-      }
-    })
+    const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, calendar, { studentId, ...locked })
 
     const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
     const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
@@ -412,11 +399,8 @@ async function updateAttendance({
       return { ok: false, code: 'VERSION_CONFLICT' }
     }
 
-    const enrollments = await Enrollment.findAll({
-      ...locked,
-      attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
-      where: { StudentId: studentId, CourseId: courseId, ...getCandidateEnrollmentWhere(calendar.startAt, Op) }
-    })
+    const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, calendar, { studentId, ...locked })
+
     const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
     const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
     if (makeups.some(m => !m.Attend?.StudentId || m.Attend.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }

@@ -3,13 +3,14 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Student, Course, Enrollment, Calendar, Attend, LegacyTuition, TuitionBill, sequelize} = require('../models')
+const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, sequelize} = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
+const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
 const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS, assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
@@ -379,7 +380,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
 
   const [calendars, enrollments] = await Promise.all([
     Calendar.findAll({
-      attributes: ['id', 'startAt', 'endAt', 'status', 'content'],
+      attributes: ['id', 'CourseId', 'version', 'sessionKind', 'startAt', 'endAt', 'status', 'content'],
       where: {
         CourseId: courseId,
         sessionKind: 'regular',
@@ -396,7 +397,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
       order: [['startAt', 'DESC'], ['id', 'DESC']]
     }),
     Enrollment.findAll({
-      attributes: ENROLLMENT_PERIOD_FIELDS,
+      attributes: ['id', 'StudentId', 'CourseId', ...ENROLLMENT_PERIOD_FIELDS],
       where: {
         CourseId: courseId,
         StudentId: studentId,
@@ -406,10 +407,12 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     })
   ])
 
+  const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId})
   const now = Date.now()
   const attends = []
   for (const calendar of calendars) {
-    const { id, startAt, endAt, status: sessionStatus, content, Attends } = calendar.get({ plain: true })
+    const plain = calendar.get({ plain: true })
+    const { id, startAt, endAt, status: sessionStatus, content, Attends } = plain
     if (
       !(startAt instanceof Date) || !Number.isFinite(startAt.getTime()) ||
       !(endAt instanceof Date) || !Number.isFinite(endAt.getTime()) ||
@@ -421,7 +424,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     if (!attend) {
       if (isCancelled || endAt.getTime() > now) continue
 
-      if (!getConfirmedSessionEnrollment(enrollments, startAt)) continue
+      if (!getConfirmedSessionEnrollment(mergeSessionGrants(enrollments,grants,plain), startAt)) continue
     }
 
     attends.push({

@@ -3,7 +3,7 @@ const { REGULAR, isStandaloneMakeup } = require('../utils/sessionKind')
 
 const { Op } = require('sequelize')
 
-const { Attend, Calendar, Course, Enrollment, Student, sequelize } = require('../models')
+const { Attend, Calendar, Course, Enrollment, SessionEnrollmentGrant, Student, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const { COURSE_TYPES, COURSE_PRICING_FIELDS, MAX_COURSE_PRICE } = require('../constants/courseOptions')
@@ -11,7 +11,8 @@ const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 
 const { parseTaipeiDateTime, getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
-const { getMonthEnrollmentState, getSessionEnrollmentState, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { getMonthEnrollmentState, candidateEnrollments, getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
 const getTuitionEnrollmentStateForMonth = getMonthEnrollmentState
 
 async function getTuitionEnrollmentsForMonth({ courseId, studentId, billingMonth } = {}, transaction) {
@@ -23,7 +24,7 @@ async function getTuitionEnrollmentsForMonth({ courseId, studentId, billingMonth
   if (!range) return { ok: false, code: 'INVALID_BILLING_MONTH' }
 
   const rows = await Enrollment.findAll({
-    attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
+    attributes: ['id', 'StudentId', 'CourseId', ...ENROLLMENT_PERIOD_FIELDS],
     where: { CourseId: courseId, StudentId: studentId },
     raw: true,
     transaction
@@ -78,7 +79,7 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
   const { monthStartAt, nextMonthStartAt, enrollments } = result
 
   const rows = await Calendar.findAll({
-    attributes: ['id', 'startAt', 'endAt', 'status', 'sessionKind'],
+    attributes: ['id', 'CourseId', 'version', 'startAt', 'endAt', 'status', 'sessionKind'],
     where: {
       CourseId: courseId,
       sessionKind: REGULAR,
@@ -95,6 +96,7 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
     transaction
   })
 
+  const grants = await loadSessionGrantRows({ SessionEnrollmentGrant, Enrollment }, Op, rows.map(row => row.id), { studentId, transaction })
   const calendars = []
 
   for (const calendar of rows) {
@@ -114,22 +116,17 @@ async function getTuitionCalendars({ courseId, studentId, billingMonth } = {}, t
     }
 
     const calendarDate = getTaipeiDate(calendar.startAt)
-    const matched = enrollments.filter(row => getSessionEnrollmentState(row, calendar.startAt) === 'eligible')
-
-    if (matched.length === 0) continue
-
-    if (matched.length > 1) {
-      return {
-        ok: false,
-        code: 'ENROLLMENT_UNCONFIRMED',
-        calendarId: calendar.id
-      }
-    }
+    const projected = mergeSessionGrants(enrollments, grants, calendar)
+    const candidates = candidateEnrollments(projected, calendar.startAt)
+    if (!candidates.length) continue
+    const matched = getConfirmedSessionEnrollment(candidates, calendar.startAt)
+    if (!matched) return { ok:false, code:'ENROLLMENT_UNCONFIRMED', calendarId:calendar.id }
 
     calendars.push({
       ...calendar,
       calendarDate,
-      enrollmentId: matched[0].id
+      enrollmentId: matched.id,
+      ...(matched.sessionGrantId && { sessionGrantId: matched.sessionGrantId })
     })
   }
 

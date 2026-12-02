@@ -15,7 +15,7 @@ const {
   Student,
   MakeupLesson, MakeupAttempt,
   TuitionBillItem,
-  TuitionLeaveReview, User, AuditLog, Enrollment
+  TuitionLeaveReview, User, AuditLog, Enrollment, SessionEnrollmentGrant
 } = require('../models')
 
 const { isEffectiveAdmin, isEnabled, readReason } = require('../utils/accountLifecycle')
@@ -25,7 +25,7 @@ const { rosterKey } = require('./rosterVersion')
 const { digestOrderedRequest } = require('../utils/writeRequest')
 const { confirmationAccepted } = require('../utils/scheduleConflictConfirmation')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
-const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
+const { loadSessionEnrollments } = require('./sessionEnrollmentGrantRules')
 const { validEvidence, attemptData, getActiveAttempt, validVersion, statuses, validResolvedEvidence, outcome } = require('./makeupAttemptRules')
 const { isMakeupSource } = require('./makeupEligibility')
 const { STATES } = require('../constants/makeup')
@@ -157,7 +157,7 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
     const compensation = await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, a, transaction, { makeup: current })
     if (state !== 'closed' && compensation.creditReserved) return false
     if (state !== 'closed') {
-      const sourceEnrollments = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: a.StudentId, CourseId: original.CourseId, ...getCandidateEnrollmentWhere(original.startAt, Op) } })
+      const sourceEnrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, original, { studentId:a.StudentId, ...lock })
       const source = resolveSessionRoster({ enrollments: sourceEnrollments, attends: [a], startAt: original.startAt }).entries[0]
       if (!source?.canMarkFormal) return false
     }
@@ -181,7 +181,7 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
         const room=await Classroom.findByPk(dest.ClassroomId,lock)
         if (teacher?.status!==1 || room?.isActive!==true || await TeacherLeaveRequest.findOne({...lock,where:{TeacherId:dest.TeacherId,status:'approved',...overlapWhere(Op,dest)}})) return false
       }
-      const enrollments = isStandaloneMakeup(dest) ? [] : await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: a.StudentId, CourseId: dest.CourseId, ...getCandidateEnrollmentWhere(dest.startAt, Op) } })
+      const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, dest, { studentId:a.StudentId, ...lock })
       const targetAttends = id ? await Attend.findAll({ ...lock, raw: true, where: { CalendarId: id, StudentId: a.StudentId } }) : []
       const linked = await loadSessionMakeups({ MakeupLesson, Attend }, id, Op, transaction)
       const targetRoster = resolveSessionRoster({ enrollments, attends: targetAttends, makeups: linked.filter(m => m.AttendId !== a.id && m.Attend?.StudentId === a.StudentId), startAt: dest.startAt })
@@ -190,7 +190,7 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
       const overlaps = await Calendar.findAll({ ...lock, raw:true, where:{...(id?{id:{[Op.ne]:id}}:{}),status:{[Op.in]:['scheduled','completed']},...overlapWhere(Op,dest)} })
       const conflicts = []
       for (const other of overlaps) {
-        const periods = isStandaloneMakeup(other) ? [] : await Enrollment.findAll({ ...lock, raw:true, where:{StudentId:a.StudentId,CourseId:other.CourseId,...getCandidateEnrollmentWhere(other.startAt,Op)} })
+        const periods = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, other, { studentId:a.StudentId, ...lock })
         const assignments = await loadSessionMakeups({MakeupLesson,Attend},other.id,Op,transaction)
         if (assignments.some(m => !m.Attend?.StudentId)) return false
         const linked = assignments.filter(m => m.AttendId !== a.id && m.Attend.StudentId === a.StudentId)
@@ -258,11 +258,11 @@ async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, 
     const original=await Calendar.findByPk(source.CalendarId,lock)
     const originalCourse=original&&await Course.findByPk(original.CourseId,lock)
     if (!validSession(original)||isStandaloneMakeup(original)||!['scheduled','completed'].includes(original.status)||original.endAt>target.startAt||Number(originalCourse?.isActive)!==1) return false
-    const sourceEnrollments=await Enrollment.findAll({...lock,raw:true,where:{StudentId:source.StudentId,CourseId:original.CourseId,...getCandidateEnrollmentWhere(original.startAt,Op)}})
+    const sourceEnrollments=await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, original, { studentId:source.StudentId, ...lock })
     if (!resolveSessionRoster({enrollments:sourceEnrollments,attends:[source],startAt:original.startAt}).entries[0]?.canMarkFormal) return false
     const compensation=await readCompensation({MakeupLesson,TuitionLeaveReview,TuitionBillItem},source,transaction,{makeup:lesson})
     if (compensation.creditReserved) return false
-    const enrollments=isStandaloneMakeup(target)?[]:await Enrollment.findAll({...lock,raw:true,where:{StudentId:source.StudentId,CourseId:target.CourseId,...getCandidateEnrollmentWhere(target.startAt,Op)}})
+    const enrollments=await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, target, { studentId:source.StudentId, ...lock })
     const attends=await Attend.findAll({...lock,raw:true,where:{CalendarId:calendarId,StudentId:source.StudentId}})
     const makeups=await loadSessionMakeups({MakeupLesson,Attend},calendarId,Op,transaction)
     const roster=resolveSessionRoster({enrollments,attends,makeups:makeups.filter(m=>m.Attend?.StudentId===source.StudentId),startAt:target.startAt})
@@ -306,11 +306,11 @@ async function correctCompletedAttempt({ courseId, calendarId, makeupId, attempt
     const original = await Calendar.findByPk(source.CalendarId, lock)
     const originalCourse = original && await Course.findByPk(original.CourseId, lock)
     if (!validSession(original) || isStandaloneMakeup(original) || original.status !== 'completed' || original.endAt > target.startAt || Number(originalCourse?.isActive) !== 1) return false
-    const enrollments = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: source.StudentId, CourseId: original.CourseId, ...getCandidateEnrollmentWhere(original.startAt, Op) } })
+    const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, original, { studentId:source.StudentId, ...lock })
     if (!resolveSessionRoster({ enrollments, attends: [source], startAt: original.startAt }).entries[0]?.canMarkFormal) return false
     if ((await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, source, transaction, { makeup: lesson })).creditReserved) return false
     // 同一學生不能在目的場次另外具備正式資格或另一筆補課資格。
-    const targetEnrollments = isStandaloneMakeup(target) ? [] : await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: source.StudentId, CourseId: target.CourseId, ...getCandidateEnrollmentWhere(target.startAt, Op) } })
+    const targetEnrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, target, { studentId:source.StudentId, ...lock })
     const targetAttends = await Attend.findAll({ ...lock, raw: true, where: { CalendarId: calendarId, StudentId: source.StudentId } })
     const others = await MakeupAttempt.findAll({ ...lock, raw: true, where: { CalendarId: calendarId, StudentId: source.StudentId, id: { [Op.ne]: attempt.id } } })
     const linked = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)

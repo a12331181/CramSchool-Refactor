@@ -33,6 +33,9 @@ function enrollmentPeriod(row) {
 }
 
 function getSessionEnrollmentState(row, session) {
+  if (row.sessionGrantReview) return 'review'
+  if (row.sessionGrantId != null && validInstant(session) && validInstant(row.sessionGrantStartAt) &&
+      session.getTime() === row.sessionGrantStartAt.getTime()) return 'eligible'
   if (!validStatus(row.status)) return 'outside'
   const { start, end, invalid } = enrollmentPeriod(row)
   const exact = validInstant(session)

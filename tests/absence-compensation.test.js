@@ -10,7 +10,7 @@ function load(name, models, deps = {}) {
   Module._load = function (request, parent, ...rest) {
     if (parent?.filename === file) {
       if (request === 'sequelize') return { Op, Transaction: { ISOLATION_LEVELS: { READ_COMMITTED: 'READ COMMITTED' } }, UniqueConstraintError: class extends Error {}, ValidationError: class extends Error {} }
-      if (request === '../models') return models
+      if (request === '../models') return { SessionEnrollmentGrant: { findAll: async () => [] }, ...models }
       if (Object.hasOwn(deps, request)) return deps[request]
     }
     return original.call(this, request, parent, ...rest)

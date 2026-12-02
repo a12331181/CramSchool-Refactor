@@ -5,7 +5,7 @@ const {validEvidence,attemptData,outcome}=require('../services/makeupAttemptRule
 function load(name,models,deps={}){
   const file=require.resolve('../services/'+name);delete require.cache[file];const original=Module._load
   const Op=Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k=>[k,Symbol(k)]))
-  Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,col:x=>x,fn:()=>({}),where:()=>({}),literal:x=>x};if(request==='../models')return models;if(Object.hasOwn(deps,request))return deps[request]}return original.call(this,request,parent,...rest)}
+  Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,col:x=>x,fn:()=>({}),where:()=>({}),literal:x=>x};if(request==='../models')return {SessionEnrollmentGrant:{findAll:async()=>[]},...models};if(Object.hasOwn(deps,request))return deps[request]}return original.call(this,request,parent,...rest)}
   try{return require(file)}finally{Module._load=original;delete require.cache[file]}
 }
 function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false,standalone=false,empty=false,formalTarget=false}={}){

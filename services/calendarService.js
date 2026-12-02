@@ -5,7 +5,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, User, Enrollment, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
+const { Classroom, Course, Calendar, Teacher, User, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -14,7 +14,7 @@ const TEACHER_STATUS = require('../constants/teacherStatus')
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
-const { getCandidateEnrollmentWhere, ENROLLMENT_PERIOD_FIELDS } = require('./courseSessionEnrollmentRules')
+const { loadSessionEnrollments } = require('./sessionEnrollmentGrantRules')
 const { validEvidence, attemptData, outcome, getActiveAttempt } = require('./makeupAttemptRules')
 const { readCompensation } = require('./absenceCompensationRules')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
@@ -466,14 +466,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     raw: true
   }
 
-  const enrollments = isStandaloneMakeup(calendar) ? [] : await Enrollment.findAll({
-    ...locked,
-    attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
-    where: {
-      CourseId: calendar.CourseId,
-      ...getCandidateEnrollmentWhere(calendar.startAt, Op)
-    }
-  })
+  const enrollments = await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, calendar, locked)
 
   const attends = await Attend.findAll({
     ...locked,
@@ -527,7 +520,7 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
     const original=await Calendar.findByPk(source.CalendarId,locked)
     const originalCourse=original&&await Course.findByPk(original.CourseId,locked)
     if (!original||isStandaloneMakeup(original)||!['scheduled','completed'].includes(original.status)||!(original.endAt instanceof Date)||original.endAt>calendar.startAt||Number(originalCourse?.isActive)!==1) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
-    const originalEnrollments=await Enrollment.findAll({...locked,where:{StudentId:source.StudentId,CourseId:original.CourseId,...getCandidateEnrollmentWhere(original.startAt,Op)}})
+    const originalEnrollments=await loadSessionEnrollments({ Enrollment, SessionEnrollmentGrant }, Op, original, { studentId:source.StudentId, ...locked })
     if (!resolveSessionRoster({enrollments:originalEnrollments,attends:[source],startAt:original.startAt}).entries[0]?.canMarkFormal) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
     if ((await readCompensation({MakeupLesson,TuitionLeaveReview,TuitionBillItem},source,transaction,{makeup:lesson})).creditReserved) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
     makeupOutcomes.push({lesson,attempt,result})

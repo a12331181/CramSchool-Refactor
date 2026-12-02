@@ -250,6 +250,21 @@ const attendanceController = {
     return res.redirect(303,`/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`)
   },
 
+  grantSessionEligibility: async (req, res) => {
+    const courseId = readPositiveId(req.params.courseId), calendarId = readPositiveId(req.params.calendarId)
+    const b = req.body ?? {}
+    if (![courseId, calendarId].every(Number.isSafeInteger)) return sendPageError(res, 400, responses.recordAttendanceInvalidStudentCourseSession)
+    const result = await require('../services/sessionEnrollmentGrantService').grantSessionEligibility({ courseId, calendarId,
+      studentId:readPositiveId(b.studentId), enrollmentId:readPositiveId(b.enrollmentId), calendarVersion:readNonNegativeInt32(b.calendarVersion),
+      calendarStartAt:b.calendarStartAt, calendarEndAt:b.calendarEndAt, reason:b.reason, actorId:req.user.id, actorSessionVersion:req.user.sessionVersion })
+    const messages = { INVALID_INPUT:'請確認學生、選課及原因。', FORBIDDEN:'管理員授權已失效。', SESSION_UNAVAILABLE:'課堂已變更、未開始或不可修改。',
+      SOURCE_REQUIRES_REVIEW:'既有選課或歷史點名來源待核對，未建立資格。', GRANT_EXISTS:'本堂已有人工資格，不可重複新增。',
+      ROSTER_REQUIRES_REVIEW:'已有正式或補課資格，或存在資格歧義。', COMPENSATION_RESERVED:'既有補償須先核對。',
+      BILL_ALREADY_ISSUED:'本月已有正式帳單，不能直接新增資格。', STUDENT_CONFLICT:'學生有其他重疊場次，須先核對。' }
+    req.flash(result.ok?'success_messages':'error_messages', result.ok?'已核准本堂人工選課資格，原選課時間不變。':messages[result.code] || '未建立人工選課資格。')
+    return res.redirect(303, `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`)
+  },
+
   correctCompletedMakeup: async (req, res) => {
     const courseId = readPositiveId(req.params.courseId), calendarId = readPositiveId(req.params.calendarId)
     const makeupId = readPositiveId(req.params.makeupId), attemptId = readPositiveId(req.params.attemptId)

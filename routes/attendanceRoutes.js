@@ -37,4 +37,6 @@ router.post('/courses/:courseId/calendar/:calendarId/makeups/:makeupId', authent
 
 router.post('/courses/:courseId/calendar/:calendarId/makeups/:makeupId/attempts/:attemptId/correct', authenticated, attendanceController.correctCompletedMakeup)
 
+router.post('/courses/:courseId/calendar/:calendarId/eligibility', authenticated, attendanceController.grantSessionEligibility)
+
 module.exports = router

@@ -5,11 +5,12 @@ const { overlapWhere } = require('../utils/scheduleInterval')
 const { canEditScheduledSession } = require('../policies/sessionAccess')
 const { Op } = require('sequelize')
 
-const { Calendar, Course, Classroom, Teacher, Student, Enrollment, Attend, MakeupLesson, MakeupAttempt } = require('../models')
+const { Calendar, Course, Classroom, Teacher, Student, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt } = require('../models')
 
 const STATUS = require('../constants/courseSessionStatus')
 const labels = require('../constants/courseSessionStatusLabels')
 
+const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
 const { getStudentMakeupIds } = require('./makeupService')
 const { isMakeupSource } = require('./makeupEligibility')
 const {
@@ -78,11 +79,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     const rows = await Enrollment.findAll({
       where: {
         StudentId: studentId,
-        ...(courseId && { CourseId: courseId }),
-        [Op.and]: [
-          { [Op.or]: [{ startsOn: null }, { startsOn: { [Op.lt]: range.end } }] },
-          { [Op.or]: [{ endsOn: null }, { endsOn: { [Op.gte]: range.start } }] }
-        ]
+        ...(courseId && { CourseId: courseId })
       },
       raw: true
     })
@@ -96,7 +93,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     ...scoped,
     ...overlapWhere(Op, { startAt, endAt })
   }
-  const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date', 'sessionKind'] : undefined
+  const attributes = metadataOnly ? ['id', 'CourseId', 'TeacherId', 'ClassroomId', 'startAt', 'endAt', 'status', 'date', 'sessionKind', 'version'] : undefined
   const rows = await Calendar.findAll({
     ...(attributes ? { attributes } : {}),
     where,
@@ -108,8 +105,9 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     raw: true,
     nest: true
   })
+  const grants = studentId ? await loadSessionGrantRows({ SessionEnrollmentGrant, Enrollment }, Op, rows.map(row=>row.id), {studentId}) : []
   const visible = (row, date) =>
-    !studentId || makeups.has(row.id) || (!isStandaloneMakeup(row) && approvedOn(membership.get(row.CourseId) || [], date))
+    !studentId || makeups.has(row.id) || (!isStandaloneMakeup(row) && approvedOn(mergeSessionGrants(membership.get(row.CourseId) || [], grants, row), date))
   const sessions = rows
     .filter(row => visible(row, row.startAt))
     .map(row => {
@@ -167,7 +165,7 @@ async function getTodaySessions(user) {
     home: true
   })
   if (!sessions.length) return []
-  const [enrollments, attendance, makeups, attempts] = await Promise.all([
+  const [enrollments, attendance, makeups, attempts, grants] = await Promise.all([
     Enrollment.findAll({
       where: {
         CourseId: [...new Set(sessions.map(row => row.CourseId))],
@@ -181,11 +179,12 @@ async function getTodaySessions(user) {
       raw: true
     }),
     MakeupLesson.findAll({where:{TargetCalendarId:sessions.map(row=>row.id),state:{[Op.in]:['scheduled','completed']}},attributes:['id','TargetCalendarId','version','unexcusedApproved'],include:[{model:Attend,attributes:['StudentId','status'],required:false}],raw:true,nest:true}),
-    MakeupAttempt.findAll({where:{CalendarId:sessions.map(row=>row.id)},attributes:['CalendarId','MakeupLessonId','assignmentVersion','state','activeMarker','attendanceStatus'],raw:true})
+    MakeupAttempt.findAll({where:{CalendarId:sessions.map(row=>row.id)},attributes:['CalendarId','MakeupLessonId','assignmentVersion','state','activeMarker','attendanceStatus'],raw:true}),
+    loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,sessions.map(row=>row.id))
   ])
   return sessions.map(row => {
     const expected = new Map()
-    for (const entry of (isStandaloneMakeup(row) ? [] : enrollments.filter(entry => entry.CourseId === row.CourseId))) {
+    for (const entry of (isStandaloneMakeup(row) ? [] : mergeSessionGrants(enrollments.filter(entry => entry.CourseId === row.CourseId), grants, row))) {
       if (!expected.has(entry.StudentId)) expected.set(entry.StudentId, [])
       expected.get(entry.StudentId).push(entry)
     }

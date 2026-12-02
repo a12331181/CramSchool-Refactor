@@ -35,7 +35,7 @@ test('schedule lock fails closed when row is missing', async () => {
 function load(name, models, deps = {}) {
   const file = require.resolve('../services/' + name); delete require.cache[file]; const original = Module._load
   Module._load = function (name, parent, ...args) {
-    if (parent?.filename === file) { if (name === '../models') return models; if (name === 'sequelize') return { Op: op }; if (Object.hasOwn(deps, name)) return deps[name] }
+    if (parent?.filename === file) { if (name === '../models') return { SessionEnrollmentGrant: { findAll: async () => [] }, ...models }; if (name === 'sequelize') return { Op: op }; if (Object.hasOwn(deps, name)) return deps[name] }
     return original.call(this, name, parent, ...args)
   }
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }

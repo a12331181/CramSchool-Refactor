@@ -99,6 +99,7 @@ function buildDraftCourseFeeItems(preview) {
         calendars: entry.calendars.map(calendar => ({
           calendarId: calendar.id,
           enrollmentId: calendar.enrollmentId,
+          ...(calendar.sessionGrantId && { sessionGrantId: calendar.sessionGrantId }),
           startAt: calendar.startAt.toISOString(),
           endAt: calendar.endAt.toISOString(),
           status: calendar.status
@@ -1456,6 +1457,7 @@ function hasMatchingDraftCourseFees(items, courses) {
       const latest = entry.calendars[index]
       return calendar?.calendarId === latest.id &&
         calendar.enrollmentId === latest.enrollmentId &&
+        (calendar.sessionGrantId ?? null) === (latest.sessionGrantId ?? null) &&
         new Date(calendar.startAt).getTime() === latest.startAt.getTime() &&
         new Date(calendar.endAt).getTime() === latest.endAt.getTime()
     })

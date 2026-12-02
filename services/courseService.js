@@ -3,7 +3,7 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, sequelize} = require('../models')
+const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, SessionEnrollmentGrant, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, sequelize} = require('../models')
 
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { checkClosure } = require('./courseClosureRules')
@@ -406,7 +406,7 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
 
     let drafts=[]
     if(!isActive){
-      const check=await checkClosure({Calendar,Attend,Enrollment,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
+      const check=await checkClosure({Calendar,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
       if(!check.ok)return check
       if(check.drafts.length&&draftKey!==check.key)return {ok:false,code:'DRAFT_CONFIRMATION_REQUIRED',drafts:check.drafts,key:check.key}
       drafts=check.drafts
