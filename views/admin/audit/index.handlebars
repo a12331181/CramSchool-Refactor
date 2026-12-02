@@ -1,0 +1,28 @@
+{{> workspace/page-heading}}
+<div class="ws-content school-polish">
+<p class="text-muted">管理員專用 · 唯讀查詢。刪除後仍可查閱保留的異動歷史。沒有寫入紀錄的歷史操作無法補查。</p>
+{{#if history}}<p class="preview-callout">異動歷史：指定資料 #{{filters.entity}}。<a href="/admin/audit-logs">查看全系統操作紀錄</a></p>{{/if}}
+<form class="ws-filter d-block" action="/admin/audit-logs" method="GET">
+  <div class="preview-audit-filter">
+    <div class="preview-field"><label for="type">功能模組</label><select class="form-select" id="type" name="type"><option value="">全部</option>{{#each types}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+    <div class="preview-field"><label for="action">操作類型</label><select class="form-select" id="action" name="action"><option value="">全部</option>{{#each actions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+    <div class="preview-field"><label for="actor">操作人員</label><select class="form-select" id="actor" name="actor"><option value="">全部</option>{{#each actors}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select></div>
+    <div class="preview-field"><label for="from">開始日期</label><input class="form-control" id="from" type="date" name="from" value="{{filters.from}}"></div>
+    <div class="preview-field"><label for="to">結束日期</label><input class="form-control" id="to" type="date" name="to" value="{{filters.to}}"></div>
+    <div class="preview-field"><label for="q">關鍵字</label><input class="form-control" id="q" name="q" value="{{filters.q}}" maxlength="100" placeholder="資料名稱、帳號或 Request ID"></div>
+    <div class="preview-field"><label for="entity">指定資料 ID</label><input class="form-control" id="entity" name="entity" type="number" min="1" max="2147483647" value="{{filters.entity}}"></div>
+  </div>
+  <div class="ws-form-actions">{{> workspace/action-button label="查詢" icon="filter" primary=true submit=true}}{{> workspace/action-link href="/admin/audit-logs" label="清除篩選"}}</div>
+</form>
+<p class="preview-muted">共 {{total}} 筆操作紀錄 · 第 {{page}} / {{totalPages}} 頁</p>
+<div class="table-responsive"><table class="table ws-mobile-cards"><thead><tr><th>操作時間</th><th>操作人員</th><th>功能模組</th><th>操作類型</th><th>異動資料</th><th>操作</th></tr></thead><tbody>
+{{#each rows}}<tr><td data-label="操作時間">{{time}}</td><td data-label="操作人員">{{actor}}</td><td data-label="功能模組">{{module}}</td><td data-label="操作類型">{{action}}</td><td data-label="異動資料">{{title}}</td><td data-label="操作"><a class="ws-action" href="{{detailUrl}}">{{> workspace/icon name="info"}}檢視</a></td></tr>{{else}}<tr><td colspan="6">沒有符合條件的紀錄。</td></tr>{{/each}}
+</tbody></table></div>
+{{> pagination ariaLabel="操作紀錄分頁"}}
+{{#if detail}}<section class="ws-sheet" id="audit-detail"><div class="preview-row"><h2>異動詳細紀錄</h2>{{> workspace/action-link href=closeUrl label="收合"}}</div><p><strong>{{detail.title}}</strong> · {{detail.module}}</p><p class="preview-muted">{{detail.time}} · {{detail.actor}} · {{detail.action}}</p>
+{{#if detail.limited}}<p class="preview-muted">此模組僅顯示已支援的安全欄位，並非完整原始資料。</p>{{/if}}
+<div class="table-responsive"><table class="table preview-diff"><thead><tr><th>欄位</th><th>異動前</th><th>異動後</th></tr></thead><tbody>{{#each detail.changes}}<tr><th>{{label}}</th><td>{{before}}</td><td>{{after}}</td></tr>{{else}}<tr><td colspan="3">沒有可顯示的欄位差異。</td></tr>{{/each}}</tbody></table></div>
+{{#if detail.reason}}<p>異動原因：{{detail.reason}}</p>{{/if}}
+<details><summary>進階追蹤資訊</summary><p class="preview-muted mt-2">紀錄 ID：{{detail.id}}　資料 ID：{{detail.entityId}}　Request ID：{{detail.requestId}}</p></details>
+</section>{{/if}}
+</div>

@@ -1,0 +1,23 @@
+const { parseFilters, createAuditQueryService } = require('../services/auditQueryService')
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
+const { sendPageError } = require('../utils/pageError')
+const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
+const pageSize=20
+async function list(req,res) {
+  if(!isEffectiveAdmin(req.user))return sendPageError(res,403)
+  const filters=parseFilters(req.query),page=getPageOffset(req.query.page,pageSize)
+  if(!filters||!page)return sendPageError(res,400,'操作紀錄篩選條件不合法。')
+  const result=await createAuditQueryService(require('../models')).list(req.user,filters,{offset:page.offset,limit:pageSize})
+  if(!result)return sendPageError(res,403)
+  const url=(number,detail='')=>{
+    const q=new URLSearchParams(Object.entries({...filters,page:String(number),detail}).filter(([,v])=>v))
+    return '/admin/audit-logs?'+q.toString()
+  }
+  const pagination=getPagination({page:page.page,pageSize,totalCount:result.count})
+  if(page.page>pagination.totalPages)return res.redirect(url(pagination.totalPages))
+  const options=(list,key)=>list.map(item=>({...item,selected:item.value===filters[key]}))
+  return res.render('admin/audit/index',{filters,types:options(result.types,'type'),actions:options(result.actions,'action'),actors:options(result.accounts,'actor'),
+    total:result.count,page:page.page,totalPages:pagination.totalPages,rows:result.rows.map(row=>({...row,detailUrl:url(page.page,String(row.id))+'#audit-detail'})),
+    detail:result.rows.find(row=>String(row.id)===filters.detail),closeUrl:url(page.page),history:Boolean(filters.type&&filters.entity),...getPaginationLinks(pagination,n=>url(n))})
+}
+module.exports={list}

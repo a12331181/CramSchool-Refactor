@@ -32,7 +32,8 @@ const lists = [
   [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
 ]
-const navRoots = { ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
+const navRoots = {
+  'admin-audit': { path: '/admin/audit-logs', label: '操作紀錄', admin: true }, ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
   'student-analysis': { path: '/cramschool/student-attendance-analysis', label: '學生出缺勤分析', admin: true },
   timetable: { path: '/cramschool/timetable', label: '校務課表' },
   fees: { path: '/cramschool/payment', label: '課程收費紀錄', admin: true },

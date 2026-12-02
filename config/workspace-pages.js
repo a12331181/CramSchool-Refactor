@@ -1,6 +1,7 @@
 const { breadcrumbs } = require('../utils/workspaceNavigation')
 
 const pages = {
+  'admin/audit/index': { tab: 'admin-audit', icon: 'journal', title: '操作紀錄' },
   'admin/expenses/report': {tab:'admin-home',icon:'receipt',title:'營運收支月報'},
   'admin/expenses/detail': {tab:'admin-home',icon:'receipt',title:'支出明細'},
   'admin/expenses/index': {tab:'admin-home',icon:'receipt',title:'營運支出'},
