@@ -1,9 +1,10 @@
 const {isEnabled,isEffectiveAdmin}=require('../utils/accountLifecycle')
 const {lockScheduleWrites}=require('../utils/scheduleWriteLock')
 const {runWriteTransaction}=require('../utils/writeTransaction')
-const {MAX,metadata,movement,correction,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
+const {isRequestKey,digestOrderedRequest}=require('../utils/writeRequest')
+const {MAX,metadata,movement,correction,destination,transferBalances,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
 function createInventoryService(db,now=()=>new Date()){
- const {sequelize,User,Teacher,Course,CourseInventory,InventoryMovement,AuditLog}=db
+ const {sequelize,User,Teacher,Course,CourseInventory,InventoryMovement,InventoryTransfer,AuditLog}=db
  async function scope(viewer,transaction){
   if(!isEnabled(viewer))return null
   const user=await User.findByPk(viewer.id,{transaction,raw:true})
@@ -119,7 +120,51 @@ function createInventoryService(db,now=()=>new Date()){
    return ok({id:item.id})
   })
  }
- return {courses,read,create,edit}
+ async function transferOptions(viewer,courseId,itemId){
+  return sequelize.transaction(async transaction=>{
+   const s=await scope(viewer,transaction)
+   if(!s?.admin)return null
+   const course=await Course.findOne({where:{id:courseId,isActive:true},raw:true,transaction})
+   const item=await CourseInventory.findOne({where:{id:itemId,CourseId:courseId,isActive:true},raw:true,transaction})
+   if(!course||!item||item.version>=MAX)return null
+   const allCourses=await Course.findAll({where:{isActive:true},attributes:['id','name','courseNo'],order:[['id','ASC']],raw:true,transaction})
+   const byId=new Map(allCourses.filter(c=>c.id!==courseId).map(c=>[c.id,c]))
+   const rows=byId.size?await CourseInventory.findAll({where:{CourseId:[...byId.keys()],isActive:true,unit:item.unit},order:[['CourseId','ASC'],['name','ASC']],raw:true,transaction}):[]
+   return {course,item,destinations:rows.filter(r=>byId.has(r.CourseId)&&r.unit===item.unit&&r.version<MAX).map(r=>({...r,courseName:byId.get(r.CourseId).name,courseNo:byId.get(r.CourseId).courseNo,value:`${r.CourseId}:${r.id}:${r.version}`}))}
+  })
+ }
+ async function transfer(viewer,courseId,itemId,body){
+  const dest=destination(body.destination),version=integer(body.version),amount=integer(body.amount),reason=readReason(body.reason),requestKey=body.requestKey
+  if(!dest||dest.courseId===courseId||dest.itemId===itemId||!Number.isInteger(version)||version>=MAX||!Number.isInteger(amount)||amount<1||!reason||!isRequestKey(requestKey))return fail('INVALID')
+  const digest=digestOrderedRequest([viewer?.id,courseId,itemId,version,dest.courseId,dest.itemId,dest.version,amount,reason])
+  return write(viewer,[courseId,dest.courseId],async ctx=>{
+   // 先辨識相同請求，再檢查版本與班級啟用狀態，已成功請求的重送不再扣庫存。
+   const previous=await InventoryTransfer.findOne({where:{requestKey},...ctx.locked})
+   if(previous)return previous.requestDigest===digest&&previous.actorId===ctx.user.id?ok({id:previous.id,replayed:true}):fail('REQUEST_CONFLICT')
+   if(!active(ctx.courses.get(courseId))||!active(ctx.courses.get(dest.courseId)))return fail('CLOSED')
+   const expectedCourse=new Map([[itemId,courseId],[dest.itemId,dest.courseId]])
+   const items=new Map()
+   for(const itemKey of [...expectedCourse.keys()].sort((a,b)=>a-b)){
+    const item=await CourseInventory.findOne({where:{id:itemKey,CourseId:expectedCourse.get(itemKey)},...ctx.locked})
+    if(!item)return fail('NOT_FOUND')
+    if(!active(item))return fail('INACTIVE')
+    items.set(itemKey,item)
+   }
+   const source=items.get(itemId),target=items.get(dest.itemId)
+   if(source.version!==version||target.version!==dest.version)return fail('STALE')
+   if(source.unit!==target.unit)return fail('UNIT_MISMATCH')
+   const balances=transferBalances(source,target,amount)
+   if(!balances)return fail('INVALID_BALANCE')
+   const fromBefore=source.get({plain:true}),toBefore=target.get({plain:true})
+   const row=await InventoryTransfer.create({SourceInventoryId:source.id,DestinationInventoryId:target.id,actorId:ctx.user.id,quantity:amount,reason,requestKey,requestDigest:digest,occurredAt:now()},{transaction:ctx.transaction})
+   await append(ctx,source,'transfer_out',-amount,balances.out,reason,{InventoryTransferId:row.id})
+   await append(ctx,target,'transfer_in',amount,balances.into,reason,{InventoryTransferId:row.id})
+   await audit(ctx,source,'transfer_out',fromBefore,{...source.get({plain:true}),transferId:row.id},reason)
+   await audit(ctx,target,'transfer_in',toBefore,{...target.get({plain:true}),transferId:row.id},reason)
+   return ok({id:row.id})
+  })
+ }
+ return {courses,read,create,edit,transferOptions,transfer}
 }
 const inventoryService=()=>createInventoryService(require('../models'))
 module.exports={createInventoryService,inventoryService}

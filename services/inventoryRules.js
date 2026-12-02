@@ -26,7 +26,19 @@ function correction(quantity,original){
  const balanceAfter=nextBalance(quantity,delta)
  return balanceAfter===null?null:{delta,balanceAfter}
 }
+function destination(value){
+ if(typeof value!=='string'||value.length>32)return null
+ const parts=value.split(':')
+ if(parts.length!==3)return null
+ const [courseId,itemId,version]=[readPositiveId(parts[0]),readPositiveId(parts[1]),readNonNegativeInt32(parts[2])]
+ return Number.isInteger(courseId)&&Number.isInteger(itemId)&&Number.isInteger(version)&&version<MAX?{courseId,itemId,version}:null
+}
+function transferBalances(source,target,amount){
+ if(!Number.isInteger(amount)||amount<=0||amount>MAX||source.unit!==target.unit)return null
+ const out=nextBalance(source.quantity,-amount),into=nextBalance(target.quantity,amount)
+ return out===null||into===null?null:{out,into}
+}
 const active=row=>row?.isActive===true||row?.isActive===1
 const fail=code=>({ok:false,code})
 const ok=data=>({ok:true,...data})
-module.exports={MAX,metadata,movement,nextBalance,correction,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}
+module.exports={MAX,metadata,movement,nextBalance,correction,destination,transferBalances,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}

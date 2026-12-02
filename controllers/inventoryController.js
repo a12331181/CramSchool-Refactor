@@ -1,9 +1,10 @@
+const {randomUUID}=require('node:crypto')
 const {inventoryService}=require('../services/inventoryService')
 const {readPositiveId}=require('../utils/formNumbers')
 const {sendPageError}=require('../utils/pageError')
 const {formatTaipeiDateTime}=require('../utils/date')
 const base='/cramschool/inventory'
-const errors={CORRECTION_UNAVAILABLE:'找不到可沖銷的原始異動；移轉不可單邊沖銷。',ALREADY_CORRECTED:'此筆異動已沖銷，不能重複更正。',FORBIDDEN:'沒有庫存管理權限，請重新登入。',NOT_FOUND:'找不到班級或教材。',CLOSED:'班級已關閉，庫存只能查閱。',DUPLICATE:'同班已有同名教材（含停用）。',STALE:'庫存已變更，請返回重新整理。',INVALID:'欄位不合法，請核對數量及原因。',INVALID_BALANCE:'數量不合法或會導致負庫存／溢位。',INACTIVE:'教材已停用。',HISTORY:'已有異動歷史，不允許刪除或直接更名。',NONZERO:'庫存必須歸零。'}
+const errors={REQUEST_CONFLICT:'移轉請求識別碼已用於不同內容，請回到庫存頁核對。',UNIT_MISMATCH:'來源與目的教材的單位不同，不可移轉。',CORRECTION_UNAVAILABLE:'找不到可沖銷的原始異動；移轉不可單邊沖銷。',ALREADY_CORRECTED:'此筆異動已沖銷，不能重複更正。',FORBIDDEN:'沒有庫存管理權限，請重新登入。',NOT_FOUND:'找不到班級或教材。',CLOSED:'班級已關閉，庫存只能查閱。',DUPLICATE:'同班已有同名教材（含停用）。',STALE:'庫存已變更，請返回重新整理。',INVALID:'欄位不合法，請核對數量及原因。',INVALID_BALANCE:'數量不合法或會導致負庫存／溢位。',INACTIVE:'教材已停用。',HISTORY:'已有異動歷史，不允許刪除或直接更名。',NONZERO:'庫存必須歸零。'}
 const respond=(res,result,url)=>result.ok?res.redirect(303,url):sendPageError(res,result.code==='FORBIDDEN'?403:result.code==='NOT_FOUND'?404:409,errors[result.code]||'無法完成庫存操作。')
 async function list(req,res){return res.render('inventory/courses',{courses:await inventoryService().courses(req.user)})}
 async function read(req,res){
@@ -28,4 +29,17 @@ async function edit(req,res){
  const result=await inventoryService().edit(req.user,courseId,itemId,req.body??{})
  return respond(res,result,`${base}/${courseId}${result.deleted?'':'/'+itemId}`)
 }
-module.exports={list,read,create,edit}
+async function transferForm(req,res){
+ const courseId=readPositiveId(req.params.courseId),itemId=readPositiveId(req.params.itemId)
+ if(!Number.isInteger(courseId)||!Number.isInteger(itemId))return sendPageError(res,400)
+ const data=await inventoryService().transferOptions(req.user,courseId,itemId)
+ if(!data)return sendPageError(res,404)
+ return res.render('inventory/transfer',{...data,requestKey:randomUUID()})
+}
+async function transfer(req,res){
+ const courseId=readPositiveId(req.params.courseId),itemId=readPositiveId(req.params.itemId)
+ if(!Number.isInteger(courseId)||!Number.isInteger(itemId))return sendPageError(res,400)
+ const result=await inventoryService().transfer(req.user,courseId,itemId,req.body??{})
+ return respond(res,result,`${base}/${courseId}/${itemId}`)
+}
+module.exports={list,read,create,edit,transferForm,transfer}

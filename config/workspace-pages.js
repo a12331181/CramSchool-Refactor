@@ -3,6 +3,7 @@ const { breadcrumbs } = require('../utils/workspaceNavigation')
 const pages = {
   'inventory/courses': {tab:'inventory',icon:'book',title:'教材庫存'},
   'inventory/course': {tab:'inventory',icon:'book',title:'班級教材庫存'},
+  'inventory/transfer': {tab:'inventory',icon:'book',title:'跨班教材移轉'},
   'inventory/item': {tab:'inventory',icon:'book',title:'教材異動紀錄'},
   'school/makeup-student-confirm': { tab: 'makeups', icon: 'calendar', title: '補課學生衝堂確認' },
   'school/makeups': { tab: 'makeups', icon: 'calendar', title: '請假與補課' },

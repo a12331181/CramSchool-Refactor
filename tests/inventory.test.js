@@ -5,7 +5,7 @@ const admin={id:1,isAdmin:true,isActive:true,sessionVersion:1},teacher={id:2,isA
 function fixture(){
  let state={courses:[{id:1,TeacherId:2,isActive:true},{id:2,TeacherId:3,isActive:true},{id:3,TeacherId:2,isActive:false}],items:[],movements:[],audits:[],users:[admin,teacher],teachers:[{id:2,UserId:2}],transfers:[]}
  const calls=[];let failMovementAt=null
- const match=(r,q)=>Object.entries(q.where||{}).every(([k,v])=>r[k]===v)
+ const match=(r,q)=>Object.entries(q.where||{}).every(([k,v])=>Array.isArray(v)?v.includes(r[k]):r[k]===v)
  const model=(key)=>({
   findOne:async q=>{calls.push([key,'findOne',q]);return wrap(state[key].find(r=>match(r,q)),key,q.raw)},
   findByPk:async (id,q)=>{calls.push([key,'findByPk',id]);return wrap(state[key].find(r=>r.id===id),key,q?.raw)},
@@ -40,4 +40,19 @@ test('audited correction adds a linked reversal, blocks duplicates and keeps old
 test('correction rejects wrong item and negative balance, does not mutate original',async()=>{
  const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem());await s.edit(admin,1,1,change(1,'out',3));const before=structuredClone(f.state);const correct=(movementId)=>({action:'correct',version:'2',movementId:String(movementId),reason:'更正'})
  assert.equal((await s.edit(admin,1,1,correct(2))).code,'CORRECTION_UNAVAILABLE');assert.equal((await s.edit(admin,1,1,correct(1))).code,'INVALID_BALANCE');assert.deepEqual(f.state,before)
+})
+const key='a1234567-1234-4123-8123-123456789abc'
+const transferBody=(extra={})=>({destination:'2:2:1',version:'1',amount:'3',reason:'教材調度',requestKey:key,...extra})
+test('inter-course transfer uses both ledgers, ordered course/item locks, and exact idempotent replay',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem());const options=await s.transferOptions(admin,1,1);assert.equal(options.destinations[0].value,'2:2:1');assert.equal(await s.transferOptions(teacher,1,1),null);f.calls.length=0
+ const first=await s.transfer(admin,1,1,transferBody());assert.equal(first.ok,true);assert.deepEqual(f.state.items.map(i=>i.quantity),[2,8]);assert.equal(f.state.movements[2].InventoryTransferId,first.id);assert.equal(f.state.movements[3].InventoryTransferId,first.id);assert.equal(f.state.movements[2].delta+f.state.movements[3].delta,0);assert.deepEqual(f.calls.filter(c=>c[0]==='courses'&&c[1]==='findByPk').map(c=>c[2]),[1,2]);assert.deepEqual(f.calls.filter(c=>c[0]==='items'&&c[1]==='findOne').map(c=>c[2].where.id),[1,2]);assert.equal(f.calls[0][0],'schedule-lock');assert.equal((await s.transfer(admin,1,1,transferBody())).replayed,true);assert.equal(f.state.movements.length,4);assert.equal((await s.transfer(admin,1,1,transferBody({amount:'2'}))).code,'REQUEST_CONFLICT');assert.equal((await s.edit(admin,1,1,{action:'correct',version:'2',movementId:'3',reason:'錯誤'})).code,'CORRECTION_UNAVAILABLE')
+})
+test('failed second transfer movement rolls back both balances and transfer evidence',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem());const before=structuredClone(f.state);f.failAt(3);await assert.rejects(s.transfer(admin,1,1,transferBody()),/injected/);assert.deepEqual(f.state,before)
+})
+test('transfer rejects incompatible units, invalid scope, stale versions, insufficient balance and closed class',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem('5','教材','張'));assert.equal((await s.transfer(admin,1,1,transferBody())).code,'UNIT_MISMATCH');assert.equal((await s.transfer(admin,1,1,transferBody({destination:'2:2:0'}))).code,'STALE');assert.equal((await s.transfer(teacher,1,1,transferBody())).code,'FORBIDDEN');assert.equal((await s.transfer(admin,1,1,transferBody({destination:'1:2:1'}))).code,'INVALID');assert.equal((await s.transfer(admin,1,1,transferBody({destination:'3:2:1'}))).code,'CLOSED');await s.create(admin,2,newItem('0','另一本','本'));assert.equal((await s.transfer(admin,1,1,transferBody({destination:'2:3:0',amount:'6'}))).code,'INVALID_BALANCE');assert.equal(f.state.transfers.length,0)
+})
+test('reverse-direction transfer locks classes and inventory ids in ascending order',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,2,newItem());await s.create(admin,1,newItem());f.calls.length=0;assert.equal((await s.transfer(admin,2,1,transferBody({destination:'1:2:1'}))).ok,true);assert.deepEqual(f.calls.filter(c=>c[0]==='courses'&&c[1]==='findByPk').map(c=>c[2]),[1,2]);assert.deepEqual(f.calls.filter(c=>c[0]==='items'&&c[1]==='findOne').map(c=>c[2].where.id),[1,2])
 })
