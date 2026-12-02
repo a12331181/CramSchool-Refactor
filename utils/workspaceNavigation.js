@@ -3,7 +3,7 @@ const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647
 const month = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
 const studentTuitionStatus = require('../constants/studentTuitionStatus')
 const fields = { page: id, courseId: id, q: value => value.length <= 80,
-  month, billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
+  month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
   status: value => ['1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
   ['/admin/course-prefixes', 'admin-course-prefixes', '課程序號前綴', []],
@@ -27,7 +27,7 @@ const lists = [
   ['/cramschool/announcements', 'announcements', '校務公告', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
   ['/cramschool/diaries', 'diaries', '教師日誌', ['page']],
-  [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month']],
+  [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month', 'history']],
   [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
 ]

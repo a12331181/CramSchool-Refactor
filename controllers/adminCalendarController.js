@@ -11,7 +11,7 @@ const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 const calendarService = require('../services/calendarService')
 const { canCompleteScheduledSession } = require('../policies/sessionAccess')
 
-const { formatTaipeiDateTime, getTaipeiDate, parseTaipeiDateTime } = require('../utils/date')
+const { formatTaipeiDateTime, getTaipeiDate, parseTaipeiDateTime, getTaipeiMonthRange } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 const { createSessionFormToken, isValidSessionFormToken } = require('../utils/sessionFormToken')
@@ -116,11 +116,14 @@ const adminCalendarController = {
       return sendPageError(res, 400, responses.getCourseCalendarPageInvalidPage)
     }
     const { page } = listPage
+    const month = req.query.month ?? ''
+    const history = req.query.history === '1'
+    if ((month !== '' && !getTaipeiMonthRange(month)) || (req.query.history !== undefined && !['0','1'].includes(req.query.history))) return sendPageError(res,400,'月份或歷史篩選無效')
 
     const result = await calendarService.getAdminCourseCalendarPage({
       courseId,
       page,
-      pageSize: DIRECTORY_PAGE_SIZE
+      pageSize: DIRECTORY_PAGE_SIZE, month, history
     })
 
     if (!result.ok) {
@@ -140,7 +143,7 @@ const adminCalendarController = {
       totalCount: result.count
     })
 
-    const pageUrl = targetPage => `/admin/courses/${courseId}/calendar?page=${targetPage}`
+    const pageUrl = targetPage => `/admin/courses/${courseId}/calendar?` + new URLSearchParams({page:targetPage,...(month&&{month}),...(history&&{history:1})})
 
     if (page > pagination.totalPages) {
       return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
@@ -157,7 +160,7 @@ const adminCalendarController = {
       canCancel: result.course.isActive && calendar.status === COURSE_SESSION_STATUS.SCHEDULED,
 
       canComplete: result.course.isActive && canCompleteScheduledSession(calendar),
-      canEditLegacy: result.course.isActive && calendar.isActive,
+      canEditLegacy: false,
 
       startAtText:
         formatTaipeiDateTime(calendar.startAt) ?? '待核對',
@@ -172,7 +175,7 @@ const adminCalendarController = {
     return res.render('admin/calendars/index', {
       course: result.course,
       calendars,
-      page,
+      page, month, history,
       ...getPaginationLinks(pagination, pageUrl)
     })
   },
@@ -363,51 +366,9 @@ const adminCalendarController = {
     return res.redirect(303, returnUrl(res.locals.workspaceNav, listUrl))
   },
 
-  getLegacyCalendarEditPage: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
+  getLegacyCalendarEditPage: async (req,res) => sendPageError(res,409,'舊日期課堂紀錄為唯讀，請由歷史課堂查閱。'),
+  updateLegacyCalendar: async (req,res) => sendPageError(res,409,'舊日期課堂紀錄為唯讀，不可修改。')
 
-    if (
-      !Number.isSafeInteger(courseId) || courseId < 1 ||
-      !Number.isSafeInteger(calendarId) || calendarId < 1
-    ) {
-      return sendPageError(res, 400, responses.getLegacyCalendarEditPageInvalidCourseSession)
-    }
-
-    const calendar = await calendarService.getLegacyCalendarEditData(
-      courseId,
-      calendarId
-    )
-
-    if (!calendar) {
-      return sendPageError(res, 409,
-        responses.getLegacyCalendarEditPageUnavailableDateSession)
-    }
-
-    return res.render('admin/calendars/edit', { calendar })
-  },
-
-  updateLegacyCalendar: async (req, res) => {
-    const courseId = Number(req.params.courseId)
-    const calendarId = Number(req.params.calendarId)
-    const { date, content } = req.body ?? {}
-
-    const result = await calendarService.updateLegacyCalendar(
-      courseId,
-      calendarId,
-      { date, content }
-    )
-
-    if (!result.ok) {
-      const errors = responses.updateLegacyCalendarErrors
-
-      const [status, message] = errors[result.code] ?? [500, responses.sessionUpdateFailed]
-      return sendPageError(res, status, message)
-    }
-
-    req.flash('success_messages', responses.updateLegacyCalendarSavedSessionProfile)
-    return res.redirect(303, returnUrl(res.locals.workspaceNav, `/admin/courses/${courseId}/calendar`))
-  },
 }
 
 module.exports = adminCalendarController

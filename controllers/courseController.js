@@ -9,7 +9,7 @@ const calendarService = require('../services/calendarService')
 const courseService = require('../services/courseService')
 const { resourceScope } = require('../policies/resourceScope')
 
-const { formatTaipeiDateTime } = require('../utils/date')
+const { formatTaipeiDateTime, getTaipeiMonthRange } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
@@ -43,18 +43,25 @@ const courseController = {
       return sendPageError(res, 400, responses.getCourseCalendarPageInvalidCourse)
     }
 
-    const result = await calendarService.getCourseCalendarData(courseId, await resourceScope(req.user))
+    const month = req.query.month ?? ''
+    const history = req.query.history === '1'
+    const pageSize = DIRECTORY_PAGE_SIZE, position = getPageOffset(req.query.page,pageSize)
+    if (!position || (month !== '' && !getTaipeiMonthRange(month)) || (req.query.history !== undefined && !['0','1'].includes(req.query.history))) return sendPageError(res,400,'月份、頁次或歷史篩選無效')
+    const result = await calendarService.getCourseCalendarData(courseId, await resourceScope(req.user), {month,history,page:position.page,pageSize})
 
     if (!result) {
       return sendPageError(res, 404)
     }
 
     const { course, sessions } = result
+    const pagination = getPagination({page:position.page,pageSize,totalCount:result.count})
+    const pageUrl = page => `/cramschool/courses/${courseId}/calendar?` + new URLSearchParams({page,...(month&&{month}),...(history&&{history:1})})
+    if (position.page > pagination.totalPages) return res.redirect(pageUrl(pagination.totalPages))
 
     return res.render('courses/calendar', {
-      course,
+      course, month, history, canViewHistory:result.canViewHistory, ...getPaginationLinks(pagination,pageUrl),
       sessions: sessions.map(session => ({
-        startAtText: formatTaipeiDateTime(session.startAt) ?? '待核對',
+        startAtText: formatTaipeiDateTime(session.startAt) ?? session.date ?? '待核對',
         endAtText: formatTaipeiDateTime(session.endAt) ?? '待核對',
         statusText: COURSE_SESSION_STATUS_LABELS[session.status] ?? '待核對',
         content: sessionContent(session)

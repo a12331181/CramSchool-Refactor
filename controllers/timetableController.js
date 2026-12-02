@@ -17,10 +17,14 @@ const { layoutTimetable } = require('../utils/timetableLayout')
 const { showWarnings } = require('./adminCalendarController')
 
 async function timetable(req, res) {
-  const day = req.query.date ?? getTaipeiDate()
+  const month = req.query.month
+  if (month !== undefined && (typeof month !== 'string' || !require('../utils/date').getTaipeiMonthRange(month))) return sendPageError(res,400,responses.timetableInvalidDate)
+  const day = month ? month + '-01' : req.query.date ?? getTaipeiDate()
   const mode = req.query.mode ?? (/Mobile|Android|iPhone/i.test(req.get('User-Agent') || '') ? 'day' : 'month')
   if (typeof day !== 'string' || !parseTaipeiDateTime(day + 'T00:00') || !['day', 'week', 'rooms', 'month'].includes(mode))
     return sendPageError(res, 400, responses.timetableInvalidDate)
+  const showCancelled = req.query.cancelled === '1'
+  if (req.query.cancelled !== undefined && !['0','1'].includes(req.query.cancelled)) return sendPageError(res,400,responses.timetableInvalidFilter)
   const filters = {}
   for (const name of ['courseId', 'teacherId', 'classroomId', 'studentId']) {
     if (req.query[name] === undefined || req.query[name] === '') continue
@@ -37,6 +41,7 @@ async function timetable(req, res) {
     schedule.getSchedule({ day, mode, ...filters, ...(ownOnly ? { teacherId: scope.teacherId } : {}), metadataOnly: !scope.admin }),
     schedule.filterOptions(scope, ownOnly)
   ])
+  data.sessions = data.sessions.filter(row => showCancelled || !row.cancelled)
   const days = Array.from({ length: data.range.length }, (_, i) => schedule.shiftDay(data.range.start, i))
   const columns =
     mode === 'rooms'
@@ -56,16 +61,18 @@ async function timetable(req, res) {
               row.endAt > parseTaipeiDateTime(date + 'T00:00')
           )
         }))
-  const link = date => '/cramschool/timetable?' + new URLSearchParams({ date, mode, ...filters })
+  const link = date => '/cramschool/timetable?' + new URLSearchParams({ date, mode, ...filters, ...(showCancelled && {cancelled:1}) })
   return res.render('school/schedule/index', {
     workspaceTitle: '校務課表',
     activeNav: 'timetable',
     day,
+    month: day.slice(0,7), showCancelled,
     mode,
     ...filters,
     ...options,
-    ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions) } : layoutTimetable(columns)),
-    legacy: data.legacy,
+    ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions, showCancelled) } : layoutTimetable(columns)),
+    legacy: data.legacy.filter(row => showCancelled || !row.cancelled),
+    printSessions:data.sessions,
     previous: link(mode === 'month' ? adjacentMonth(day,-1) : schedule.shiftDay(day, -days.length)),
     next: link(mode === 'month' ? adjacentMonth(day,1) : schedule.shiftDay(day, days.length)),
     today: link(getTaipeiDate())

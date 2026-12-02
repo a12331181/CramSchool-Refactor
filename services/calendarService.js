@@ -28,9 +28,15 @@ const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { canEditScheduledSession, canCompleteScheduledSession } = require('../policies/sessionAccess')
 
 const { isAllowedSessionDuration } = require('../utils/sessionDuration')
-const { parseTaipeiDateTime, getTaipeiDate } = require('../utils/date')
+const { parseTaipeiDateTime, getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
-async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
+function calendarHistoryWhere(month, history) {
+  const range = month ? getTaipeiMonthRange(month) : null
+  if (history) return { [Op.or]: [{startAt:null},{endAt:null},{status:null}], ...(range && {date:{[Op.gte]:range.monthStart,[Op.lt]:range.nextMonthStart}}) }
+  return { status:{[Op.in]:Object.values(COURSE_SESSION_STATUS)}, startAt:range ? {[Op.gte]:range.monthStartAt,[Op.lt]:range.nextMonthStartAt} : {[Op.ne]:null}, endAt:{[Op.ne]:null} }
+}
+
+async function getAdminCourseCalendarPage({ courseId, page, pageSize, month, history = false }) {
   const course = await Course.findByPk(courseId, {
     attributes: ['id', 'courseNo', 'name', 'isActive']
   })
@@ -40,8 +46,8 @@ async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
   }
 
   const result = await Calendar.findAndCountAll({
-    where: { CourseId: courseId },
-    order: [['id', 'ASC']],
+    where: { CourseId: courseId, ...calendarHistoryWhere(month, history) },
+    order: history ? [['date', 'ASC'],['id', 'ASC']] : [['startAt', 'ASC'],['id', 'ASC']],
     limit: pageSize,
     offset: (page - 1) * pageSize,
     raw: true
@@ -52,11 +58,7 @@ async function getAdminCourseCalendarPage({ courseId, page, pageSize }) {
     course: course.toJSON(),
     rows: result.rows.map(calendar => ({
       ...calendar,
-      isLegacy:
-        calendar.status === null &&
-        calendar.startAt === null &&
-        calendar.endAt === null &&
-        calendar.TeacherId === null
+      isLegacy: history
     })),
     count: result.count
   }
@@ -531,121 +533,29 @@ async function checkCourseSessionAttendance({ calendar, transaction }) {
   return { ok: true, makeupOutcomes }
 }
 
-async function getCourseCalendarData(courseId, scope) {
+async function getCourseCalendarData(courseId, scope, { month, history = false, page = 1, pageSize = 25 } = {}) {
   if (!scope || (!scope.admin && !scope.teacherId)) return null
   const all = scope.admin || scope.ownedCourseIds.includes(courseId)
-  const course = await Course.findOne({
-    attributes: ['id', 'courseNo', 'name'],
-    where: { id: courseId },
-    raw: true
-  })
-
+  if (history && !all) return null
+  const course = await Course.findOne({ attributes: ['id','courseNo','name'], where: {id:courseId}, raw:true })
   if (!course) return null
-
-  const sessions = await Calendar.findAll({
-    attributes: ['startAt', 'endAt', 'status', 'content', 'sessionKind'],
-    where: {
-      CourseId: courseId,
-      ...(all ? {} : { TeacherId: scope.teacherId }),
-      status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) },
-      startAt: { [Op.ne]: null },
-      endAt: { [Op.ne]: null }
-    },
-    order: [['startAt', 'ASC'], ['id', 'ASC']],
-    raw: true
+  const result = await Calendar.findAndCountAll({
+    attributes:['id','date','startAt','endAt','status','content','sessionKind'],
+    where:{ CourseId:courseId, ...(all ? {} : {TeacherId:scope.teacherId}), ...calendarHistoryWhere(month,history) },
+    order:history ? [['date','ASC'],['id','ASC']] : [['startAt','ASC'],['id','ASC']],
+    limit:pageSize,offset:(page-1)*pageSize,raw:true
   })
-
-  return all || sessions.length ? { course, sessions } : null
+  if (!all && !result.count) {
+    // A filter with no results is not itself permission to read a different course.
+    const prior = await Calendar.findOne({attributes:['id'],where:{CourseId:courseId,TeacherId:scope.teacherId,...calendarHistoryWhere(null,false)},raw:true})
+    if (!prior) return null
+  }
+  return {course,sessions:result.rows,count:result.count,canViewHistory:all}
 }
 
-async function getLegacyCalendarEditData(courseId, calendarId) {
-  const calendar = await Calendar.findOne({
-    where: {
-      id: calendarId,
-      CourseId: courseId,
-      status: null,
-      startAt: null,
-      endAt: null,
-      TeacherId: null,
-      isActive: true
-    },
-    include: [{
-      model: Course,
-      attributes: ['id', 'courseNo', 'name'],
-      where: { isActive: true },
-      required: true
-    }]
-  })
-
-  return calendar ? calendar.toJSON() : null
-}
-
-async function updateLegacyCalendar(courseId, calendarId, { date, content }) {
-  if (!Number.isSafeInteger(courseId) || courseId < 1) {
-    return { ok: false, code: 'INVALID_COURSE_ID' }
-  }
-
-  if (!Number.isSafeInteger(calendarId) || calendarId < 1) {
-    return { ok: false, code: 'INVALID_CALENDAR_ID' }
-  }
-
-  if (
-    typeof date !== 'string' ||
-    !parseTaipeiDateTime(`${date}T00:00`)
-  ) {
-    return { ok: false, code: 'INVALID_LEGACY_DATE' }
-  }
-
-  if (
-    typeof content !== 'string' ||
-    !content.trim() ||
-    content.trim().length > 40
-  ) {
-    return { ok: false, code: 'INVALID_CONTENT' }
-  }
-
-  return sequelize.transaction(async transaction => {
-    await lockScheduleWrites(sequelize, transaction)
-    const course = await Course.findByPk(courseId, {
-      attributes: ['id', 'isActive'],
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
-
-    if (!course) {
-      return { ok: false, code: 'COURSE_NOT_FOUND' }
-    }
-
-    if (course.isActive !== true) {
-      return { ok: false, code: 'COURSE_CLOSED' }
-    }
-
-    const calendar = await Calendar.findOne({
-      where: {
-        id: calendarId,
-        CourseId: courseId,
-        status: null,
-        startAt: null,
-        endAt: null,
-        TeacherId: null,
-        isActive: true
-      },
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
-
-    if (!calendar) {
-      return { ok: false, code: 'LEGACY_CALENDAR_UNAVAILABLE' }
-    }
-
-    await calendar.update({
-      date,
-      content: content.trim()
-    }, { transaction })
-
-    return { ok: true }
-  })
-}
+// Historical date-only records are retained as evidence, not an editable schedule source.
+async function getLegacyCalendarEditData() { return null }
+async function updateLegacyCalendar() { return { ok:false,code:'LEGACY_CALENDAR_UNAVAILABLE' } }
 
 function prepareCourseSessionData({ startAt, endAt, teacherId, classroomId = null, content = '' }) {
   if (classroomId !== null && (!Number.isSafeInteger(classroomId) || classroomId < 1)) return { ok: false, code: 'INVALID_ROOM' }

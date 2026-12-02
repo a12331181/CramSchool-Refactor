@@ -5,7 +5,7 @@ const { overlapWhere } = require('../utils/scheduleInterval')
 const { canEditScheduledSession } = require('../policies/sessionAccess')
 const { Op } = require('sequelize')
 
-const { Calendar, Course, Classroom, Teacher, Student, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt } = require('../models')
+const { Calendar, Course, Classroom, Teacher, User, Student, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt } = require('../models')
 
 const STATUS = require('../constants/courseSessionStatus')
 const labels = require('../constants/courseSessionStatusLabels')
@@ -50,6 +50,7 @@ function display(row) {
     courseName: isStandaloneMakeup(row) ? `獨立免費補課（${row.Course?.name || "原課程"}）` : row.Course?.name,
     roomName: row.Classroom?.name || '尚未指定教室',
     teacherName: row.Teacher?.name,
+    teacherNo: row.Teacher?.User?.userNo,
     substitute: Boolean(row.Course?.TeacherId && row.TeacherId !== row.Course.TeacherId),
     label: labels[row.status] || '時間待補',
     cancelled: row.status === STATUS.CANCELLED,
@@ -60,7 +61,7 @@ function display(row) {
 
 const associations = [
   { model: Course, attributes: ['name', 'courseNo', 'TeacherId'] },
-  { model: Teacher, attributes: ['name', 'UserId'] },
+  { model: Teacher, attributes: ['name', 'UserId'], include: [{model:User,attributes:['userNo'],required:false}] },
   { model: Classroom, attributes: ['name'] }
 ]
 
