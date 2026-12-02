@@ -19,15 +19,15 @@ const input={date:'2026-12-02',subject:'會議',content:'[[圖片1]]',richText:t
 test('meeting writes preserve original content and retired attachment IDs; only organizer or admin may edit and only admin may delete',async()=>{
  const f=fixture(),{service,actor,users,files,members,audits}=f
  const created=await service.createMeeting({...input,viewer:actor});assert.equal(created.organizerId,1);assert.equal(created.TeacherId,7);assert.deepEqual(members,[{MeetingId:1,UserId:2}])
- const edit={...input,meetingId:'1',version:'0',reason:'更正',replace:true,attachments:[{...image,name:'second.png'}],participants:'3'}
+ const edit={...input,meetingId:'1',version:'0',replace:true,attachments:[{...image,name:'second.png'}],participants:'3'}
  assert.equal(await service.updateMeeting({...edit,viewer:users[1]}),false)
- assert.equal(await service.deleteMeeting({viewer:actor,meetingId:'1',version:'0',reason:'刪除'}),false)
+ assert.equal(await service.deleteMeeting({viewer:actor,meetingId:'1',version:'0'}),false)
  assert.equal(await service.updateMeeting({...edit,viewer:actor,participants:'999'}),false)
  assert.equal(await service.updateMeeting({...edit,viewer:actor,replace:false}),false)
  assert.equal(files.length,1);assert.equal(audits.length,1)
  assert.ok(await service.updateMeeting({...edit,viewer:actor}));assert.equal(files.length,2);assert.ok(files[0].retiredAt);assert.equal(files[1].retiredAt,undefined);assert.deepEqual(members,[{MeetingId:1,UserId:3}]);assert.deepEqual(audits[1].before.attachments,[1]);assert.deepEqual(audits[1].after.attachments,[2]);assert.deepEqual(audits[1].before.participants,[2])
  assert.equal(await service.updateMeeting({...edit,viewer:actor}),false)
- assert.ok(await service.deleteMeeting({viewer:users[2],meetingId:'1',version:'1',reason:'合法刪除'}));assert.equal(f.meetings.length,1);assert.ok(created.deletedAt);assert.equal(files.length,2)
+ assert.ok(await service.deleteMeeting({viewer:users[2],meetingId:'1',version:'1'}));assert.equal(f.meetings.length,1);assert.ok(created.deletedAt);assert.equal(files.length,2);assert.equal(audits[1].reason,null);assert.equal(audits[2].reason,null)
  assert.equal(await service.updateMeeting({...edit,viewer:users[2],version:'2'}),false)
 })
 test('admin without Teacher can create meeting, but stale account version and malformed attachment references cannot',async()=>{
