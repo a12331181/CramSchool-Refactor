@@ -33,3 +33,11 @@ test('zero unused item may be removed; failed initial ledger rolls back master r
  const f=fixture(),s=f.service;await s.create(admin,1,newItem('0'));assert.equal((await s.edit(admin,1,1,{action:'delete',version:'0',reason:'取消未使用'})).ok,true);assert.equal(f.state.items.length,0);f.failAt(0);await assert.rejects(s.create(admin,1,newItem()),/injected/);assert.equal(f.state.items.length,0)
 })
 module.exports={fixture,admin,teacher,newItem,change}
+test('audited correction adds a linked reversal, blocks duplicates and keeps old rows immutable',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.edit(admin,1,1,change(1,'out',2));const original=structuredClone(f.state.movements[1]);const correct=(version,movementId)=>({action:'correct',version:String(version),movementId:String(movementId),reason:'核對原單據錯誤'})
+ assert.equal((await s.edit(admin,1,1,correct(2,2))).ok,true);assert.equal(f.state.items[0].quantity,5);assert.deepEqual(f.state.movements[1],original);assert.equal(f.state.movements[2].CorrectsMovementId,2);assert.equal(f.state.movements[2].delta,2);assert.equal((await s.edit(admin,1,1,correct(3,2))).code,'ALREADY_CORRECTED');assert.equal((await s.edit(admin,1,1,correct(3,3))).code,'CORRECTION_UNAVAILABLE');assert.equal((await s.read(admin,1,1)).movements.find(r=>r.id===2).corrected,true)
+})
+test('correction rejects wrong item and negative balance, does not mutate original',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem());await s.edit(admin,1,1,change(1,'out',3));const before=structuredClone(f.state);const correct=(movementId)=>({action:'correct',version:'2',movementId:String(movementId),reason:'更正'})
+ assert.equal((await s.edit(admin,1,1,correct(2))).code,'CORRECTION_UNAVAILABLE');assert.equal((await s.edit(admin,1,1,correct(1))).code,'INVALID_BALANCE');assert.deepEqual(f.state,before)
+})

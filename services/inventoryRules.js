@@ -19,7 +19,14 @@ function nextBalance(quantity,delta){
  const value=quantity+delta
  return value>=0&&value<=MAX?value:null
 }
+// 更正以沖銷原始增減量，不覆寫原紀錄，也不能獨立沖銷移轉的一側。
+function correction(quantity,original){
+ if(!original||!['initial','in','out','return','count'].includes(original.kind)||!Number.isInteger(original.delta))return null
+ const delta=-original.delta
+ const balanceAfter=nextBalance(quantity,delta)
+ return balanceAfter===null?null:{delta,balanceAfter}
+}
 const active=row=>row?.isActive===true||row?.isActive===1
 const fail=code=>({ok:false,code})
 const ok=data=>({ok:true,...data})
-module.exports={MAX,metadata,movement,nextBalance,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}
+module.exports={MAX,metadata,movement,nextBalance,correction,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}

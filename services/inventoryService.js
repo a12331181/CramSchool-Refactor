@@ -1,7 +1,7 @@
 const {isEnabled,isEffectiveAdmin}=require('../utils/accountLifecycle')
 const {lockScheduleWrites}=require('../utils/scheduleWriteLock')
 const {runWriteTransaction}=require('../utils/writeTransaction')
-const {MAX,metadata,movement,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
+const {MAX,metadata,movement,correction,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
 function createInventoryService(db,now=()=>new Date()){
  const {sequelize,User,Teacher,Course,CourseInventory,InventoryMovement,AuditLog}=db
  async function scope(viewer,transaction){
@@ -29,7 +29,9 @@ function createInventoryService(db,now=()=>new Date()){
     const item=await CourseInventory.findOne({where:{id:itemId,CourseId:courseId},raw:true,transaction})
     if(!item)return null
     const result=await InventoryMovement.findAndCountAll({where:{CourseInventoryId:itemId},order:[['id','DESC']],limit:50,offset:(page-1)*50,raw:true,transaction})
-    return {course,canManage,item,movements:result.rows,count:result.count}
+    const rows=await InventoryMovement.findAll({where:{CourseInventoryId:itemId},attributes:['id','CorrectsMovementId'],raw:true,transaction})
+    const corrected=new Set(rows.map(r=>r.CorrectsMovementId).filter(Boolean))
+    return {course,canManage,item,movements:result.rows.map(r=>({...r,canCorrect:canManage&&active(item)&&!corrected.has(r.id)&&['initial','in','out','return','count'].includes(r.kind),corrected:corrected.has(r.id)})),count:result.count}
    }
    const items=await CourseInventory.findAll({where:{CourseId:courseId},order:[['name','ASC'],['id','ASC']],raw:true,transaction})
    return {course,canManage,items}
@@ -86,6 +88,16 @@ function createInventoryService(db,now=()=>new Date()){
     const change=movement(item.quantity,body.kind,integer(body.amount))
     if(!change)return fail('INVALID_BALANCE')
     await append(ctx,item,body.kind,change.delta,change.balanceAfter,reason)
+   }else if(action==='correct'){
+    if(!active(item))return fail('INACTIVE')
+    const originalId=id(body.movementId)
+    if(!Number.isInteger(originalId))return fail('INVALID')
+    const original=await InventoryMovement.findOne({where:{id:originalId,CourseInventoryId:item.id},...ctx.locked})
+    if(!original||!['initial','in','out','return','count'].includes(original.kind))return fail('CORRECTION_UNAVAILABLE')
+    if(await InventoryMovement.findOne({where:{CorrectsMovementId:original.id},...ctx.locked}))return fail('ALREADY_CORRECTED')
+    const change=correction(item.quantity,original)
+    if(!change)return fail('INVALID_BALANCE')
+    await append(ctx,item,'correction',change.delta,change.balanceAfter,reason,{CorrectsMovementId:original.id})
    }else if(action==='rename'||action==='typo'){
     const fields=metadata(body)
     if(!fields)return fail('INVALID')
