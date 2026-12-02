@@ -4,7 +4,7 @@ const { isDeepStrictEqual } = require('node:util')
 
 const { Op, Transaction, UniqueConstraintError, ValidationError } = require('sequelize')
 
-const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionCourseClaim, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
+const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, SalaryTuitionPlan, TuitionCourseClaim, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
 
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { canReleaseLeaveCredits, hasDependentLeaveCredits } = require('./leaveCreditProtection')
@@ -24,6 +24,7 @@ const { buildCourseClaims } = require('./tuitionChargeRules')
 const { ITEMS, validateDraftForIssue, computeIssuedSnapshotHash, inspectIssuedSnapshot, checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 class CourseClaimConflict extends Error {}
 const paymentAllocationService = require('./tuitionPaymentAllocationService')
+const {issuedPlans}=require('./salaryTuitionAllocationRules')
 const { getTuitionBillPaymentStatus, getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 const { getStudentTuitionPreview } = require('./tuitionPricingService')
 const { getTuitionBillRefundSummary, hasTuitionBillRefund } = require('./tuitionRefundService')
@@ -980,6 +981,8 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
 
     const issuedSnapshotHash = computeIssuedSnapshotHash(bill,items,{billNo,issuedAt})
     await bill.update({ status: TUITION_BILL_STATUS.ISSUED, billNo, issuedAt, version, issuedSnapshotHash }, { transaction })
+    const salaryPlans=issuedPlans(bill,items,paymentAllocationService.buildPayableItems(items,bill.totalAmount),issuedSnapshotHash,'issued',issuedAt)
+    if(salaryPlans.length)await SalaryTuitionPlan.bulkCreate(salaryPlans,{transaction})
     await AuditLog.create({
       actorId,
       entityType: 'TuitionBill',

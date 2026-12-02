@@ -40,30 +40,30 @@ test('void releases mutable credit pointer without changing the historical diges
   const tx={};assert.equal(await checkIssuedSnapshot({findAll:async q=>{assert.equal(q.transaction,tx);return [item,credit]}},bill,tx),'verified')
 })
 function fixture({duplicate=false,auditFailure=false,refund=false,extraOnly=false,dependents=false}={}) {
-  const tx={LOCK:{UPDATE:'UPDATE'}}, calls=[], bill={...draft,...(extraOnly?{isExtraSupplement:true,totalAmount:200}:{})}, claims=[]
+  const tx={LOCK:{UPDATE:'UPDATE'}}, calls=[], bill={...draft,...(extraOnly?{isExtraSupplement:true,totalAmount:200}:{})}, claims=[], salaryPlans=[]
   const Unique=class extends Error {}, Exhausted=class extends Error {}
   const Op=Object.fromEntries(['in','ne','gte','lt','lte','or'].map(k=>[k,Symbol(k)]))
   bill.update=async(v,o)=>{assert.equal(o.transaction,tx);calls.push('bill');Object.assign(bill,v)}
   const models={
-    sequelize:{options:{timezone:'+00:00'},query:async(sql,o)=>{assert.equal(o.transaction,tx);assert.match(sql,/ScheduleWrites/);calls.push('lock');return [[{id:1}]]},transaction:async(o,fn)=>{const before={...bill}, oldClaims=[...claims];try{return await fn(tx)}catch(error){Object.assign(bill,before);for(const key of Object.keys(bill))if(!(key in before))delete bill[key];claims.splice(0,claims.length,...oldClaims);throw error}}},
+    sequelize:{options:{timezone:'+00:00'},query:async(sql,o)=>{assert.equal(o.transaction,tx);assert.match(sql,/ScheduleWrites/);calls.push('lock');return [[{id:1}]]},transaction:async(o,fn)=>{const before={...bill}, oldClaims=[...claims],oldPlans=[...salaryPlans];try{return await fn(tx)}catch(error){Object.assign(bill,before);for(const key of Object.keys(bill))if(!(key in before))delete bill[key];claims.splice(0,claims.length,...oldClaims);salaryPlans.splice(0,salaryPlans.length,...oldPlans);throw error}}},
     TuitionBill:{findByPk:async()=>bill,findAll:async q=>dependents&&q.limit===1?[{id:99}]:[],findOne:async()=>({id:99})}, Student:{findByPk:async()=>({id:2})}, Attend:{findAll:async()=>[]},
     TuitionBillItem:{findAll:async q=>{assert.equal(q.transaction,tx);return q.attributes.includes('quantity')?(extraOnly?[extra]:[item]):[]}},
     TuitionCourseClaim:{bulkCreate:async(rows,o)=>{assert.equal(o.transaction,tx);calls.push('claims');if(duplicate)throw new Unique();claims.push(...rows)},update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push('release');claims.forEach(row=>Object.assign(row,v))}},
-    Payment:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push('audit');if(auditFailure)throw Error('audit failed')}}
+    SalaryTuitionPlan:{bulkCreate:async(rows,o)=>{assert.equal(o.transaction,tx);calls.push('salary-plans');salaryPlans.push(...rows)}},Payment:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push('audit');if(auditFailure)throw Error('audit failed')}}
   }
-  const deps={'./referenceNumberService':{ReferenceNumberExhaustedError:Exhausted,allocateTuitionDocumentNo:async()=>issued.billNo},'./tuitionCourseChargeService':{getIssuedCourseFees:async()=>[],excludeIssuedCourseFees},'./tuitionPaymentAllocationService':{},'./tuitionPaymentStateService':{},'./tuitionPricingService':{getStudentTuitionPreview:async()=>preview},'./tuitionRefundService':{hasTuitionBillRefund:async()=>refund},'./tuitionReportService':{}}
+  const deps={'./referenceNumberService':{ReferenceNumberExhaustedError:Exhausted,allocateTuitionDocumentNo:async()=>issued.billNo},'./tuitionCourseChargeService':{getIssuedCourseFees:async()=>[],excludeIssuedCourseFees},'./tuitionPaymentAllocationService':{buildPayableItems:items=>items.filter(i=>i.amount>0).map(i=>({itemId:i.id,amount:i.amount}))},'./tuitionPaymentStateService':{},'./tuitionPricingService':{getStudentTuitionPreview:async()=>preview},'./tuitionRefundService':{hasTuitionBillRefund:async()=>refund},'./tuitionReportService':{}}
   const file=require.resolve('../services/tuitionBillService'), load=Module._load; delete require.cache[file]
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,Transaction:{ISOLATION_LEVELS:{READ_COMMITTED:'READ COMMITTED'}},UniqueConstraintError:Unique,ValidationError:class extends Error{}};if(request==='../models')return models;if(Object.hasOwn(deps,request))return deps[request]}return load.call(this,request,parent,...rest)}
   let service;try{service=require(file)}finally{Module._load=load;delete require.cache[file]}
-  return {bill,claims,calls,issue:()=>service.issueTuitionBill({billId:5,billVersion:0,actorId:1}),voidBill:()=>service.voidIssuedTuitionBill({billId:5,billVersion:bill.version,actorId:1,reason:'核對作廢'})}
+  return {bill,claims,salaryPlans,calls,issue:()=>service.issueTuitionBill({billId:5,billVersion:0,actorId:1}),voidBill:()=>service.voidIssuedTuitionBill({billId:5,billVersion:bill.version,actorId:1,reason:'核對作廢'})}
 }
 test('issue creates unique claims and immutable digest atomically; legal void releases claims but preserves digest',async()=>{
-  const f=fixture();assert.equal((await f.issue()).ok,true);assert.deepEqual(f.calls,['lock','claims','bill','audit']);assert.equal(f.claims[0].sourceKey,'session:9');assert.equal(inspectIssuedSnapshot(f.bill,[item]),'verified')
+  const f=fixture();assert.equal((await f.issue()).ok,true);assert.deepEqual(f.calls,['lock','claims','bill','salary-plans','audit']);assert.equal(f.claims[0].sourceKey,'session:9');assert.equal(f.salaryPlans[0].plan[0].amount,500);assert.equal(inspectIssuedSnapshot(f.bill,[item]),'verified')
   const digest=f.bill.issuedSnapshotHash;assert.equal((await f.issue()).changed,false);assert.equal((await f.voidBill()).ok,true);assert.ok(f.claims[0].releasedAt);assert.equal(f.bill.issuedSnapshotHash,digest)
 })
 test('conflicting claim and failed audit roll back the whole issue; refund history blocks void',async()=>{
   const f=fixture({duplicate:true});assert.equal((await f.issue()).code,'ISSUED_COURSE_FEES_REQUIRE_REVIEW');assert.equal(f.bill.status,'draft');assert.deepEqual(f.claims,[])
-  const g=fixture({auditFailure:true});await assert.rejects(g.issue(),/audit failed/);assert.equal(g.bill.status,'draft');assert.deepEqual(g.claims,[])
+  const g=fixture({auditFailure:true});await assert.rejects(g.issue(),/audit failed/);assert.equal(g.bill.status,'draft');assert.deepEqual(g.claims,[]);assert.deepEqual(g.salaryPlans,[])
   const h=fixture({refund:true});await h.issue();assert.equal((await h.voidBill()).code,'BILL_HAS_PAYMENT');assert.equal(h.bill.status,'issued');assert.equal(h.claims[0].releasedAt,undefined)
 })
 
