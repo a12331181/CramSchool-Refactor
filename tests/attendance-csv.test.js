@@ -1,0 +1,2 @@
+const test=require('node:test'),assert=require('node:assert/strict');const {attendanceCsv,cell}=require('../utils/attendanceCsv')
+test('CSV BOM, quotes, formula protection and same filtered rows',()=>{assert.equal(cell(' =1+1'),'"\' =1+1"');assert.equal(cell('a"b'),'"a""b"');const csv=attendanceCsv({month:'2026-12',rows:[{studentName:'=CMD()',courseName:'A',known:true,status:'present',studentId:1,courseId:2}]},{studentId:1});assert.equal(csv.charCodeAt(0),0xFEFF);assert.ok(csv.includes("'=CMD()"));assert.ok(csv.includes('統計完整率'));assert.ok(csv.includes('\r\n'))})
