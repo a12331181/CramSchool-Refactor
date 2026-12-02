@@ -33,3 +33,9 @@ test('meeting reader query includes membership, organiser and only uniquely link
   assert.equal(await meetingWhere(models,{id:5,isActive:false}),null)
   assert.deepEqual(await meetingWhere(models,{id:5,isActive:true,isAdmin:true}),{deletedAt:null})
 })
+test('only actual teacher can edit ended session diary while course remains open; legacy and cancelled are read-only',()=>{
+ const {canWriteSessionDiary}=require('../services/diaryRules')
+ const scope={admin:false,teacherId:7},course={id:3,isActive:true},session={id:8,CourseId:3,TeacherId:7,status:'scheduled',startAt:new Date('2026-01-01T02:00Z'),endAt:new Date('2026-01-01T03:00Z')},now=new Date('2026-01-01T03:00Z'),diary={CalendarId:8,CourseId:3,TeacherId:7}
+ assert.equal(canWriteSessionDiary(scope,course,session,diary,now),true)
+ for(const [a,b,c,d,e] of [[{admin:true},course,session,diary,now],[scope,{...course,isActive:false},session,diary,now],[scope,course,{...session,TeacherId:9},diary,now],[scope,course,{...session,status:'cancelled'},diary,now],[scope,course,session,{...diary,CalendarId:null},now],[scope,course,session,{...diary,deletedAt:now},now],[scope,course,session,diary,new Date(now-1)]])assert.equal(canWriteSessionDiary(a,b,c,d,e),false)
+})

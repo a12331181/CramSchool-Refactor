@@ -10,6 +10,9 @@ module.exports = (sequelize, DataTypes) => {
     }
   };
   Diary.init({
+    CalendarId: { type: DataTypes.INTEGER, allowNull: true },
+    version: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    deletedAt: DataTypes.DATE(3),
     date: DataTypes.STRING,
     richText: DataTypes.BOOLEAN,
     subject: DataTypes.STRING,

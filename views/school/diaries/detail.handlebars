@@ -5,6 +5,13 @@
   <h2>{{diary.subject}}</h2>
   <p class="text-muted"><time>{{diary.date}}</time> · 教師　{{referenceLabel diary.Teacher.User.userNo diary.Teacher.name}}</p>
   {{> workspace/record-content content=diary.content}}
+  {{#if diary.CalendarId}}<p>場次 #{{diary.CalendarId}}</p>{{else}}<p>歷史日誌：場次未確認，唯讀。</p>{{/if}}
 </article>
+{{#if diary.canEdit}}
+<a href="/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}/edit">修改日誌</a>
+<form method="POST" action="/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}?_method=DELETE">
+<input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{diary.version}}">
+<label>刪除原因 <input name="reason" maxlength="255" required></label><button class="btn btn-danger">邏輯刪除</button>
+</form>{{/if}}
 <a href="{{navBack @root "/cramschool/diaries"}}">返回列表</a>
 </div>

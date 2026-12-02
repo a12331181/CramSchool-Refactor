@@ -5,7 +5,7 @@ const { runWriteTransaction } = require('../utils/writeTransaction')
 
 const { Op, col, fn, literal, where } = require('sequelize')
 
-const { Classroom, Course, Calendar, Teacher, User, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
+const { Diary, Classroom, Course, Calendar, Teacher, User, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, AuditLog, TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, sequelize } = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_BATCH_LIMIT = require('../constants/courseSessionBatchLimit')
@@ -183,6 +183,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
       current = await Calendar.findOne({ where: { id: editing.id, CourseId: courseId }, ...locked })
       if (isStandaloneMakeup(current) || !canEditScheduledSession(current) || slots[0].startAt <= new Date() || current.version !== editing.version ||
           await Attend.count({ where: { CalendarId: current.id }, transaction }) ||
+          await Diary.count({ where: { CalendarId: current.id }, transaction }) ||
           await findIssuedSessionBill(courseId, current.id, transaction)) return { ok: false, code: 'SESSION_CHANGED' }
       if ((await loadSessionMakeups({MakeupLesson,Attend},current.id,Op,transaction)).length) return {ok:false,code:'MAKEUP_ATTENDANCE_REQUIRES_REVIEW'}
       beforeAssignment = { TeacherId: current.TeacherId, startAt: current.startAt, endAt: current.endAt, version: current.version }
@@ -324,6 +325,8 @@ async function cancelCourseSession(courseId, calendarId, { actorId, actorSession
     if (calendar.status !== COURSE_SESSION_STATUS.SCHEDULED) {
       return { ok: false, code: 'CALENDAR_NOT_CANCELLABLE' }
     }
+
+    if (await Diary.count({ where: { CalendarId: calendar.id }, transaction })) return { ok:false, code:'CALENDAR_HAS_DIARY' }
 
     // 正式出帳也會鎖定課程。取得鎖之後，再查是否有帳單包含這個課堂 ID。
     const billedItem = await findIssuedSessionBill(courseId, calendarId, transaction)

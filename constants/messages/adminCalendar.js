@@ -62,6 +62,7 @@ module.exports = Object.freeze({
     CALENDAR_NOT_FOUND: '找不到這門課程的課堂',
     CALENDAR_ALREADY_BILLED: `這堂課已列入正式帳單 #${result.billId}，未取消。請先核對相關帳單。`,
     MAKEUP_ATTENDANCE_REQUIRES_REVIEW: '本堂有補償相依或補課紀錄待核對，不能直接取消。',
+    CALENDAR_HAS_DIARY: '已存在場次日誌歷史，不可取消課堂。',
     CALENDAR_NOT_CANCELLABLE: '只有已排定的課堂可以取消'
   }),
   updateLegacyCalendarErrors: {

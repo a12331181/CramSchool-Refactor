@@ -2,12 +2,12 @@
 
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
-<p class="text-muted">獨立免費補課使用原課程的日誌入口，請在主題或內容註明補課。僅能為本人當日唯一且已結束的授課場次建立日誌；同日多堂待正式場次日誌功能。</p>
+<p class="text-muted">請選擇本人已結束的實際授課場次；同日多堂及獨立補課分開記錄。</p>
 <form class="ws-form" action="{{navHref @root "/cramschool/courses/" course.id "/diaries"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <div class="mb-3">
-    <label for="date" class="form-label">日期:</label>
-    <input type="date" class="form-control" id="date" name="date" required>
+    <label for="calendarId" class="form-label">實際課堂:</label>
+    <select class="form-select" id="calendarId" name="calendarId" required><option value="">選擇場次</option>{{#each course.sessions}}<option value="{{id}}">{{label}}</option>{{/each}}</select>
   </div>
 
   <div class="mb-3">

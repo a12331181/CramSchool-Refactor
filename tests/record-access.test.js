@@ -39,7 +39,7 @@ test('unauthorized meeting parent or mismatched diary course never reads attachm
   assert.ok(!f.calls.some(c => c[0] === 'blob-query'))
   const g = fixture()
   assert.equal(await g.access.getAuthorizedRecordFile({ diaryId: '1', courseId: '4', fileId: '2' }, teacher), null)
-  assert.deepEqual(g.calls[1][1].where, { id: 1, CourseId: 4, TeacherId: 7 })
+  assert.deepEqual(g.calls[1][1].where, { id: 1, CourseId: 4, TeacherId: 7, deletedAt:null })
   assert.ok(!g.calls.some(c => c[0] === 'blob-query'))
 })
 test('valid attachments require exact mutually exclusive parent ID and scoped author', async () => {
@@ -108,7 +108,7 @@ test('meeting and diary services apply author filter to list, count, homepage an
   assert.equal(calls.length, 6)
   for (const [kind, , q] of calls) { if(kind==='meeting') {assert.equal(q.where.deletedAt,null);assert.equal(q.where[Sequelize.Op.and][0][Sequelize.Op.or].at(-1).TeacherId,7)} else assert.equal(q.where.TeacherId,7) }
   assert.equal(calls[1][2].offset, 20); assert.equal(calls[4][2].offset, 20)
-  assert.deepEqual(calls[5][2].where, { id: 1, CourseId: 3, TeacherId: 7 })
+  assert.deepEqual(calls[5][2].where, { id: 1, CourseId: 3, TeacherId: 7, deletedAt:null })
   assert.equal(calls[4][2].include[0].where, undefined) // 關課歷史不被 active-only 內連接隱藏。
   await meetings.getMeetingsPage({ offset: 0, limit: 10, viewer: admin })
   assert.deepEqual(calls.at(-1)[2].where, {deletedAt:null})
@@ -117,24 +117,21 @@ test('meeting and diary services apply author filter to list, count, homepage an
   await diaries.getDiariesPage({ offset: 0, limit: 10, viewer: { ...teacher, isActive: false } })
   assert.equal(calls.length, before)
 })
-test('legacy diary create is read-only for admins, and validates session and duplicate before saving', async () => {
-  let saved = 0, duplicate = false, ended = true, standalone=false, multiple=false
-  const tx = { LOCK: { UPDATE: 'update' } }
-  const current = { ...teacher, sessionVersion: 2 }
-  const models = { Teacher: { async findAll(q) { return [{ id: 7 }] } },
-    User: { async findByPk(id, opts) { assert.equal(opts.transaction, tx); assert.equal(opts.lock, 'update'); return current } },
-    Course: { async findOne(q) { assert.equal(q.where.isActive, true); return { id: 3 } } },
-    Calendar: { async findAll(q) { assert.equal(q.where.CourseId, 3); assert.equal(q.where.TeacherId, 7); const session={id:1,status:'completed',startAt:new Date('2024-11-26T02:00:00Z'),endAt:new Date('2024-11-26T03:00:00Z'),sessionKind:standalone?'standalone_makeup':'regular'};return ended ? [session,...(multiple?[{...session,id:2,sessionKind:'regular'}]:[])] : [] } },
-    Diary: { async findOne(q) { assert.equal(q.where.TeacherId, 7); return duplicate ? { id: 4 } : null } },
-    sequelize: { async query(sql, q) { assert.match(sql, /ScheduleWrites.*FOR UPDATE/); assert.equal(q.transaction, tx); return [[{ id: 1 }]] }, async transaction(callback) { return callback(tx) } }
-  }
-  const policy = createRecordAccess(models)
-  const service = loadService('../services/diaryService', { '../models': models, '../policies/recordAccess': { recordWhere, meetingWhere, getRecordScope: policy.getRecordScope }, './teacherService': {}, sequelize: { Op: { in: Symbol('in'), gte: Symbol('gte'), lt: Symbol('lt') } }, './recordAttachmentService': { async createSchoolRecord(model, values, files, transaction) { assert.equal(transaction, tx); assert.equal(values.TeacherId, 7); saved++; return { id: 3 } } } })
-  const input = { courseId: '3', date: '2024-11-26', subject: 'test', content: 'test', viewer: current }
-  assert.equal(await service.createDiary({ ...input, viewer: admin }), false)
-  ended = false; assert.equal(await service.createDiary(input), false)
-  ended = true; duplicate = true; assert.equal(await service.createDiary(input), false)
-  duplicate = false; assert.deepEqual(await service.createDiary(input), { id: 3 }); assert.equal(saved, 1)
-  standalone=true;assert.deepEqual(await service.createDiary(input),{id:3});assert.equal(saved,2)
-  multiple=true;assert.equal(await service.createDiary(input),false);assert.equal(saved,2)
+test('session diary creation uses exact ended session, rejects duplicates, admin and ambiguous legacy evidence', async () => {
+  let saved=0, duplicate=false, legacy=false, ended=true, standalone=false, wrongTeacher=false
+  const tx={LOCK:{UPDATE:'update'}},current={...teacher,sessionVersion:2}
+  const models={Teacher:{findAll:async()=>[{id:7}]}, User:{findByPk:async(id,o)=>{assert.equal(o.transaction,tx);return current}},Course:{findOne:async()=>({id:3,isActive:true})},
+    Calendar:{findOne:async(q)=>{assert.equal(q.where.CourseId,3);return ended?{id:q.where.id,CourseId:3,TeacherId:wrongTeacher?8:7,status:'completed',startAt:new Date('2024-11-26T02:00:00Z'),endAt:new Date('2024-11-26T03:00:00Z'),sessionKind:standalone?'standalone_makeup':'regular'}:null}},
+    Diary:{findOne:async q=>q.where.CalendarId==null?legacy?{id:4}:null:duplicate?{id:4}:null},RecordAttachment:{findAll:async()=>[]},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);assert.equal(v.after.CalendarId,2)}},
+    sequelize:{query:async(sql,o)=>{assert.match(sql,/ScheduleWrites.*FOR UPDATE/);assert.equal(o.transaction,tx);return [[{id:1}]]},transaction:fn=>fn(tx)}}
+  const policy=createRecordAccess(models)
+  const service=loadService('../services/diaryService',{'../models':models,'../policies/recordAccess':{recordWhere,getRecordScope:policy.getRecordScope},'./teacherService':{},sequelize:{Op:{}},'./recordAttachmentService':{createSchoolRecord:async(model,values,files,t)=>{assert.equal(t,tx);assert.equal(values.CalendarId,2);assert.equal(values.TeacherId,7);saved++;return {id:3,get:()=>values}}}})
+  const input={courseId:'3',calendarId:'2',subject:'test',content:'test',viewer:current}
+  assert.equal(await service.createDiary({...input,viewer:admin}),false)
+  ended=false;assert.equal(await service.createDiary(input),false)
+  ended=true;duplicate=true;assert.equal(await service.createDiary(input),false)
+  duplicate=false;legacy=true;assert.equal(await service.createDiary(input),false)
+  legacy=false;wrongTeacher=true;assert.equal(await service.createDiary(input),false)
+  wrongTeacher=false;assert.equal((await service.createDiary(input)).id,3);assert.equal(saved,1)
+  standalone=true;assert.equal((await service.createDiary(input)).id,3);assert.equal(saved,2)
 })

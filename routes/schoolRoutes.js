@@ -45,6 +45,8 @@ router.get(
   authenticated,
   diaryController.getDiaryDetailsPage
 )
+router.get('/courses/:courseId/diaries/:diaryId/edit',authenticated,diaryController.getEditDiaryPage)
+router.post('/courses/:courseId/diaries/:diaryId/edit',authenticated,diaryController.authorizeDiaryEdit,recordUpload,verifyForm,diaryController.updateDiary)
 router.delete('/courses/:courseId/diaries/:diaryId', authenticated, diaryController.deleteDiary)
 
 router.get('/meetings/:meetingId/attachments/:fileId', authenticated, download)

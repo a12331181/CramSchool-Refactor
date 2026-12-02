@@ -5,7 +5,8 @@ const MULTIPART_ROUTES = Object.freeze([
   ['PUT', /^\/users\/[1-9]\d{0,9}$/],
   ['POST', /^\/cramschool\/meetings$/],
   ['POST', /^\/cramschool\/meetings\/[1-9]\d{0,9}\/edit$/],
-  ['POST', /^\/cramschool\/courses\/[1-9]\d{0,9}\/diaries$/]
+  ['POST', /^\/cramschool\/courses\/[1-9]\d{0,9}\/diaries$/],
+  ['POST', /^\/cramschool\/courses\/[1-9]\d{0,9}\/diaries\/[1-9]\d{0,9}\/edit$/]
 ])
 
 function allowsMultipart(method, path) {

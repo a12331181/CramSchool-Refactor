@@ -8,7 +8,6 @@ const diaryService = require('../services/diaryService')
 const { validateUploads, recordContents } = require('../services/recordAttachmentService')
 
 const { readPositiveId } = require('../utils/formNumbers')
-const { isTaipeiDateKey } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
 const { getPagination, getPaginationLinks, getPageOffset } = require('../utils/pagination')
 
@@ -89,14 +88,14 @@ const diaryController = {
 
   createDiary: async (req, res) => {
     const courseId = req.params.courseId
-    const { date, subject, content } = req.body ?? {}
-    if (![date, subject, content].every(value => typeof value === 'string' && value.trim()) ||
-        subject.length > 40 || Buffer.byteLength(content) > 60_000 || !isTaipeiDateKey(date)) {
+    const { calendarId, subject, content } = req.body ?? {}
+    if (![calendarId, subject, content].every(value => typeof value === 'string' && value.trim()) ||
+        subject.length > 40 || Buffer.byteLength(content) > 60_000 || !Number.isSafeInteger(readPositiveId(calendarId))) {
       return sendPageError(res, 400, responses.createDiaryInvalidDateContent)
     }
     const attachments = await validateUploads(req.files)
     if (!attachments) return sendPageError(res, 400, responses.createDiaryMessageAttachment)
-    const created = await diaryService.createDiary({ courseId, viewer: req.user, date, subject, content, attachments, richText: req.body.format === 'simple' })
+    const created = await diaryService.createDiary({ courseId, viewer: req.user, calendarId, subject, content, attachments, richText: req.body.format === 'simple' })
     req.flash(
       created ? 'success_messages' : 'error_messages',
       created ? responses.createDiarySavedTeacherDiary : responses.createDiaryNotFoundTeacherCourseProfile
@@ -104,8 +103,28 @@ const diaryController = {
     return res.redirect(303, created ? navigationUrl(res.locals.workspaceNav, `/cramschool/courses/${courseId}/diaries/${created.id}`) : '/cramschool/courses')
   },
 
-  // 無場次關聯的歷史日誌先保留唯讀，不允許任意實體刪除。
-  deleteDiary: (req, res) => sendPageError(res, 403, '舊格式日誌暫時不可刪除。')
+  getEditDiaryPage: async (req,res) => {
+    const diary=await diaryService.getDiaryDetails({...req.params,viewer:req.user})
+    if(!diary?.canEdit)return sendPageError(res,404)
+    return res.render('school/diaries/edit',{diary,...await recordContents(diary,'diary',`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)})
+  },
+  authorizeDiaryEdit: async(req,res,next)=>{
+    const diary=await diaryService.getDiaryDetails({...req.params,viewer:req.user})
+    if(!diary?.canEdit)return sendPageError(res,404)
+    return next()
+  },
+  updateDiary: async(req,res)=>{
+    const attachments=await validateUploads(req.files)
+    if(!attachments)return sendPageError(res,400)
+    const {subject,content,version,reason,replace,format}=req.body??{}
+    const diary=await diaryService.updateDiary({...req.params,viewer:req.user,subject,content,version,reason,replace:replace==='1',richText:format==='simple',attachments})
+    if(!diary)return sendPageError(res,409,'日誌或場次狀態已變更，或附件不合法。')
+    return res.redirect(303,`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)
+  },
+  deleteDiary: async(req,res)=>{
+    if(!req.params.courseId)return sendPageError(res,404)
+    if(!await diaryService.deleteDiary({...req.params,viewer:req.user,version:req.body?.version,reason:req.body?.reason}))return sendPageError(res,409)
+    return res.redirect(303,`/cramschool/courses/${req.params.courseId}/diaries`)
+  }
 }
-
 module.exports = diaryController

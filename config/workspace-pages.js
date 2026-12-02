@@ -23,6 +23,7 @@ const pages = {
   'school/diaries/index': { tab: 'diaries', icon: 'journal', title: '教師日誌列表' },
   'school/diaries/course-list': { tab: 'diaries', icon: 'journal', title: '課程教師日誌' },
   'school/diaries/create': { tab: 'diaries', icon: 'journal', title: '建立教師日誌' },
+  'school/diaries/edit': { tab: 'diaries', icon: 'journal', title: '修改教師日誌' },
   'school/diaries/detail': { tab: 'diaries', icon: 'journal', title: '教師日誌內容' },
   'school/meetings/index': { tab: 'meetings', icon: 'meeting', title: '會議紀錄' },
   'school/meetings/create': { tab: 'meetings', icon: 'meeting', title: '建立會議紀錄' },

@@ -1,0 +1,14 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+<form class="ws-form" method="POST" enctype="multipart/form-data" action="/cramschool/courses/{{diary.CourseId}}/diaries/{{diary.id}}/edit">
+<input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{diary.version}}">
+<p>實際課堂 #{{diary.CalendarId}} · {{diary.date}}（不可變更）</p>
+<label>主題 <input class="form-control" name="subject" value="{{diary.subject}}" maxlength="40" required></label>
+<p>現有附件順序如下；全部替換時請重傳完整附件並調整圖片編號。</p>
+<ol>{{#each attachments}}<li>{{name}}</li>{{/each}}</ol>
+<label><input type="checkbox" name="replace" value="1"> 全部替換附件（不選檔即移除全部）</label>
+{{> workspace/record-editor}}
+<label for="content">內容</label><textarea class="form-control" name="content" id="content" rows="8" required>{{diary.content}}</textarea>
+<label>修改原因 <input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-primary">保存修改</button>
+</form>
+</div>

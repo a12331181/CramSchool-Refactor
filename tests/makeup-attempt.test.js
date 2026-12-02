@@ -23,7 +23,7 @@ function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=tru
     if(stale)attempt.attendVersion=1
     originals.push(source);lessons.push(lesson);if(!legacy)attempts.push(attempt)
   }
-  const models={sequelize:{transaction:fn=>fn(tx),query:async(sql,o)=>{assert.match(sql,/ScheduleWrites/);assert.equal(o.transaction,tx);calls.push(['lock']);return [[{id:1}]]}},
+  const models={Diary:{count:async()=>0},sequelize:{transaction:fn=>fn(tx),query:async(sql,o)=>{assert.match(sql,/ScheduleWrites/);assert.equal(o.transaction,tx);calls.push(['lock']);return [[{id:1}]]}},
     User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
     Enrollment:{findAll:async q=>{if(standalone&&q.where.CourseId===3)throw Error('must not read anchor enrollment');return q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]}},
     Attend:{findAll:async()=>sourceReserved?originals:formalTarget?[{StudentId:99,EnrollmentId:42,status:'present'}]:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},

@@ -100,10 +100,10 @@ test('admin can correct completed active session; teacher cannot and closed cour
   const f = attendanceFixture({ isAdmin: true, status: 'completed', phase: 'late' }); assert.equal((await f.update()).changed, true)
   assert.equal(f.calls.find(c => c[0] === 'audit')[1].reason, '核對後更正')
 })
-function scheduleFixture({ actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null, approvedLeave = null, makeups = [] } = {}) {
+function scheduleFixture({ diaryCount=0, actor = { isAdmin: true, isActive: true, sessionVersion: 3 }, current = null, approvedLeave = null, makeups = [] } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
   const db = { options: { timezone: '+00:00' }, query: async () => [[{ id: 1 }]], transaction: async fn => fn(tx) }
-  const service = load('calendarService', { sequelize: db, User: { findByPk: async (id,q) => { assert.equal(q.lock, 'UPDATE'); return actor } },
+  const service = load('calendarService', { Diary:{count:async()=>diaryCount},sequelize: db, User: { findByPk: async (id,q) => { assert.equal(q.lock, 'UPDATE'); return actor } },
     Course: { findByPk: async () => ({ id: 3, isActive: true, TeacherId: 6 }) }, Teacher: { findByPk: async () => ({ status: 1 }) }, Classroom: {},
     TeacherLeaveRequest:{findAll:async()=>[],findOne:async()=>approvedLeave},TeacherWorkPolicy:{findAll:async()=>[{id:1,effectiveOn:'2000-01-01',mode:'teaching_only'}]},TeacherShift:{findAll:async()=>[]}, Calendar: { findAll: async () => [], findOne: async () => current, create: async v => { calls.push(['create', v]); return { id: 8 } }, count: async () => 1 },
     MakeupLesson: {findAll:async()=>makeups}, Attend: { count: async () => 0, findAll: async () => [] }, Enrollment: { findAll: async () => [] }, TuitionBillItem: { findOne: async () => null }, AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
@@ -221,3 +221,5 @@ test('actual teacher may record a granted session using the real enrollment id',
   assert.equal((await f.record()).created,true)
   assert.equal(f.calls.find(c=>c[0]==="create")[1].EnrollmentId,12)
 })
+
+test('cancellation cannot destroy linked diary history',async()=>{const current={...formal,update:async()=>assert.fail('must not cancel')};const f=scheduleFixture({current,diaryCount:1});assert.equal((await f.service.cancelCourseSession(3,8,{actorId:5,actorSessionVersion:3})).code,'CALENDAR_HAS_DIARY')})
