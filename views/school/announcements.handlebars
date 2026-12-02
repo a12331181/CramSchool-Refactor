@@ -1,0 +1,32 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+{{#if canManage}}
+<form class="ws-form mb-4" action="/cramschool/announcements" method="POST">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+  <h2>新增公告（儲存即發布）</h2>
+  <label>標題 <input class="form-control" name="title" maxlength="120" required></label>
+  <label>內容 <textarea class="form-control" name="content" rows="4" required></textarea></label>
+  <button class="btn btn-primary">立即發布</button>
+</form>
+{{/if}}
+{{#each announcements}}
+<article class="ws-panel p-3 mb-3">
+  <h2>{{title}}</h2><p class="text-muted">{{publishedOn}}</p><p style="white-space: pre-wrap; overflow-wrap: anywhere">{{content}}</p>
+  {{#if @root.canManage}}
+  <details><summary>修改公告</summary>
+    <form method="POST" action="/cramschool/announcements/{{id}}" class="ws-form">
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
+      <label>標題 <input class="form-control" name="title" value="{{title}}" maxlength="120" required></label>
+      <label>內容 <textarea class="form-control" name="content" rows="4" required>{{content}}</textarea></label>
+      <label>原因 <input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-primary">保存修改</button>
+    </form>
+    <form method="POST" action="/cramschool/announcements/{{id}}?_method=DELETE" class="ws-form">
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
+      <label>刪除原因 <input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-danger">邏輯刪除</button>
+    </form>
+  </details>
+  {{/if}}
+</article>
+{{else}}<p>目前沒有公告。</p>{{/each}}
+{{> pagination ariaLabel="公告分頁"}}
+</div>

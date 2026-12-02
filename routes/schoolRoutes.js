@@ -1,5 +1,6 @@
 const { Router } = require('express')
 
+const announcement = require('../controllers/announcementController')
 const diaryController = require('../controllers/diaryController')
 const makeup = require('../controllers/makeupController')
 const meetingController = require('../controllers/meetingController')
@@ -18,6 +19,11 @@ router.post('/makeups/:id', authenticatedAdmin, makeup.update)
 
 router.get('/timetable', authenticated, timetable.timetable)
 router.post('/timetable/rooms', authenticatedAdmin, require('../controllers/adminClassroomController').create)
+
+router.get('/announcements', authenticated, announcement.list)
+router.post('/announcements', authenticatedAdmin, announcement.save)
+router.post('/announcements/:id', authenticatedAdmin, announcement.save)
+router.delete('/announcements/:id', authenticatedAdmin, announcement.save)
 
 router.get('/', authenticated, schoolController.getHomePage)
 router.get('/introduction', authenticated, schoolController.getIntroductionPage)
