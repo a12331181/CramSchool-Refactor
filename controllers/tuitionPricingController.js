@@ -141,7 +141,7 @@ const tuitionPricingController = {
     const leaveRows = (leaveData?.rows ?? []).map(row => ({
       ...row,
       canReview:
-        Number.isSafeInteger(row.attendVersion) &&
+        !row.deferred && Number.isSafeInteger(row.attendVersion) &&
         row.attendVersion >= 0 &&
         typeof row.leaveReason === 'string' &&
         row.leaveReason.trim() !== ''

@@ -804,7 +804,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
         order: [['id', 'ASC']],
         where: {
           StudentId: owner.StudentId,
-          billingMonth: sourceMonth,
+          billingMonth: { [Op.lt]:owner.billingMonth },
           status: { [Op.in]: [TUITION_BILL_STATUS.DRAFT, TUITION_BILL_STATUS.ISSUED] }
         }
       })

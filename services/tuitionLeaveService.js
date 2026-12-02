@@ -53,7 +53,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
           ...(courseId === undefined ? {} : { CourseId: courseId }),
           sessionKind: REGULAR,
           status: { [Op.in]: [COURSE_SESSION_STATUS.SCHEDULED, COURSE_SESSION_STATUS.COMPLETED] },
-          startAt: { [Op.gte]: range.from, [Op.lt]: range.until },
+          startAt: { [Op.lt]: range.until },
           endAt: { [Op.lte]: new Date() }
         },
         include: [{ model: Course, required: true, attributes: ['name', 'courseNo'] }]
@@ -113,6 +113,9 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
         if (compensation.conflict) decisionText += '・補課與折抵衝突，待核對'
         else if (compensation.makeupReserved) decisionText += '・已有補課決定'
         return {
+          // 舊月份只帶入仍具有效核准的折抵，未審核的歷史資料不攔住每個後續月份。
+          deferred: new Date(attend.Calendar.startAt) < range.from,
+          sourceMonth: formatTaipeiDateTime(new Date(attend.Calendar.startAt))?.slice(0,7) ?? null,
           compensationConflict: compensation.conflict,
           attendId: attend.id,
           attendVersion: attend.version,
@@ -125,7 +128,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
           reviewDecision: current?.decision ?? null,
           reviewReason: current?.reason ?? ''
         }
-      })
+      }).filter(row => !row.deferred || row.reviewDecision === 'approved')
     }
   }
 
@@ -266,17 +269,21 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
     }
 
     const calendar = await Calendar.findByPk(attend.CalendarId, {
-      attributes: ['CourseId', 'sessionKind'],
+      attributes: ['CourseId', 'sessionKind','status','startAt','endAt'],
       raw: true,
       transaction
     })
-    if (isStandaloneMakeup(calendar) || !isId(calendar?.CourseId)) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
+    if (isStandaloneMakeup(calendar) || !isId(calendar?.CourseId) || calendar.status !== COURSE_SESSION_STATUS.COMPLETED ||
+        !(calendar.startAt instanceof Date) || !(calendar.endAt instanceof Date) ||
+        !(calendar.startAt < calendar.endAt) || !(calendar.startAt < range.until) || calendar.endAt > new Date()) {
+      return { ok: false, code: 'LEAVE_UNAVAILABLE' }
+    }
 
     const bills = await TuitionBill.findAll({
-      attributes: ['id', 'status'],
+      attributes: ['id', 'status','billingMonth'],
       where: {
         StudentId: studentId,
-        billingMonth: range.reviewMonth,
+        billingMonth: { [Op.lt]:billingMonth },
         status: { [Op.in]: [TUITION_BILL_STATUS.DRAFT, TUITION_BILL_STATUS.ISSUED] }
       },
       raw: true,
@@ -333,7 +340,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
     return {
       ok: true,
       source: {
-        billingMonth: range.reviewMonth,
+        billingMonth: bill.billingMonth,
         billId: bill.id,
         billStatus: bill.status,
         billItemId: item.id,
@@ -617,7 +624,7 @@ function createTuitionLeaveService(models, { Op, UniqueConstraintError, Validati
       quantity: 1,
       unitPrice,
       amount: -unitPrice,
-      reason: '上期已核准的請假',
+      reason: '以前月份已核准的請假',
       ActiveLeaveAttendId: attendId,
       sourceSnapshot: {
         attendId,
