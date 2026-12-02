@@ -1,0 +1,17 @@
+<div class="preview-field" data-meeting-participants>
+  <label for="people-search">參與者 <span class="preview-muted">（可留空）</span></label>
+  <input type="hidden" name="participants" value="{{meeting.participants}}" data-participant-value>
+  <div class="preview-picker">
+    <div class="preview-selected" data-selected-people></div>
+    <details>
+      <summary>選擇參與者 {{> workspace/icon name="chevron"}}</summary>
+      <input id="people-search" class="form-control mt-2" type="search" placeholder="搜尋姓名、教師編號或帳號 ID" autocomplete="off">
+      <div class="preview-options" data-people-options>
+      {{#each staff}}<button type="button" class="preview-option" data-person-id="{{id}}" data-person-label="{{label}}" {{#if selected}}data-selected="1"{{/if}} {{#unless isActive}}data-inactive="1"{{/unless}}><span>{{label}}</span>{{> workspace/icon name="plus"}}</button>{{/each}}
+      </div>
+      <p class="preview-muted p-2" data-no-people hidden>沒有可選帳號</p>
+    </details>
+  </div>
+  <span class="preview-muted" data-people-count aria-live="polite"></span>
+  <noscript><p>需啟用 JavaScript 才能選擇參與者。</p></noscript>
+</div>

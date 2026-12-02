@@ -1,0 +1,17 @@
+<div class="ws-content school-polish">
+<form class="ws-form preview-form preview-stack" action="{{#if editing}}/cramschool/meetings/{{meeting.id}}/edit{{else}}{{navHref @root "/cramschool/meetings"}}{{/if}}" method="POST" enctype="multipart/form-data">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+  {{#if editing}}<input type="hidden" name="version" value="{{meeting.version}}">{{/if}}
+  <div class="preview-grid">
+    <div class="preview-field"><label for="date">開會日期</label><input type="date" class="form-control" id="date" name="date" value="{{#if editing}}{{meeting.date}}{{else}}{{today}}{{/if}}" required></div>
+    <div class="preview-field"><label for="recorder">主持人</label><input type="text" class="form-control" id="recorder" value="{{organizerLabel}}" readonly></div>
+  </div>
+  <div class="preview-field"><label for="subject">主題</label><input type="text" class="form-control" id="subject" name="subject" value="{{meeting.subject}}" placeholder="輸入開會主題" maxlength="40" required></div>
+  {{> workspace/meeting-participants}}
+  {{> workspace/meeting-editor}}
+  <div class="ws-form-actions">{{#if editing}}{{> workspace/action-button label="保存修改" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出" primary=true submit=true}}{{/if}}
+    {{> workspace/action-link href=(navBack @root "/cramschool/meetings") label="取消"}}
+  </div>
+</form>
+</div>
+<script defer src="/assets/workspace/meeting-participants.js"></script>

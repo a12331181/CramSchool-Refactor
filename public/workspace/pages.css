@@ -223,3 +223,5 @@
 .school-polish .ws-actions form {display:inline-flex;margin:0}
 .school-polish .preview-announcement {margin-bottom:1rem}
 .school-polish .preview-stack > h2 {margin:0}
+
+.school-polish [hidden] {display:none!important}

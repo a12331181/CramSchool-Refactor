@@ -8,6 +8,7 @@ const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { participantIds, validMeeting, validReferences } = require('./meetingRules')
 const summary = ['id', 'date', 'subject']
+const { accountLabel } = require('../utils/accountLabel')
 const order = [['createdAt', 'DESC'], ['id', 'DESC']]
 const scopeWhere = (viewer, where) => meetingWhere(models, viewer, where)
 async function getRecentMeetings(limit, viewer) {
@@ -16,7 +17,10 @@ async function getRecentMeetings(limit, viewer) {
 }
 async function getMeetingsPage({ offset, limit, viewer }) {
   const where = await scopeWhere(viewer)
-  return where ? Meeting.findAndCountAll({ attributes: summary, where, raw: true, offset, limit, order }) : { rows: [], count: 0 }
+  if (!where) return { rows: [], count: 0 }
+  const result = await Meeting.findAndCountAll({ attributes: [...summary, 'organizerId', 'TeacherId', 'version'], where, raw: true, offset, limit, order })
+  const teacher = await getMeetingAuthor(viewer)
+  return { ...result, rows: result.rows.map(record => ({ ...record, canEdit: canEditMeeting(viewer, record, teacher?.id), canDelete: isEffectiveAdmin(viewer) })) }
 }
 async function getMeetingDetails(meetingId, viewer) {
   const id = readPositiveId(meetingId)
@@ -25,13 +29,17 @@ async function getMeetingDetails(meetingId, viewer) {
   if (!where) return null
   const record = await Meeting.findOne({ where, raw: true, nest: true, include: [{ model: Teacher, attributes: ['name'], include: [getTeacherAccountInclude()], required: false }] })
   if (!record) return record
-  const [teacher, members, organizer] = await Promise.all([getMeetingAuthor(viewer), MeetingParticipant.findAll({ where: { MeetingId: id }, raw: true }), record.organizerId == null ? null : User.findByPk(record.organizerId, { attributes: ['id','name'], raw: true })])
-  return { ...record, organizerName: organizer?.name, participants: members.map(m=>m.UserId).join(','), canEdit: canEditMeeting(viewer, record, teacher?.id), canDelete: isEffectiveAdmin(viewer) }
+  const [teacher, members, organizer] = await Promise.all([getMeetingAuthor(viewer), MeetingParticipant.findAll({ where: { MeetingId: id }, raw: true }), record.organizerId == null ? null : User.findByPk(record.organizerId, { attributes: ['id','name','userNo'], raw: true })])
+  const memberIds = members.map(m => m.UserId)
+  const accounts = memberIds.length ? await User.findAll({ where: { id: memberIds }, attributes: ['id','name','userNo','isActive'], raw: true }) : []
+  const participantAccounts = memberIds.map(id => accounts.find(a => a.id === id) || { id, isActive:false })
+  const host = organizer || (record.Teacher?.name ? { name: record.Teacher.name, userNo:record.Teacher.User?.userNo, id:record.Teacher.User?.id } : null)
+  return { ...record, organizerName: organizer?.name, organizerLabel: host ? accountLabel(host) : '未指定', participants: memberIds.join(','), participantAccounts: participantAccounts.map(a => ({ ...a, label:accountLabel(a) })), canEdit: canEditMeeting(viewer, record, teacher?.id), canDelete: isEffectiveAdmin(viewer) }
 }
 async function getMeetingAuthor(viewer) {
   if (!isEnabled(viewer)) return null
   const rows = await Teacher.findAll({ attributes: ['id', 'name'], raw: true, nest: true, where: { UserId: viewer.id }, include: [getTeacherAccountInclude()], limit: 2 })
-  return rows.length === 1 ? rows[0] : isEffectiveAdmin(viewer) ? { id: null, name: viewer.name } : null
+  return rows.length === 1 ? rows[0] : isEffectiveAdmin(viewer) ? { id: null, name: viewer.name, User: { id:viewer.id, userNo:viewer.userNo } } : null
 }
 async function write({ viewer, meetingId, version, date, subject, content, attachments = [], richText = false, participants = '', reason, replace = false, remove = false }) {
   const creating = meetingId === undefined
@@ -53,8 +61,9 @@ async function write({ viewer, meetingId, version, date, subject, content, attac
     const oldFiles = creating ? [] : await RecordAttachment.findAll({ ...locked, attributes: ['id','mime'], where: { MeetingId: id, DiaryId: null, retiredAt: null }, order: [['id','ASC']], raw: true })
     const oldMembers = creating ? [] : await MeetingParticipant.findAll({ ...locked, where: { MeetingId: id }, raw: true })
     if (!remove) {
-      const users = await User.findAll({ attributes: ['id'], where: { id: ids, isActive: true }, transaction, raw: true })
-      if (users.length !== ids.length || attachments.length > 3 || (!creating && !replace && attachments.length) || !validReferences(content, richText, creating || replace ? attachments : oldFiles)) return false
+      const newIds = ids.filter(id => !oldMembers.some(member => member.UserId === id))
+      const users = newIds.length ? await User.findAll({ attributes: ['id'], where: { id: newIds, isActive: true }, transaction, raw: true }) : []
+      if (users.length !== newIds.length || attachments.length > 3 || (!creating && !replace && attachments.length) || !validReferences(content, richText, creating || replace ? attachments : oldFiles)) return false
     }
     const before = record ? { ...record.get({ plain: true }), attachments: oldFiles.map(f=>f.id), participants: oldMembers.map(m=>m.UserId) } : null
     let saved = record
@@ -77,5 +86,9 @@ async function write({ viewer, meetingId, version, date, subject, content, attac
 const createMeeting = input => write(input)
 const updateMeeting = input => write(input)
 const deleteMeeting = input => write({ ...input, remove: true })
-async function getParticipantOptions() { return User.findAll({ attributes: ['id','name','userNo'], where: { isActive: true }, order: [['id','ASC']], raw: true }) }
+async function getParticipantOptions(existing = []) {
+  const users = await User.findAll({ attributes: ['id','name','userNo','isActive'], where: { isActive: true }, order: [['id','ASC']], raw: true })
+  const selected = new Set(existing.map(a => a.id))
+  return [...users, ...existing.filter(a => !users.some(u => u.id === a.id))].map(a => ({ ...a, label:accountLabel(a), selected:selected.has(a.id) }))
+}
 module.exports = { getParticipantOptions, getRecentMeetings, getMeetingsPage, getMeetingDetails, getMeetingAuthor, createMeeting, updateMeeting, deleteMeeting }

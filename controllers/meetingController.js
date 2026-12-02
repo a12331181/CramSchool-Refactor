@@ -7,7 +7,8 @@ const { SCHOOL_RECORDS_PAGE_SIZE } = require('../constants/pagination')
 const meetingService = require('../services/meetingService')
 const { validateUploads, recordContents } = require('../services/recordAttachmentService')
 
-const { isTaipeiDateKey } = require('../utils/date')
+const { accountLabel } = require('../utils/accountLabel')
+const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
 const { getPagination, getPaginationLinks, getPageOffset } = require('../utils/pagination')
 
@@ -44,7 +45,7 @@ const meetingController = {
   getCreateMeetingPage: async (req, res) => {
     const teacher = await meetingService.getMeetingAuthor(req.user)
     if (!teacher) return sendPageError(res, 403, '目前帳號無唯一教師關聯，無法建立舊格式會議。')
-    return res.render('school/meetings/create', { teacher, staff: await meetingService.getParticipantOptions() })
+    return res.render('school/meetings/create', { teacher, organizerLabel:accountLabel({name:teacher.name,userNo:teacher.User?.userNo,id:req.user.id}), today:getTaipeiDate(), staff: await meetingService.getParticipantOptions() })
   },
 
   authorizeMeetingCreate: async (req, res, next) => {
@@ -73,7 +74,7 @@ const meetingController = {
   getEditMeetingPage: async (req, res) => {
     const meeting = await meetingService.getMeetingDetails(req.params.meetingId, req.user)
     if (!meeting?.canEdit) return sendPageError(res, 404)
-    return res.render('school/meetings/edit', { meeting, staff: await meetingService.getParticipantOptions(), ...await recordContents(meeting, 'meeting', '/cramschool/meetings/' + meeting.id) })
+    return res.render('school/meetings/edit', { meeting, editing:true, organizerLabel:meeting.organizerLabel, staff: await meetingService.getParticipantOptions(meeting.participantAccounts), ...await recordContents(meeting, 'meeting', '/cramschool/meetings/' + meeting.id) })
   },
   authorizeMeetingEdit: async (req, res, next) => {
     const meeting = await meetingService.getMeetingDetails(req.params.meetingId, req.user)
