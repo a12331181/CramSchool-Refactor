@@ -13,6 +13,7 @@ const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./
 const { HEADER, checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
+const { singleReceiptEvidence, previousSingleReceipt } = require('../utils/tuitionReceiptEvidence')
 const { isWritableVersion } = require('../utils/writeRequest')
 
 const isPositiveInteger = n => Number.isSafeInteger(n) && n > 0
@@ -74,12 +75,13 @@ async function prepareBillPayment(bill, { billVersion, amount, selectedItemIds }
 }
 
 // Only called after the bill is locked and its collections and version have been checked in this transaction.
-async function saveBillPayment(bill, plan, { paidOn, actorId, paymentGroupId }, transaction) {
+async function saveBillPayment(bill, plan, { paidOn, actorId, paymentGroupId, evidence }, transaction) {
   const { paidAmount, remainingAmount, receivedAmount, paidItems } = plan
   const payment = await Payment.create({
     TuitionBillId: bill.id,
     TuitionId: null,
     ...(paymentGroupId === undefined ? {} : { TuitionPaymentGroupId: paymentGroupId }),
+    ...(evidence ? {paymentMethod:evidence.method,paymentNote:evidence.note,recordedBy:actorId,...(paymentGroupId===undefined?{requestKey:evidence.requestKey,requestDigest:evidence.requestDigest}:{})}:{}),
     amount: receivedAmount,
     isPaid: true,
     time: paidOn
@@ -103,6 +105,7 @@ async function saveBillPayment(bill, plan, { paidOn, actorId, paymentGroupId }, 
       remainingAmount: updatedRemainingAmount,
       ...(paidItems.length > 0 ? { allocatedItemCount: paidItems.length } : {}),
       paidOn,
+      ...(evidence ? {paymentMethod:evidence.method,paymentNote:evidence.note}:{}),
       recordedAt: new Date().toISOString()
     },
     reason: paymentGroupId === undefined ? '登記帳單收款' : '合併收款分配至帳單'
@@ -120,7 +123,7 @@ async function saveBillPayment(bill, plan, { paidOn, actorId, paymentGroupId }, 
   }
 }
 
-async function recordTuitionBillPayment({ billId, billVersion, amount, selectedItemIds, paidOn, actorId } = {}) {
+async function recordTuitionBillPayment({ billId, billVersion, amount, selectedItemIds, paidOn, actorId, method, note, requestKey } = {}) {
   const itemized = selectedItemIds !== undefined
   if (
     ![billId, actorId].every(isPositiveInteger) ||
@@ -142,7 +145,10 @@ async function recordTuitionBillPayment({ billId, billVersion, amount, selectedI
     return { ok: false, code: 'INVALID_PAYMENT_DATE' }
   }
 
-  return runWriteTransaction(sequelize, {}, async transaction => {
+  const evidence=singleReceiptEvidence({billId,billVersion,actorId,paidOn:receivedOn,amount:itemized?undefined:amount,selectedItemIds,method,note,requestKey})
+  if (!evidence) return {ok:false,code:'INVALID_INPUT'}
+  const findPrevious=transaction=>Payment.findOne({attributes:['id','TuitionBillId','requestDigest','isPaid','amount'],where:{requestKey},raw:true,transaction})
+  try { return await runWriteTransaction(sequelize, {isolationLevel:'READ COMMITTED'}, async transaction => {
     const bill = await TuitionBill.findByPk(billId, {
       attributes: [...HEADER,'version'],
       transaction,
@@ -150,10 +156,19 @@ async function recordTuitionBillPayment({ billId, billVersion, amount, selectedI
     })
     if (!bill) return { ok: false, code: 'BILL_NOT_FOUND' }
 
+    const previous=await findPrevious(transaction)
+    if (previous) return previousSingleReceipt(previous,billId,evidence.requestDigest)
     const plan = await prepareBillPayment(bill, { billVersion, amount, selectedItemIds }, transaction)
     if (!plan.ok || !plan.changed) return plan
-    return saveBillPayment(bill, plan, { actorId, paidOn: receivedOn }, transaction)
-  })
+    return saveBillPayment(bill, plan, { actorId, paidOn: receivedOn,evidence }, transaction)
+  }) } catch(error) {
+    // 跨帳單同一 UUID 以唯一鍵兜底；未確認 commit 結果不重試。
+    if (error?.name==='SequelizeUniqueConstraintError') {
+      const previous=await findPrevious()
+      if (previous) return previousSingleReceipt(previous,billId,evidence.requestDigest)
+    }
+    throw error
+  }
 }
 
 module.exports = {

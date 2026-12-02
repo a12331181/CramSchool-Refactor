@@ -36,7 +36,7 @@ async function getTuitionBillPaymentStatus(billId, transaction) {
 
 function getPaidTuitionBillPayments(billIds, transaction) {
   return Payment.findAll({
-    attributes: ['id', 'TuitionBillId', 'TuitionId', 'TuitionPaymentGroupId', 'amount', 'time'],
+    attributes: ['id', 'TuitionBillId', 'TuitionId', 'TuitionPaymentGroupId', 'amount', 'time','paymentMethod','paymentNote','recordedBy'],
     where: { TuitionBillId: { [Op.in]: billIds }, isPaid: true },
     raw: true,
     transaction

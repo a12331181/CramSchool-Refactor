@@ -16,8 +16,9 @@ const { getTaipeiDate, getTaipeiMonthRange, isTaipeiDateKey } = require('../util
 
 const { isRequestKey, digestOrderedRequest } = require('../utils/writeRequest')
 
+const {readPaymentEvidence}=require('../utils/tuitionReceiptEvidence')
 const isId = n => Number.isSafeInteger(n) && n > 0
-function readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId }) {
+function readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId, method }) {
   if (
     ![studentId, actorId].every(isId) || !getTaipeiMonthRange(billingMonth) ||
     !isPaymentAmount(amount) || !isRequestKey(requestKey) ||
@@ -35,12 +36,14 @@ function readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note
   if (explicit && (!bills.every(bill => isPaymentAmount(bill.amount)) || bills.reduce((sum,bill)=>sum+bill.amount,0) !== amount)) {
     return { ok:false, code:'GROUP_AMOUNT_MISMATCH', expectedAmount:bills.reduce((sum,bill)=>sum+(Number.isSafeInteger(bill.amount)?bill.amount:0),0) }
   }
+  const evidence=method===undefined?null:readPaymentEvidence({method,note})
+  if (method!==undefined&&!evidence) return {ok:false,code:'INVALID_INPUT'}
   const normalizedNote = note?.trim() ?? ''
   const sortedBills = bills.map(({ id, version, amount }) => ({ id, version, ...(explicit ? { amount } : {}) })).sort((a, b) => a.id - b.id)
   const requestDigest = digestOrderedRequest([
-    studentId, billingMonth, amount, paidOn, normalizedNote, sortedBills
+    studentId, billingMonth, amount, paidOn, normalizedNote, sortedBills,...(evidence?[evidence.method,actorId]:[])
   ])
-  return { ok: true, note: normalizedNote, sortedBills, requestDigest, explicit }
+  return { ok: true, note: normalizedNote, sortedBills, requestDigest, explicit, evidence }
 }
 
 function previousRequest(group, expectedDigest) {
@@ -50,9 +53,9 @@ function previousRequest(group, expectedDigest) {
 }
 
 async function recordTuitionPaymentGroup({
-  studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId
+  studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId, method
 } = {}) {
-  const request = readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId })
+  const request = readGroupRequest({ studentId, billingMonth, bills, amount, paidOn, note, requestKey, actorId,method })
   if (!request.ok) return request
   const { sortedBills, requestDigest, explicit } = request
   const findPrevious = transaction => TuitionPaymentGroup.findOne({
@@ -101,6 +104,7 @@ async function recordTuitionPaymentGroup({
         studentNameSnapshot: student.name?.trim() || `學生 #${student.id}`,
         billingMonth,
         explicitAllocation: explicit,
+        ...(request.evidence?{paymentMethod:request.evidence.method,recordedBy:actorId}:{}),
         amount,
         paidOn,
         note: request.note,
@@ -111,7 +115,7 @@ async function recordTuitionPaymentGroup({
       const allocations = []
       for (const [index, bill] of lockedBills.entries()) {
         const payment = await saveBillPayment(bill, plans[index], {
-          paidOn, actorId, paymentGroupId: group.id
+          paidOn, actorId, paymentGroupId: group.id,evidence:request.evidence
         }, transaction)
         allocations.push({ billId: bill.id, paymentId: payment.paymentId, amount: payment.receivedAmount })
       }
@@ -139,7 +143,7 @@ async function recordTuitionPaymentGroup({
 function getGroupPaymentRows(groupIds, transaction) {
   if (groupIds.length === 0) return []
   return Payment.findAll({
-    attributes: ['id', 'TuitionPaymentGroupId', 'TuitionBillId', 'TuitionId', 'amount', 'time', 'isPaid'],
+    attributes: ['id', 'TuitionPaymentGroupId', 'TuitionBillId', 'TuitionId', 'amount', 'time', 'isPaid','paymentMethod','recordedBy'],
     where: { TuitionPaymentGroupId: { [Op.in]: groupIds } },
     include: [{
       model: TuitionBill,
@@ -166,6 +170,7 @@ function groupPaymentAllocationsAreValid(group, payments) {
       (!(group.explicitAllocation === true || group.explicitAllocation === 1) && bill.billingMonth !== group.billingMonth) ||
       bill.status !== TUITION_BILL_STATUS.ISSUED || bill.currency !== 'TWD' ||
       row.TuitionId !== null || (row.isPaid !== true && row.isPaid !== 1) ||
+      (group.paymentMethod!=null&&(row.paymentMethod!==group.paymentMethod||row.recordedBy!==group.recordedBy)) ||
       row.time !== group.paidOn || !isId(row.amount) ||
       !Number.isSafeInteger(bill.totalAmount) || row.amount > bill.totalAmount
     ) return false
@@ -183,7 +188,7 @@ async function getTuitionPaymentGroup(paymentGroupId) {
     readOnly: true
   }, async transaction => {
     const group = await TuitionPaymentGroup.findByPk(paymentGroupId, {
-      attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount', 'note', 'explicitAllocation'],
+      attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount', 'note', 'explicitAllocation','paymentMethod','recordedBy'],
       include: [{ model: Student, attributes: ['studentNo'], required: false }],
       raw: true,
       nest: true,

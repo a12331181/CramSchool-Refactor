@@ -5,7 +5,7 @@
 <h2 class="h5">{{document.title}} #{{document.recordId}}</h2>
 <p>{{document.studentName}}｜{{document.billingMonth}}｜{{document.kindLabel}} {{document.documentNo}}</p>
 {{#if document.requiresReview}}<p class="alert alert-warning">歷史摘要、日期或分項來源未完整確認；本明細僅供核對。</p>{{/if}}
-<dl class="row"><dt class="col-sm-4">實際日期</dt><dd class="col-sm-8">{{document.date}}</dd><dt class="col-sm-4">本筆金額</dt><dd class="col-sm-8">NT$ {{document.amount}}</dd><dt class="col-sm-4">方式</dt><dd class="col-sm-8">{{document.method}}</dd>{{#if document.reason}}<dt class="col-sm-4">退費原因</dt><dd class="col-sm-8">{{document.reason}}</dd>{{/if}}</dl>
+<dl class="row"><dt class="col-sm-4">實際日期</dt><dd class="col-sm-8">{{document.date}}</dd><dt class="col-sm-4">本筆金額</dt><dd class="col-sm-8">NT$ {{document.amount}}</dd><dt class="col-sm-4">方式</dt><dd class="col-sm-8">{{document.method}}</dd>{{#if document.note}}<dt class="col-sm-4">收款備註</dt><dd class="col-sm-8">{{document.note}}</dd>{{/if}}{{#if document.recordedBy}}<dt class="col-sm-4">操作者</dt><dd class="col-sm-8">#{{document.recordedBy}}</dd>{{/if}}{{#if document.reason}}<dt class="col-sm-4">退費原因</dt><dd class="col-sm-8">{{document.reason}}</dd>{{/if}}</dl>
 {{#if document.items.length}}<h3 class="h6">費用分配</h3><ul>{{#each document.items}}<li>{{description}}｜NT$ {{amount}}</li>{{/each}}</ul>{{else}}<p>無可靠分項分配，不推測歸屬。</p>{{/if}}
 <p>目前帳單待繳 NT$ {{document.remainingAmount}}｜目前淨實收 NT$ {{document.netReceived}}</p>
 <p class="text-muted">校務內部帳務明細，非統一發票或法定收據；餘額為目前狀態。</p><a class="ws-screen-only" href="{{backUrl}}">返回帳單</a>

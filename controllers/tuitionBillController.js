@@ -1,5 +1,7 @@
 // 處理草稿、費用明細、折抵、出帳與帳單檢視。
 
+const {randomUUID}=require('node:crypto')
+const {paymentMethodText}=require('../utils/tuitionReceiptEvidence')
 const { MAX_EXTRA_FEE_QUANTITY } = require('../constants/extraFeeLimits')
 const responses = require('../constants/messages/tuitionBill')
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
@@ -300,8 +302,8 @@ const tuitionBillController = {
         const statusText = getTuitionBillPaymentStatusText(paymentStatus)
 
         const today = getTaipeiDate()
-        const paymentRows = result.payments.map(({ id, time, amount, TuitionPaymentGroupId }) => ({
-          id, amount, documentUrl:TuitionPaymentGroupId ? null : `/cramschool/tuition/bills/${bill.id}/payments/${id}/document`, paidOn: isTaipeiDateKey(time) ? time : null,
+        const paymentRows = result.payments.map(({ id, time, amount, TuitionPaymentGroupId,paymentMethod,paymentNote,recordedBy }) => ({
+          id, amount, methodText:paymentMethodText(paymentMethod),paymentNote,recordedBy,documentUrl:TuitionPaymentGroupId ? null : `/cramschool/tuition/bills/${bill.id}/payments/${id}/document`, paidOn: isTaipeiDateKey(time) ? time : null,
           paymentGroupId: TuitionPaymentGroupId,
           paymentGroupUrl: TuitionPaymentGroupId
             ? `/cramschool/tuition/payment-groups/${TuitionPaymentGroupId}`
@@ -321,7 +323,7 @@ const tuitionBillController = {
           if (canRecord) req.session.tuitionFormToken ??= createSessionFormToken()
           const courseNumbersByItem = new Map(bill.items.map(item => [item.id, item.Course?.courseNo]))
           paymentSummary.itemizedPayment = {
-            canRecord,
+            canRecord,requestKey:randomUUID(),
             action: `/cramschool/tuition/bills/${bill.id}/payments`,
             formToken: canRecord ? req.session.tuitionFormToken : null,
             maxAmount: MAX_PAYMENT_AMOUNT,
@@ -343,6 +345,7 @@ const tuitionBillController = {
           if (!allocation.itemized) paymentSummary.allocationMessage = allocation.reason === 'LEGACY_UNALLOCATED_PAYMENT'
             ? responses.unallocatedPayment : responses.unallocatedBill
           paymentSummary.paymentForm = {
+            requestKey:randomUUID(),
             action: `/cramschool/tuition/bills/${bill.id}/payments`,
             amount: Math.min(remainingAmount, MAX_PAYMENT_AMOUNT),
             billVersion: bill.version,

@@ -26,7 +26,7 @@
     {{#each paymentRows}}
     <li>
       收款 #{{id}}｜{{#if paidOn}}{{paidOn}}{{else}}日期待核對{{/if}}｜NT$ {{amount}}
-      {{#if documentUrl}}｜<a href="{{documentUrl}}">收款明細</a>{{/if}}{{#if paymentGroupUrl}}｜<a href="{{paymentGroupUrl}}">合併收款 #{{paymentGroupId}}</a>{{/if}}
+      ｜{{methodText}}{{#if paymentNote}}｜{{paymentNote}}{{/if}}{{#if documentUrl}}｜<a href="{{documentUrl}}">收款明細</a>{{/if}}{{#if paymentGroupUrl}}｜<a href="{{paymentGroupUrl}}">合併收款 #{{paymentGroupId}}</a>{{/if}}
       {{#with correctionForm}}
       <form method="POST" action="{{action}}" class="ws-screen-only my-2" data-confirm="僅限原本未收到款項的誤登；此操作不是退費，確認恢復應收？">
         <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
@@ -60,6 +60,9 @@
       <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
       <input type="hidden" name="billVersion" value="{{billVersion}}">
       <input type="hidden" name="paymentMode" value="items">
+      <input type="hidden" name="requestKey" value="{{requestKey}}">
+      <label>收款方式<select name="paymentMethod" class="form-control" required><option value="">請選擇</option><option value="cash">現金</option><option value="transfer">轉帳</option><option value="other">其他</option></select></label>
+      <label>收款備註（選填）<input name="paymentNote" maxlength="255" class="form-control"></label>
     {{/if}}
     <div class="table-responsive">
       <table class="table table-sm table-bordered">
@@ -109,6 +112,9 @@
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
     <input type="hidden" name="billVersion" value="{{billVersion}}">
+    <input type="hidden" name="requestKey" value="{{requestKey}}">
+      <label>收款方式<select name="paymentMethod" class="form-control" required><option value="">請選擇</option><option value="cash">現金</option><option value="transfer">轉帳</option><option value="other">其他</option></select></label>
+      <label>收款備註（選填）<input name="paymentNote" maxlength="255" class="form-control"></label>
     <div class="mb-3 ws-screen-only">
       <label for="bill-payment-amount">本次實收金額（依明細順序分配）</label>
       <input id="bill-payment-amount" type="number" name="amount" min="1" max="{{amount}}" step="1" value="{{amount}}" class="form-control" required>

@@ -1,4 +1,5 @@
 // 單據只引用有效正式帳單與已驗證金流；未知歷史分配不補造。
+const {paymentMethodText}=require('./tuitionReceiptEvidence')
 const { isTaipeiDateKey } = require('./date')
 const { getTuitionDocumentNo } = require('./tuitionBillReference')
 const money = n => Number.isSafeInteger(n) && n >= 0
@@ -19,7 +20,7 @@ function buildTransactionDocument(detail, kind, id) {
   const total=items.reduce((sum,item)=>sum+item.amount,0)
   if (items.some(item=>!money(item.amount)) || (items.length&&total!==row.amount)) return review()
   const date=isRefund?row.refundedOn:row.time
-  return {ok:true,title:isRefund?'退費明細':'收款明細',recordId:id,documentNo:getTuitionDocumentNo(bill),studentName:bill.studentNameSnapshot,billingMonth:bill.billingMonth,kindLabel:kindLabel(bill),amount:row.amount,date:isTaipeiDateKey(date)?date:'待核對',method:'未記錄／待核對',reason:isRefund?row.reason:null,items,requiresReview:!items.length||!isTaipeiDateKey(date)||detail.snapshotStatus!=='verified',remainingAmount:paymentStatus.remainingAmount,netReceived:refundSummary.netPaidAmount}
+  return {ok:true,title:isRefund?'退費明細':'收款明細',recordId:id,documentNo:getTuitionDocumentNo(bill),studentName:bill.studentNameSnapshot,billingMonth:bill.billingMonth,kindLabel:kindLabel(bill),amount:row.amount,date:isTaipeiDateKey(date)?date:'待核對',method:paymentMethodText(row.paymentMethod),note:row.paymentNote,recordedBy:row.recordedBy,reason:isRefund?row.reason:null,items,requiresReview:!items.length||!isTaipeiDateKey(date)||detail.snapshotStatus!=='verified',remainingAmount:paymentStatus.remainingAmount,netReceived:refundSummary.netPaidAmount}
 }
 function buildMonthDocument(result,billingMonth) {
   if (!result?.ok) return missing()

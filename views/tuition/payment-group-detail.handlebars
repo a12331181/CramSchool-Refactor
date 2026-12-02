@@ -11,6 +11,7 @@
 <dl class="row">
   <dt class="col-sm-3">實際收款日</dt><dd class="col-sm-9">{{group.paidOn}}</dd>
   <dt class="col-sm-3">匯款金額</dt><dd class="col-sm-9"><strong>NT$ {{amountText}}</strong></dd>
+  <dt class="col-sm-3">收款方式</dt><dd class="col-sm-9">{{paymentMethodText}}{{#if group.recordedBy}}｜操作者 #{{group.recordedBy}}{{/if}}</dd>
   {{#if group.note}}<dt class="col-sm-3">匯款備註</dt><dd class="col-sm-9">{{group.note}}</dd>{{/if}}
 </dl>
 

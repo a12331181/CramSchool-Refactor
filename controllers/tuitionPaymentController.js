@@ -20,6 +20,7 @@ const { createSessionFormToken, isValidSessionFormToken } = require('../utils/se
 const { getTuitionDocumentNo } = require('../utils/tuitionBillReference')
 
 const { getTuitionBillDetails } = require('../services/tuitionBillService')
+const {readPaymentEvidence,paymentMethodText}=require('../utils/tuitionReceiptEvidence')
 const { buildTransactionDocument, buildMonthDocument } = require('../utils/tuitionDocumentRules')
 
 const amountFormat = new Intl.NumberFormat('zh-TW')
@@ -104,7 +105,7 @@ const tuitionPaymentController = {
       amount: readUnsignedInteger(body.amount),
       selectedItemIds,
       paidOn: body.paidOn,
-      actorId: req.user.id
+      actorId: req.user.id,method:body.paymentMethod,note:body.paymentNote,requestKey:body.requestKey
     })
 
     if (result.code === 'INVALID_INPUT') return sendPageError(res, 400, invalidInput)
@@ -115,7 +116,7 @@ const tuitionPaymentController = {
     let message = errors[result.code] ?? responses.recordTuitionBillPaymentUnavailableBillPayment
 
     if (result.ok) {
-      message = result.changed
+      message = result.replayed ? `已登記過收款 #${result.paymentId}，本次未重複入帳。` : result.changed
         ? responses.receivedPayment(result.receivedAmount, result.remainingAmount)
         : responses.alreadySettled
     } else if (result.code === 'PAYMENT_AMOUNT_MISMATCH') {
@@ -220,9 +221,10 @@ const tuitionPaymentController = {
     }
     const bills = readBillSelections(body.billSelections, body.billAmounts)
     const studentId = readUnsignedInteger(req.params.studentId)
-    const { billingMonth, paidOn, note, requestKey } = body
+    const { billingMonth, paidOn, note, requestKey, paymentMethod } = body
+    if (!readPaymentEvidence({method:paymentMethod,note})) return sendPageError(res,400,'請選擇有效收款方式及備註。')
     const result = await tuitionPaymentGroupService.recordTuitionPaymentGroup({
-      studentId, billingMonth, bills, amount: readUnsignedInteger(body.amount), paidOn, note, requestKey, actorId: req.user.id
+      studentId, billingMonth, bills, amount: readUnsignedInteger(body.amount), paidOn, note, requestKey, actorId: req.user.id,method:paymentMethod
     })
     if (result.ok) {
       req.flash('success_messages', result.created ? responses.recordTuitionPaymentGroupSavedPayment : responses.recordTuitionPaymentGroupSavedPayment2)
@@ -248,6 +250,7 @@ const tuitionPaymentController = {
     const { group, allocations, requiresReview } = result
     res.set('Cache-Control', 'no-store')
     return res.render('tuition/payment-group-detail', {
+      paymentMethodText:paymentMethodText(group.paymentMethod),
       group,
       amountText: Number.isSafeInteger(group.amount) && group.amount > 0 ? amountFormat.format(group.amount) : null,
       requiresReview,

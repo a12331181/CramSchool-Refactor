@@ -37,13 +37,14 @@ function cashRow(record, kind, today) {
     studentName: bill?.studentNameSnapshot ?? null,
     date: date ?? null,
     amount: record.amount,
+    paymentMethod:record.paymentMethod??null,
     review
   }
 }
 
 async function getGroupedCashRows(period, today, transaction) {
   const groups = await TuitionPaymentGroup.findAll({
-    attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount', 'explicitAllocation'],
+    attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount', 'explicitAllocation','paymentMethod','recordedBy'],
     where: { paidOn: period },
     include: [{ model: Student, attributes: ['studentNo'], required: false }],
     raw: true,
@@ -78,6 +79,7 @@ async function getGroupedCashRows(period, today, transaction) {
       studentName: group.studentNameSnapshot,
       date: group.paidOn,
       amount: group.amount,
+      paymentMethod:group.paymentMethod??null,
       review
     }
   })
@@ -107,7 +109,7 @@ async function getTuitionCashflow(cashMonth) {
   }, async transaction => {
     const [payments, refunds, groupedCashRows] = await Promise.all([
       Payment.findAll({
-        attributes: ['id', 'time', 'amount', 'TuitionId', 'TuitionBillId'],
+        attributes: ['id', 'time', 'amount', 'TuitionId', 'TuitionBillId','paymentMethod'],
         where: {
           // Grouped bill payments are allocations; count the parent transfer once.
           TuitionBillId: { [Op.ne]: null },

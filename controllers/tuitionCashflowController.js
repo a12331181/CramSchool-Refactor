@@ -9,6 +9,7 @@ const { getTuitionCashflow } = require('../services/tuitionCashflowService')
 const { getTaipeiDate } = require('../utils/date')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
+const {paymentMethodText}=require('../utils/tuitionReceiptEvidence')
 const { buildCashflowCsv } = require('../utils/tuitionCashflowCsv')
 
 const CASHFLOW_URL = '/cramschool/tuition/cashflow'
@@ -24,6 +25,7 @@ function formatAmount(amount) {
 function toDisplayRow(row) {
   const isRefund = row.kind === CASH_KIND.REFUND
   return {
+    methodText:paymentMethodText(row.paymentMethod),
     kindText: isRefund ? '退費' : row.paymentGroupId ? '合併收款' : '收款',
     id: row.id,
     documentNo: row.billId ? (row.billNo || `#${row.billId}`) : null,

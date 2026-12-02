@@ -15,6 +15,8 @@ module.exports = (sequelize, DataTypes) => {
   }
 
   TuitionPaymentGroup.init({
+    paymentMethod: DataTypes.STRING(8),
+    recordedBy: DataTypes.INTEGER,
     explicitAllocation: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     billingMonth: { type: DataTypes.CHAR(7), allowNull: false },
     studentNameSnapshot: { type: DataTypes.STRING(255), allowNull: false },

@@ -116,3 +116,32 @@ test('refund of partially paid bill is limited by actually received amount and k
   assert.equal((await service.recordTuitionBillRefund({...req,amount:150})).ok,true);assert.equal(refunds[0].amount,150);assert.equal(lines[0].amount,150)
   assert.equal(bill.totalAmount,1000);assert.equal(paymentStatus.remainingAmount,650);assert.equal(bill.version,3)
 })
+
+test('single receipt request evidence binds actor, amount, method and sorted selected items; replay does not duplicate',async()=>{
+  const tx={LOCK:{UPDATE:'UPDATE'}}, bill={id:5,status:'issued',version:0,totalAmount:1000}, payments=[], allocations=[]
+  bill.update=async(v)=>Object.assign(bill,v)
+  const svc=loadService('tuitionPaymentService',{
+    '../models':{TuitionBill:{findByPk:async()=>bill},TuitionBillItem:{findAll:async()=>items},Payment:{findOne:async q=>payments.find(p=>p.requestKey===q.where.requestKey),create:async v=>{const p={...v,id:1};payments.push(p);return p}},AuditLog:{create:async()=>{}}},
+    './tuitionPaymentAllocationService':{...allocationService,getAllocationState:async()=>summarizeAllocationState(input([],0),[]),createAllocations:async(id,rows)=>allocations.push(...rows)},
+    './tuitionPaymentStateService':{getPaidTuitionBillPayments:async()=>[],summarizeTuitionBillPayments:()=>({ok:true,paidAmount:0,remainingAmount:1000,isFullyPaid:false})},
+    './tuitionIssuedSnapshotRules':{HEADER:[],checkIssuedSnapshot:async()=> 'verified'},'../utils/writeTransaction':{runWriteTransaction:async(db,o,fn)=>fn(tx)}
+  })
+  const req={billId:5,billVersion:0,actorId:3,amount:350,paidOn:'2026-11-01',method:'transfer',note:' 末五碼 ',requestKey:'123e4567-e89b-42d3-a456-426614174000'}
+  assert.equal((await svc.recordTuitionBillPayment({...req,method:['cash']})).ok,false)
+  assert.equal((await svc.recordTuitionBillPayment(req)).receivedAmount,350)
+  assert.equal(payments[0].paymentMethod,'transfer');assert.equal(payments[0].paymentNote,'末五碼');assert.equal(payments[0].recordedBy,3)
+  assert.equal((await svc.recordTuitionBillPayment(req)).replayed,true);assert.equal(payments.length,1);assert.equal(bill.version,1);assert.equal(allocations.length,1)
+  for(const changed of [{method:'cash'},{amount:351},{actorId:4},{note:'changed'}])assert.equal((await svc.recordTuitionBillPayment({...req,...changed})).code,'PAYMENT_REQUEST_CONFLICT')
+  payments[0].isPaid=false;assert.equal((await svc.recordTuitionBillPayment(req)).code,'PAYMENT_ALREADY_CORRECTED')
+  const {singleReceiptEvidence,paymentMethodText}=require('../utils/tuitionReceiptEvidence')
+  assert.equal(singleReceiptEvidence({...req,selectedItemIds:[2,1]}).requestDigest,singleReceiptEvidence({...req,selectedItemIds:[1,2]}).requestDigest)
+  assert.equal(paymentMethodText(null),'未記錄／待核對')
+})
+test('new group evidence is included in digest; legacy requests keep their former format',()=>{
+  const request={studentId:1,actorId:2,billingMonth:'2026-11',amount:500,paidOn:'2026-11-01',requestKey:'123e4567-e89b-42d3-a456-426614174000',bills:[{id:8,version:1,amount:300},{id:4,version:0,amount:200}]}
+  const legacy=groupService.readGroupRequest(request)
+  const modern=groupService.readGroupRequest({...request,method:'transfer'})
+  assert.equal(modern.ok,true);assert.notEqual(modern.requestDigest,legacy.requestDigest)
+  assert.notEqual(groupService.readGroupRequest({...request,method:'cash'}).requestDigest,modern.requestDigest)
+  assert.equal(groupService.readGroupRequest({...request,method:'bad'}).ok,false)
+})

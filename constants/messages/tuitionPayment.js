@@ -9,6 +9,8 @@ module.exports = Object.freeze({
   balanceChanged: (remainingAmount) => `目前未收金額為 NT$ ${remainingAmount}，請核對後再登記。`,
   invalidRefundInput: '帳單 ID、版本或退費金額不正確；金額須為大於零的台幣整數。',
   recordTuitionBillPaymentErrors: {
+    PAYMENT_REQUEST_CONFLICT: '請求識別已用於其他收款，請重新核對。',
+    PAYMENT_ALREADY_CORRECTED: '此收款已更正，不可重送。',
     BILL_NOT_ISSUED: '只有已出帳的帳單可以登記收款。',
     BILL_NO_PAYMENT_REQUIRED: '這張帳單無須收款。',
     BILL_VERSION_CONFLICT: '帳單已更新，請核對最新的未付項目後再登記。',
