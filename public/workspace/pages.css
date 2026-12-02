@@ -225,3 +225,5 @@
 .school-polish .preview-stack > h2 {margin:0}
 
 .school-polish [hidden] {display:none!important}
+
+.school-polish .preview-meta-people {grid-column:1/-1}
