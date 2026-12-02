@@ -13,6 +13,12 @@ const { verifyForm } = require('../middlewares/formSecurity')
 const recordUpload = require('../middlewares/recordUpload')
 
 const router = Router()
+const inventory = require('../controllers/inventoryController')
+router.get('/inventory', authenticated, inventory.list)
+router.get('/inventory/:courseId', authenticated, inventory.read)
+router.get('/inventory/:courseId/:itemId', authenticated, inventory.read)
+router.post('/inventory/:courseId', authenticatedAdmin, inventory.create)
+router.post('/inventory/:courseId/:itemId', authenticatedAdmin, inventory.edit)
 
 router.get('/makeups', authenticatedAdmin, makeup.list)
 router.post('/makeups/:id', authenticatedAdmin, makeup.update)

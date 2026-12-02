@@ -3,7 +3,7 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, SessionEnrollmentGrant, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, sequelize} = require('../models')
+const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, SessionEnrollmentGrant, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, CourseInventory, sequelize} = require('../models')
 
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { checkClosure } = require('./courseClosureRules')
@@ -271,6 +271,8 @@ async function deleteCourse(courseId) {
       return { ok: false, code: 'COURSE_NOT_FOUND' }
     }
 
+    if(await CourseInventory.findOne({where:{CourseId:courseId},transaction,lock:transaction.LOCK.UPDATE}))return {ok:false,code:'COURSE_HAS_INVENTORY'}
+
     const billItem = await TuitionBillItem.findOne({
       attributes: ['id'],
       where: { CourseId: courseId },
@@ -406,6 +408,7 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
 
     let drafts=[]
     if(!isActive){
+      if(await CourseInventory.findOne({where:{CourseId:courseId,quantity:{[Op.ne]:0}},transaction,lock:transaction.LOCK.UPDATE}))return {ok:false,code:'INVENTORY_NONZERO'}
       const check=await checkClosure({Calendar,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
       if(!check.ok)return check
       if(check.drafts.length&&draftKey!==check.key)return {ok:false,code:'DRAFT_CONFIRMATION_REQUIRED',drafts:check.drafts,key:check.key}

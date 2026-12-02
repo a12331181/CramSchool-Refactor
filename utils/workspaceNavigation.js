@@ -6,6 +6,7 @@ const fields = { page: id, courseId: id, q: value => value.length <= 80,
   month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
   status: value => ['1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
+  ['/cramschool/inventory','inventory','教材庫存',[]],
   ['/admin/course-prefixes', 'admin-course-prefixes', '課程序號前綴', []],
   ['/admin/classrooms', 'admin-classrooms', '教室管理', []],
   ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],

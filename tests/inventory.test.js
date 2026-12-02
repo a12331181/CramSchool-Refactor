@@ -1,0 +1,35 @@
+const test=require('node:test'),assert=require('node:assert/strict')
+const {createInventoryService}=require('../services/inventoryService')
+const {movement,metadata,MAX}=require('../services/inventoryRules')
+const admin={id:1,isAdmin:true,isActive:true,sessionVersion:1},teacher={id:2,isAdmin:false,isActive:true,sessionVersion:1}
+function fixture(){
+ let state={courses:[{id:1,TeacherId:2,isActive:true},{id:2,TeacherId:3,isActive:true},{id:3,TeacherId:2,isActive:false}],items:[],movements:[],audits:[],users:[admin,teacher],teachers:[{id:2,UserId:2}],transfers:[]}
+ const calls=[];let failMovementAt=null
+ const match=(r,q)=>Object.entries(q.where||{}).every(([k,v])=>r[k]===v)
+ const model=(key)=>({
+  findOne:async q=>{calls.push([key,'findOne',q]);return wrap(state[key].find(r=>match(r,q)),key,q.raw)},
+  findByPk:async (id,q)=>{calls.push([key,'findByPk',id]);return wrap(state[key].find(r=>r.id===id),key,q?.raw)},
+  findAll:async q=>state[key].filter(r=>match(r,q)).map(r=>structuredClone(r)),
+  findAndCountAll:async q=>{const rows=state[key].filter(r=>match(r,q));return {rows:structuredClone(rows),count:rows.length}},
+  create:async (v,q)=>{assert.ok(q.transaction);if(key==='movements'&&failMovementAt===state.movements.length)throw Error('injected movement failure');const row={id:Math.max(0,...state[key].map(r=>r.id))+1,...structuredClone(v)};state[key].push(row);return wrap(row,key)}
+ })
+ function wrap(r,key,raw){if(!r)return null;if(raw)return structuredClone(r);return Object.assign(Object.create(r),{get:()=>structuredClone(r),update:async(v,q)=>{assert.ok(q.transaction);Object.assign(r,v);return wrap(r,key)},destroy:async q=>{assert.ok(q.transaction);state[key]=state[key].filter(x=>x!==r)}})}
+ const db={sequelize:{query:async()=>{calls.push(['schedule-lock']);return [[{id:1}]]},transaction:async arg=>{const snapshot=structuredClone(state);const tx={LOCK:{UPDATE:'UPDATE'},commit:async()=>{},rollback:async()=>{state=snapshot}};return typeof arg==='function'?arg(tx):tx}},User:model('users'),Teacher:model('teachers'),Course:model('courses'),CourseInventory:model('items'),InventoryMovement:model('movements'),AuditLog:model('audits'),InventoryTransfer:model('transfers')}
+ return {db,service:createInventoryService(db),get state(){return state},calls,failAt:n=>{failMovementAt=n}}
+}
+const newItem=(quantity='5',name='講義',unit='本')=>({name,unit,quantity,reason:'初始盤點'})
+const change=(version,kind,amount)=>({action:'move',version:String(version),kind,amount:String(amount),reason:'確認異動'})
+test('integer stock rules reject negatives, overflow, invalid kinds and normalize same-class name',()=>{
+ assert.deepEqual(movement(4,'count',2),{delta:-2,balanceAfter:2});assert.deepEqual(movement(4,'return',2),{delta:2,balanceAfter:6});assert.equal(movement(4,'out',5),null);assert.equal(movement(MAX,'in',1),null);assert.equal(movement(4,'in',0),null);assert.equal(movement(4,'initial',1),null);assert.equal(metadata({name:' Ａ ',unit:'本'}).nameKey,'a')
+})
+test('initial ledger, per-course uniqueness, nonnegative balance, stale forms, immutable snapshots and closure',async()=>{
+ const f=fixture(),s=f.service;assert.equal((await s.create(admin,1,newItem())).ok,true);assert.equal(f.state.movements[0].kind,'initial');assert.equal((await s.create(admin,1,newItem())).code,'DUPLICATE');assert.equal((await s.create(admin,2,newItem())).ok,true);assert.equal((await s.create(admin,3,newItem())).code,'CLOSED');assert.equal((await s.edit(admin,1,1,change(1,'out',6))).code,'INVALID_BALANCE');assert.equal((await s.edit(admin,1,1,change(1,'out',2))).ok,true);assert.equal((await s.edit(admin,1,1,change(1,'in',2))).code,'STALE');assert.equal(f.state.items[0].quantity,3);assert.equal(f.state.movements.filter(r=>r.CourseInventoryId===1).reduce((a,r)=>a+r.delta,0),3)
+ assert.equal((await s.edit(admin,1,1,{action:'rename',version:'2',name:'新名稱',unit:'本',reason:'改名'})).code,'HISTORY');assert.equal((await s.edit(admin,1,1,{action:'typo',version:'2',name:'講義甲',unit:'本',reason:'錯字'})).ok,true);assert.equal(f.state.movements[0].name,'講義');assert.equal((await s.edit(admin,1,1,{action:'disable',version:'3',reason:'停用'})).code,'NONZERO');assert.equal((await s.edit(admin,1,1,change(3,'count',0))).ok,true);assert.equal((await s.edit(admin,1,1,{action:'delete',version:'4',reason:'刪除'})).code,'HISTORY');assert.equal((await s.edit(admin,1,1,{action:'disable',version:'4',reason:'停用'})).ok,true);assert.equal((await s.edit(admin,1,1,change(5,'in',1))).code,'INACTIVE')
+})
+test('teacher can only read owned classes, never write; closed classes and mismatched item id protected',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem());await s.create(admin,2,newItem());assert.deepEqual((await s.courses(teacher)).map(c=>c.id),[1,3]);assert.equal((await s.read(teacher,1,1)).canManage,false);assert.equal(await s.read(teacher,2),null);assert.equal(await s.read(teacher,1,2),null);assert.equal((await s.edit(teacher,1,1,change(1,'out',1))).code,'FORBIDDEN');assert.equal((await s.create({...admin,sessionVersion:2},1,newItem())).code,'FORBIDDEN');assert.equal((await s.read(admin,3)).canManage,false)
+})
+test('zero unused item may be removed; failed initial ledger rolls back master record',async()=>{
+ const f=fixture(),s=f.service;await s.create(admin,1,newItem('0'));assert.equal((await s.edit(admin,1,1,{action:'delete',version:'0',reason:'取消未使用'})).ok,true);assert.equal(f.state.items.length,0);f.failAt(0);await assert.rejects(s.create(admin,1,newItem()),/injected/);assert.equal(f.state.items.length,0)
+})
+module.exports={fixture,admin,teacher,newItem,change}

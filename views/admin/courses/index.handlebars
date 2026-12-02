@@ -16,6 +16,7 @@
       <td data-label="狀態"><span class="ws-status{{#unless isActive}} ws-inactive{{/unless}}">{{#if isActive}}開課中{{else}}已關閉{{/if}}</span></td>
       <td class="ws-cell-actions" data-label="操作"><div class="ws-tools{{#unless isActive}} ws-closed-actions{{/unless}}">
         <a href="{{navHref @root "/admin/courses/" id "/calendar"}}">行事曆</a>
+        <a href="/cramschool/inventory/{{id}}">教材庫存</a>
         <a href="{{navHref @root "/admin/courses/" id "/edit"}}">修改</a>
         <form method="POST" action="{{navHref @root "/admin/courses/" id "?_method=DELETE"}}" data-confirm="確定刪除這門課程嗎？系統仍會檢查是否允許刪除。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit" class="btn btn-sm btn-outline-danger">刪除</button></form>
