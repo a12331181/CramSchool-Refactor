@@ -73,12 +73,19 @@ async function update(req, res) {
     targetId,
     actorId: req.user.id,
     actorSessionVersion: req.user.sessionVersion,
-    reason: b.reason
+    reason: b.reason,
+    studentConflictKey: b.studentConflictKey,
+    studentConflictReason: b.studentConflictReason
   })
   if (ok?.requiresConfirmation) return res.status(409).render('school/makeup-confirm', {
     attendId, attendVersion, version, standalone, key:ok.key,
     warnings:ok.warnings.map(w=>({date:w.date,label:WARNING_LABELS[w.code]})),
     approveUnexcused:b.approveUnexcused==='1',date:isTaipeiDateKey(b.date)?b.date:getTaipeiDate()
+  })
+  if (ok?.requiresStudentConfirmation) return res.status(409).render('school/makeup-student-confirm', {
+    attendId, attendVersion, version, standalone, targetId: ok.targetId, key: ok.key, conflicts: ok.conflicts,
+    approveUnexcused: b.approveUnexcused === '1', confirmCrossClass: b.confirmCrossClass === '1', reason: b.reason,
+    date: isTaipeiDateKey(b.date) ? b.date : getTaipeiDate(), workspaceTitle: '補課學生衝堂確認'
   })
   if (ok !== true) return sendPageError(res, 409, responses.updateUnavailableSessionAttendanceStatus)
   return res.redirect(

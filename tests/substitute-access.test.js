@@ -75,7 +75,8 @@ function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, vers
     MakeupLesson: {findOne:async()=>compensation.makeup,findAll:async()=>compensation.roster??[]}, TuitionLeaveReview: {findOne:async()=>compensation.review}, TuitionBillItem: {findOne:async()=>compensation.credit},
     AuditLog: { create: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['audit', v]) } }
   }, { './teacherService': {} })
-  const input = { courseId: 3, calendarId: 8, studentId: 2, userId: 5, sessionVersion: 3, calendarStartAt: begin.toISOString(), calendarEndAt: end.toISOString(), status: 'present' }
+  const rosterKey = require('../services/rosterVersion').rosterKey(session, 2, [period], compensation.roster ?? [])
+  const input = { rosterKey, courseId: 3, calendarId: 8, studentId: 2, userId: 5, sessionVersion: 3, calendarStartAt: begin.toISOString(), calendarEndAt: end.toISOString(), status: 'present' }
   return { service, calls, roster: () => service.getAttendanceRoster({courseId:3,calendarId:8,userId:5}), record: extra => service.recordAttendance({ ...input, ...extra }), update: extra => service.updateAttendance({ ...input, attendId: 9, attendVersion: 0, correctionReason: '核對後更正', ...extra }) }
 }
 test('attendance write rechecks locked user version and actual teacher; owner, revoked session and late joiner cannot create', async () => {
@@ -191,3 +192,10 @@ test('standalone ordinary attendance writes and ordinary session move cannot byp
  const now=new Date(), current={...formal,sessionKind:'standalone_makeup',startAt:shift(now,1440),endAt:shift(now,1500),update:async()=>assert.fail('standalone overwritten')}
  const f=scheduleFixture({current});assert.equal((await f.save({editing:{id:8,version:0}})).code,'SESSION_CHANGED');assert.deepEqual(f.calls,[])
 })
+
+ test('missing and stale roster keys reject before formal attendance writes', async()=>{
+  for(const rosterKey of [undefined, 'wrong']) {
+    const f=attendanceFixture(); assert.equal((await f.record({rosterKey})).code,'ROSTER_CHANGED'); assert.ok(!f.calls.some(c=>c[0]==='create'))
+    const g=attendanceFixture({isAdmin:true}); assert.equal((await g.update({rosterKey})).code,'ROSTER_CHANGED'); assert.ok(!g.calls.some(c=>c[0]==='update'))
+  }
+ })

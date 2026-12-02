@@ -1,0 +1,29 @@
+{{> workspace/page-heading}}
+<section class="ws-sheet">
+  <h2>補課學生衝堂確認</h2>
+  <p>尚未安排補課。以下已確認的學生出席資格有時段重疊；教師、教室、班級硬性衝突與資格不明的資料不可略過。</p>
+  <ul>{{#each conflicts}}<li>課程 #{{courseId}} · 場次 #{{calendarId}} · {{start}} ～ {{end}}（台北時間）</li>{{/each}}</ul>
+  <form method="post" action="/cramschool/makeups/{{attendId}}" class="ws-form">
+    <input type="hidden" name="_csrf" value="{{csrfToken}}">
+    <input type="hidden" name="attendVersion" value="{{attendVersion}}">
+    <input type="hidden" name="version" value="{{version}}">
+    <input type="hidden" name="state" value="scheduled">
+    <input type="hidden" name="date" value="{{date}}">
+    <input type="hidden" name="studentConflictKey" value="{{key}}">
+    {{#if approveUnexcused}}<input type="hidden" name="approveUnexcused" value="1">{{/if}}
+    {{#if confirmCrossClass}}<input type="hidden" name="confirmCrossClass" value="1">{{/if}}
+    {{#if standalone}}
+    <input type="hidden" name="createStandalone" value="1">
+    <input type="hidden" name="conflictKey" value="{{standalone.conflictKey}}">
+    <input type="hidden" name="teacherId" value="{{standalone.teacherId}}">
+    <input type="hidden" name="classroomId" value="{{standalone.classroomId}}">
+    <input type="hidden" name="startAt" value="{{standalone.startAt}}">
+    <input type="hidden" name="endAt" value="{{standalone.endAt}}">
+    <input type="hidden" name="content" value="{{standalone.content}}">
+    {{else}}<input type="hidden" name="targetId" value="{{targetId}}">{{/if}}
+    <label>原安排原因<input name="reason" value="{{reason}}" class="form-control" maxlength="255" required></label>
+    <label>學生衝堂例外原因<input name="studentConflictReason" class="form-control" maxlength="255" required></label>
+    <button class="btn btn-primary">確認學生衝堂並安排</button>
+    <a href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a>
+  </form>
+</section>

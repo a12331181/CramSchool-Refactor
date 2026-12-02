@@ -31,7 +31,8 @@ function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=tru
     TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async q=>q.where.ActiveLeaveAttendId&&credit?{id:9}:null},TeacherLeaveRequest:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}}}
   const calendar=load('calendarService',models,{'./teacherService':{},'./scheduleConflictService':{}})
   const makeup=load('makeupService',models)
-  const args={courseId:3,calendarId:10,makeupId:50,assignmentVersion:3,attemptVersion:0,calendarStartAt:target.startAt.toISOString(),calendarEndAt:target.endAt.toISOString(),actorId:1,actorSessionVersion:3,status:'present'}
+  const rosterKey=empty?null:require('../services/rosterVersion').rosterKey(target,originals[0].StudentId,[],lessons.map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})))
+  const args={rosterKey,courseId:3,calendarId:10,makeupId:50,assignmentVersion:3,attemptVersion:0,calendarStartAt:target.startAt.toISOString(),calendarEndAt:target.endAt.toISOString(),actorId:1,actorSessionVersion:3,status:'present'}
   return {calls,target,originals,lessons,attempts,mark:extra=>makeup.markAttempt({...args,...extra}),correct:extra=>makeup.correctCompletedAttempt({...args,attemptId:60,assignmentVersion:lessons[0].version,attemptVersion:attempts[0].version,correctionReason:'核對紙本',...extra}),complete:()=>calendar.completeCourseSession(3,10,{actorId:1,actorSessionVersion:3}),cancel:()=>calendar.cancelCourseSession(3,10,{actorId:1,actorSessionVersion:3})}
 }
 test('attempt evidence rejects source or target version changes, incomplete marks and unapproved absence',()=>{
@@ -82,4 +83,8 @@ test('missed resolved evidence cannot be corrected after reassignment or without
  assert.equal(await f.correct({correctionReason:''}),false);assert.equal(await f.correct({actorSessionVersion:4}),false)
  f.lessons[0].version++;assert.equal(await f.correct(),false)
  const teacher=fixture({status:'absent',admin:false});teacher.target.status='completed';teacher.lessons[0].state='pending';assert.equal(await teacher.correct(),false)
+})
+
+test('missing or stale roster digest blocks makeup marking even when assignment versions still match',async()=>{
+ const f=fixture({nowPhase:'current'});assert.equal(await f.mark({rosterKey:undefined}),false);assert.equal(await f.mark({rosterKey:'wrong'}),false);assert.equal(f.attempts[0].attendanceStatus,null)
 })

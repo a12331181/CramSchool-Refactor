@@ -15,5 +15,5 @@
 <label>補課內容<input name="content" class="form-control" maxlength="40" required></label>
 {{#if unexcused}}<label><input type="checkbox" name="approveUnexcused" value="1" required> 曠課例外核准</label>{{/if}}
 <label>原因<input name="reason" maxlength="255" class="form-control" required></label>
-<button class="btn btn-primary">建立並安排補課</button></form></details>{{/unless}}{{/unless}}{{else}}<p>已補課歷史紀錄保留，待核對功能完成後才能處理更正。</p>{{/if}}</section>{{else}}<p class="ws-empty">目前沒有待處理或已追蹤的缺課。</p>{{/each}}
+<button class="btn btn-primary">建立並安排補課</button></form></details>{{/unless}}{{/unless}}{{else}}<p>已補課歷史紀錄保留；如需更正，請至目的課堂的補課歷史，由管理員核對。</p>{{/if}}</section>{{else}}<p class="ws-empty">目前沒有待處理或已追蹤的缺課。</p>{{/each}}
 {{> pagination}}

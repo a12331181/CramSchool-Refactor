@@ -7,6 +7,7 @@ const { isWritableVersion } = require('../utils/writeRequest')
 
 const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
+const { rosterKey } = require('./rosterVersion')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { resolutionVersion } = require('./makeupAttemptRules')
 const { isMakeupSource } = require('./makeupEligibility')
@@ -125,7 +126,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   if (!viewer) return null
 
   const calendar = await Calendar.findOne({
-    attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'content', 'sessionKind'],
+    attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'content', 'sessionKind', 'version'],
     where: {
       id: calendarId,
       CourseId: courseId,
@@ -190,6 +191,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   const makeupList = makeupEntries.filter(row => studentById.has(row.studentId)).map(row => {
     const m=row.makeups[0], attempt=attemptRows.find(a=>a.MakeupLessonId===m.id)
     return {...studentById.get(row.studentId), needsReview:row.makeupReview,
+      rosterKey: rosterKey(calendar, row.studentId, row.candidates, makeupRows),
       makeupId:m.id, assignmentVersion:m.version, attemptVersion:attempt?.version??0,
       canMark:!row.makeupReview&&m.state==='scheduled'&&permissions.canCreate,
       reasonRequired:permissions.lateReasonRequired||Boolean(attempt?.attendanceStatus),
@@ -219,7 +221,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     ...attendancePermissions(viewer, calendar, calendar.Course.isActive),
     students: students.filter(student => rowById.has(student.id)).map(student => {
       const row = rowById.get(student.id)
-      return { ...student, needsEnrollmentReview: !row.canMarkFormal, hasAttend: Boolean(row.attend),
+      return { ...student, rosterKey: rosterKey(calendar, student.id, row.candidates, makeupRows), needsEnrollmentReview: !row.canMarkFormal, hasAttend: Boolean(row.attend),
         attendStatus: row.attend?.status ?? null, attendReason: row.attend?.reason ?? '',
         attendId: row.attend?.id ?? null, attendVersion: row.attend?.version ?? null }
     })
@@ -227,7 +229,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
 }
 
 async function recordAttendance({
-  courseId, calendarId, studentId, userId, sessionVersion, calendarStartAt, calendarEndAt, status, reason = '', correctionReason
+  courseId, calendarId, studentId, userId, sessionVersion, calendarStartAt, calendarEndAt, rosterKey: suppliedRosterKey, status, reason = '', correctionReason
 }) {
   if (
     ![courseId, calendarId, studentId, userId].every(id => Number.isSafeInteger(id) && id > 0) ||
@@ -289,7 +291,7 @@ async function recordAttendance({
 
     const enrollments = await Enrollment.findAll({
       ...locked,
-      attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
+      attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
       where: {
         StudentId: studentId,
         CourseId: courseId,
@@ -299,7 +301,8 @@ async function recordAttendance({
 
     const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
     const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
-    if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
+    if (makeups.some(m => !m.Attend?.StudentId || m.Attend.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
+    if (suppliedRosterKey !== rosterKey(calendar, studentId, enrollments, makeups)) return { ok: false, code: 'ROSTER_CHANGED' }
     if (!enrollment) {
       return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
     }
@@ -329,7 +332,7 @@ async function recordAttendance({
 
 async function updateAttendance({
   courseId, calendarId, studentId, attendId, attendVersion, userId, sessionVersion,
-  calendarStartAt, calendarEndAt, status, reason = '', correctionReason
+  calendarStartAt, calendarEndAt, rosterKey: suppliedRosterKey, status, reason = '', correctionReason
 }) {
   const allowedStatuses = [
     ATTEND_STATUS.PRESENT,
@@ -411,12 +414,13 @@ async function updateAttendance({
 
     const enrollments = await Enrollment.findAll({
       ...locked,
-      attributes: ['id', ...ENROLLMENT_PERIOD_FIELDS],
+      attributes: ['id', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS],
       where: { StudentId: studentId, CourseId: courseId, ...getCandidateEnrollmentWhere(calendar.startAt, Op) }
     })
     const enrollment = getConfirmedSessionEnrollment(enrollments, calendar.startAt)
     const makeups = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
-    if (makeups.some(m => m.Attend?.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
+    if (makeups.some(m => !m.Attend?.StudentId || m.Attend.StudentId === studentId)) return { ok: false, code: 'ROSTER_REQUIRES_REVIEW' }
+    if (suppliedRosterKey !== rosterKey(calendar, studentId, enrollments, makeups)) return { ok: false, code: 'ROSTER_CHANGED' }
     if (!enrollment || enrollment.id !== attend.EnrollmentId) {
       return { ok: false, code: 'ENROLLMENT_UNCONFIRMED' }
     }

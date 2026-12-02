@@ -21,6 +21,9 @@ const {
 const { isEffectiveAdmin, isEnabled, readReason } = require('../utils/accountLifecycle')
 const { validSession, attendancePermissions } = require('../policies/sessionAccess')
 const { compensationState, readCompensation } = require('./absenceCompensationRules')
+const { rosterKey } = require('./rosterVersion')
+const { digestOrderedRequest } = require('../utils/writeRequest')
+const { confirmationAccepted } = require('../utils/scheduleConflictConfirmation')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
 const { validEvidence, attemptData, getActiveAttempt, validVersion, statuses, validResolvedEvidence, outcome } = require('./makeupAttemptRules')
@@ -133,7 +136,7 @@ async function list({ offset, limit, attendId, date, studentId, courseId, origin
   }
 }
 
-async function update({ attendId, attendVersion, version, state, targetId, actorId, actorSessionVersion, reason, approveUnexcused = false, confirmCrossClass = false, standalone = null }) {
+async function update({ attendId, attendVersion, version, state, targetId, actorId, actorSessionVersion, reason, approveUnexcused = false, confirmCrossClass = false, standalone = null, studentConflictKey, studentConflictReason }) {
   const note = readReason(reason)
   if (standalone && (state !== 'scheduled' || targetId)) return false
   if (!['pending', 'scheduled', 'closed'].includes(state) || !Number.isSafeInteger(version) || version < 0 || version >= 2147483647 || !note) return false
@@ -158,7 +161,7 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
       const source = resolveSessionRoster({ enrollments: sourceEnrollments, attends: [a], startAt: original.startAt }).entries[0]
       if (!source?.canMarkFormal) return false
     }
-    let target = null, dest = null, prepared = null
+    let target = null, dest = null, prepared = null, acceptedStudentConflicts = null
     if (state === 'scheduled') {
       const id = standalone ? null : targetId || current?.TargetCalendarId
       if (standalone) {
@@ -183,12 +186,27 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
       const linked = await loadSessionMakeups({ MakeupLesson, Attend }, id, Op, transaction)
       const targetRoster = resolveSessionRoster({ enrollments, attends: targetAttends, makeups: linked.filter(m => m.AttendId !== a.id && m.Attend?.StudentId === a.StudentId), startAt: dest.startAt })
       if (targetRoster.entries.length || linked.some(m => !m.Attend?.StudentId)) return false
-      // 排課衝突在同一交易重新確認；本批尚無補課專屬 digest 確認表單，衝突先阻擋。
-      const overlaps=await Calendar.findAll({...lock,raw:true,where:{...(id?{id:{[Op.ne]:id}}:{}),status:{[Op.in]:['scheduled','completed']},...overlapWhere(Op,dest)}})
-      for(const other of overlaps) {
-        const periods=isStandaloneMakeup(other)?[]:await Enrollment.findAll({...lock,raw:true,where:{StudentId:a.StudentId,CourseId:other.CourseId,...getCandidateEnrollmentWhere(other.startAt,Op)}})
-        const assignments=await loadSessionMakeups({MakeupLesson,Attend},other.id,Op,transaction)
-        if (resolveSessionRoster({enrollments:periods,startAt:other.startAt}).entries.length || assignments.some(m=>m.AttendId!==a.id&&m.Attend?.StudentId===a.StudentId)) return false
+      // 只有已確認的學生時段衝突可人工放行；歧義資格及硬衝堂仍拒絕。
+      const overlaps = await Calendar.findAll({ ...lock, raw:true, where:{...(id?{id:{[Op.ne]:id}}:{}),status:{[Op.in]:['scheduled','completed']},...overlapWhere(Op,dest)} })
+      const conflicts = []
+      for (const other of overlaps) {
+        const periods = isStandaloneMakeup(other) ? [] : await Enrollment.findAll({ ...lock, raw:true, where:{StudentId:a.StudentId,CourseId:other.CourseId,...getCandidateEnrollmentWhere(other.startAt,Op)} })
+        const assignments = await loadSessionMakeups({MakeupLesson,Attend},other.id,Op,transaction)
+        if (assignments.some(m => !m.Attend?.StudentId)) return false
+        const linked = assignments.filter(m => m.AttendId !== a.id && m.Attend.StudentId === a.StudentId)
+        const rows = resolveSessionRoster({enrollments:periods,makeups:linked,startAt:other.startAt})
+        if (rows.orphanCount || rows.entries.some(row => row.needsReview)) return false
+        if (rows.entries.length) {
+          if (!validSession(other) || !validVersion(other.version) || !Number.isSafeInteger(other.id)) return false
+          conflicts.push({calendarId:other.id,courseId:other.CourseId,start:formatTaipeiDateTime(other.startAt),end:formatTaipeiDateTime(other.endAt),key:rosterKey(other,a.StudentId,periods,linked)})
+        }
+      }
+      conflicts.sort((a,b) => a.calendarId-b.calendarId)
+      if (conflicts.length) {
+        const key = digestOrderedRequest([actorId,a.id,a.version,version,id ?? null,dest.CourseId,dest.TeacherId,dest.ClassroomId ?? null,
+          dest.version,dest.startAt,dest.endAt,dest.content ?? null,confirmCrossClass,approveUnexcused,conflicts])
+        if (!confirmationAccepted(key,studentConflictKey,studentConflictReason,actorId)) return {requiresStudentConfirmation:true,key,conflicts,targetId:id}
+        acceptedStudentConflicts = {conflicts,reason:readReason(studentConflictReason)}
       }
       target = id
     }
@@ -214,12 +232,12 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
     const saved = current ? await current.update(data, { transaction }) : await MakeupLesson.create({ ...data, AttendId: attendId }, { transaction })
     if (state==='scheduled') await MakeupAttempt.create(attemptData({...data,id:current?.id??saved.id},a,dest,'assignment'),{transaction})
     await AuditLog.create({ actorId, entityType: 'MakeupLesson', entityId: current?.id ?? saved.id,
-      action: 'decide', before, after: { ...data, AttendId: attendId, confirmCrossClass }, reason: note }, { transaction })
+      action: 'decide', before, after: { ...data, AttendId: attendId, confirmCrossClass, studentConflictOverride: acceptedStudentConflicts }, reason: note }, { transaction })
     return true
   })
 }
 // 補課點名不是普通 Attend；保存來源、目的課堂及版本，供完成交易核對。
-async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, attemptVersion, calendarStartAt, calendarEndAt, actorId, actorSessionVersion, status, reason='', correctionReason }) {
+async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, attemptVersion, calendarStartAt, calendarEndAt, rosterKey: suppliedRosterKey, actorId, actorSessionVersion, status, reason='', correctionReason }) {
   if (![courseId,calendarId,makeupId,actorId].every(id=>Number.isSafeInteger(id)&&id>0) || !validVersion(assignmentVersion) || !validVersion(attemptVersion) || !statuses.includes(status) || typeof reason!=='string' || reason.trim().length>255 || (status==='excused'&&!readReason(reason))) return false
   return sequelize.transaction(async transaction=>{
     await lockScheduleWrites(sequelize,transaction)
@@ -249,6 +267,7 @@ async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, 
     const makeups=await loadSessionMakeups({MakeupLesson,Attend},calendarId,Op,transaction)
     const roster=resolveSessionRoster({enrollments,attends,makeups:makeups.filter(m=>m.Attend?.StudentId===source.StudentId),startAt:target.startAt})
     if (makeups.some(m=>!m.Attend?.StudentId)||roster.entries.length!==1||roster.entries[0].needsReview||roster.entries[0].makeups[0]?.id!==makeupId) return false
+    if (suppliedRosterKey !== rosterKey(target, source.StudentId, enrollments, makeups)) return false
     let attempt=await getActiveAttempt(MakeupAttempt,lesson,transaction)
     if (attempt ? !validEvidence(lesson,attempt,source,target)||attempt.version!==attemptVersion : attemptVersion!==0) return false
     const normalized=reason.trim()

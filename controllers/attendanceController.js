@@ -148,7 +148,7 @@ const attendanceController = {
     const courseId = readPositiveId(req.params.courseId)
     const calendarId = readPositiveId(req.params.calendarId)
     const studentId = readPositiveId(req.params.studentId)
-    const { calendarStartAt, calendarEndAt, status, reason, correctionReason } = req.body ?? {}
+    const { calendarStartAt, calendarEndAt, rosterKey, status, reason, correctionReason } = req.body ?? {}
 
     if (
       ![courseId, calendarId, studentId].every(id => Number.isSafeInteger(id) && id > 0) ||
@@ -163,6 +163,7 @@ const attendanceController = {
       studentId,
       calendarStartAt,
       calendarEndAt,
+      rosterKey,
       status,
       reason,
       correctionReason,
@@ -216,6 +217,7 @@ const attendanceController = {
       sessionVersion: req.user.sessionVersion,
       calendarStartAt: body.calendarStartAt,
       calendarEndAt: body.calendarEndAt,
+      rosterKey: body.rosterKey,
       status: body.status,
       reason: body.reason,
       correctionReason: body.correctionReason
@@ -241,7 +243,7 @@ const attendanceController = {
     const b=req.body??{}
     const ok=await require('../services/makeupService').markAttempt({courseId,calendarId,makeupId,
       assignmentVersion:readNonNegativeInt32(b.assignmentVersion),attemptVersion:readNonNegativeInt32(b.attemptVersion),
-      calendarStartAt:b.calendarStartAt,calendarEndAt:b.calendarEndAt,actorId:req.user.id,actorSessionVersion:req.user.sessionVersion,
+      calendarStartAt:b.calendarStartAt,calendarEndAt:b.calendarEndAt,rosterKey:b.rosterKey,actorId:req.user.id,actorSessionVersion:req.user.sessionVersion,
       status:b.status,reason:b.reason,correctionReason:b.correctionReason})
     if (![courseId,calendarId,makeupId].every(Number.isSafeInteger)) return sendPageError(res,400,responses.recordAttendanceInvalidStudentCourseSession)
     req.flash(ok?'success_messages':'error_messages',ok?'已保存補課點名。':'補課資格、時間或版本待核對，未寫入。')

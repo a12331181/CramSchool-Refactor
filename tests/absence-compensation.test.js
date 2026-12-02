@@ -93,8 +93,15 @@ test('cross-class requires explicit confirmation; assignment creates versioned a
   assert.equal(await f.update(),true);const a=f.calls.find(c=>c[0]==='attempt')[1];assert.equal(a.state,'assigned');assert.equal(a.attendVersion,2);assert.equal(a.assignmentVersion,1);assert.equal(a.attendanceStatus,undefined)
 })
 
-test('overlapping ordinary enrollment blocks makeup assignment before writes',async()=>{
-  const f=fixture({overlaps:[{id:21,CourseId:7,startAt:new Date(Date.now()+3600000)}]});assert.equal(await f.update(),false);assert.deepEqual(f.calls,['lock'])
+test('overlapping ordinary enrollment requires current conflict digest and explicit reason before writes',async()=>{
+  const other={id:21,CourseId:7,TeacherId:9,ClassroomId:10,status:'scheduled',version:0,startAt:new Date(Date.now()+3600000),endAt:new Date(Date.now()+7200000)}
+  const f=fixture({overlaps:[other]});const warning=await f.update();assert.equal(warning.requiresStudentConfirmation,true);assert.deepEqual(f.calls,['lock'])
+  assert.equal((await f.update({studentConflictKey:warning.key})).requiresStudentConfirmation,true)
+  other.version++
+  const changed=await f.update({studentConflictKey:warning.key,studentConflictReason:'家長確認'});assert.equal(changed.requiresStudentConfirmation,true);assert.notEqual(changed.key,warning.key)
+  assert.equal(await f.update({studentConflictKey:changed.key,studentConflictReason:'家長確認'}),true)
+  assert.equal(f.calls.at(-1)[1].after.studentConflictOverride.reason,'家長確認')
+  const invalid=fixture({overlaps:[{...other,endAt:null}]});assert.equal(await invalid.update(),false)
 })
 
 const standalone={teacherId:2,classroomId:2,startAt:'2099-01-01T14:00',endAt:'2099-01-01T15:00',content:'分數補課'}
