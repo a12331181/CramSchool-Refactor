@@ -1,4 +1,4 @@
-'use strict'
+'use strict';
 (() => {
   const content = document.getElementById('content')
   const files = document.getElementById('attachments')

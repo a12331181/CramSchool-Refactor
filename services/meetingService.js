@@ -27,14 +27,14 @@ async function getMeetingDetails(meetingId, viewer) {
   if (!Number.isSafeInteger(id)) return null
   const where = await scopeWhere(viewer, { id })
   if (!where) return null
-  const record = await Meeting.findOne({ where, raw: true, nest: true, include: [{ model: Teacher, attributes: ['name'], include: [getTeacherAccountInclude()], required: false }] })
+  const record = await Meeting.findOne({ where, raw: true, nest: true, include: [{ model: Teacher, attributes: ['name','UserId'], include: [getTeacherAccountInclude()], required: false }] })
   if (!record) return record
   const [teacher, members, organizer] = await Promise.all([getMeetingAuthor(viewer), MeetingParticipant.findAll({ where: { MeetingId: id }, raw: true }), record.organizerId == null ? null : User.findByPk(record.organizerId, { attributes: ['id','name','userNo'], raw: true })])
   const memberIds = members.map(m => m.UserId)
   const accounts = memberIds.length ? await User.findAll({ where: { id: memberIds }, attributes: ['id','name','userNo','isActive'], raw: true }) : []
   const participantAccounts = memberIds.map(id => accounts.find(a => a.id === id) || { id, isActive:false })
-  const host = organizer || (record.Teacher?.name ? { name: record.Teacher.name, userNo:record.Teacher.User?.userNo, id:record.Teacher.User?.id } : null)
-  return { ...record, organizerName: organizer?.name, organizerLabel: host ? accountLabel(host) : '未指定', participants: memberIds.join(','), participantAccounts: participantAccounts.map(a => ({ ...a, label:accountLabel(a) })), canEdit: canEditMeeting(viewer, record, teacher?.id), canDelete: isEffectiveAdmin(viewer) }
+  const host = organizer || (record.Teacher?.name ? { name: record.Teacher.name, userNo:record.Teacher.User?.userNo, id:record.Teacher.UserId } : null)
+  return { ...record, organizerLabel: host ? accountLabel(host) : '未指定', participants: memberIds.join(','), participantAccounts: participantAccounts.map(a => ({ ...a, label:accountLabel(a) })), canEdit: canEditMeeting(viewer, record, teacher?.id) }
 }
 async function getMeetingAuthor(viewer) {
   if (!isEnabled(viewer)) return null

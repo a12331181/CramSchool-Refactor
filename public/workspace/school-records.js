@@ -7,7 +7,7 @@ document.addEventListener('click', event => {
 })
 
 // Keep server-rendered links and native confirmation as fallbacks; enhance only these pages.
-(() => {
+;(() => {
   const root = document.querySelector('.school-polish')
   if (!root || typeof HTMLDialogElement === 'undefined' || !HTMLDialogElement.prototype.showModal) return
   const dialog = document.createElement('dialog')

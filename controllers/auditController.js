@@ -19,7 +19,10 @@ async function list(req,res) {
   }
   const pagination=getPagination({page:page.page,pageSize,totalCount:result.count})
   if(page.page>pagination.totalPages)return res.redirect(url(pagination.totalPages))
-  const options=(list,key)=>list.map(item=>({...item,selected:item.value===filters[key]}))
+  const options=(list,key)=>{
+    if(filters[key]&&!list.some(item=>item.value===filters[key]))list=[...list,{value:filters[key],label:filters[key]}]
+    return list.map(item=>({...item,selected:item.value===filters[key]}))
+  }
   return res.render('admin/audit/index',{filters,types:options(result.types,'type'),actions:options(result.actions,'action'),actors:options(result.accounts,'actor'),
     total:result.count,page:page.page,totalPages:pagination.totalPages,rows:result.rows.map(row=>({...row,detailUrl:url(page.page,String(row.id))+'#audit-detail'})),
     detail:result.rows.find(row=>String(row.id)===filters.detail),closeUrl:url(page.page),history:Boolean(filters.type&&filters.entity),historyBack:filters.type==='meeting'?'/cramschool/meetings':filters.type==='SchoolAnnouncement'?'/cramschool/announcements':null,...getPaginationLinks(pagination,n=>url(n))})

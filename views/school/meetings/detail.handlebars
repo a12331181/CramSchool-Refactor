@@ -8,6 +8,6 @@
     <div class="preview-meta-people"><dt>{{> workspace/icon name="users"}} 參與者</dt><dd class="preview-selected">{{#each meeting.participantAccounts}}<span class="preview-chip">{{label}}{{#unless isActive}}（停用）{{/unless}}</span>{{else}}未指定{{/each}}</dd></div>
   </dl>
   <div class="preview-stack mt-4"><h2>會議內容</h2><div class="preview-body">{{#if blocks}}<div class="ws-record-body">{{#each blocks}}<div {{#if list}}class="ws-record-item"{{/if}}>{{#each parts}}{{#if bold}}<strong>{{bold}}</strong>{{else if picture}}<img loading="lazy" src="{{picture.url}}" alt="{{picture.name}}">{{else}}{{text}}{{/if}}{{/each}}</div>{{/each}}</div>{{else}}<p class="ws-record">{{meeting.content}}</p>{{/if}}</div></div>
-  <section class="ws-record-files preview-stack"><h2>附件</h2>{{#each attachments}}<div class="preview-file-row">{{> workspace/icon name="receipt"}}<div>{{name}}</div><a class="ws-action" href="{{url}}?download=1">{{> workspace/icon name="download"}}下載</a></div>{{else}}<p class="preview-muted">沒有附件</p>{{/each}}</section>
+  <section class="ws-record-files preview-stack"><h2>附件</h2>{{#each attachments}}<div class="preview-file-row">{{> workspace/icon name="receipt"}}<div>{{name}}</div><a class="ws-action" href="{{url}}?download=1">{{> workspace/icon name="arrow"}}下載</a></div>{{else}}<p class="preview-muted">沒有附件</p>{{/each}}</section>
 </article>
 </div>

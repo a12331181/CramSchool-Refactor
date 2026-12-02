@@ -36,3 +36,11 @@ test('admin without Teacher can create meeting, but stale account version and ma
  assert.equal(await f.service.createMeeting({...input,viewer:admin,attachments:[]}),false)
  const row=await f.service.createMeeting({...input,viewer:admin});assert.equal(row.organizerId,3);assert.equal(row.TeacherId,null)
 })
+test('existing inactive participants can remain or be removed, but cannot be newly added',async()=>{
+ const {service,actor,users,members}=fixture()
+ await service.createMeeting({...input,viewer:actor});users[1].isActive=false
+ const edit={...input,viewer:actor,meetingId:'1',version:'0',replace:false,attachments:[],participants:'2'}
+ assert.ok(await service.updateMeeting(edit));assert.deepEqual(members,[{MeetingId:1,UserId:2}])
+ assert.ok(await service.updateMeeting({...edit,version:'1',participants:''}));assert.deepEqual(members,[])
+ assert.equal(await service.updateMeeting({...edit,version:'2',participants:'2'}),false)
+})
