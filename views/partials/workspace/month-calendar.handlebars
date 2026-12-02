@@ -1,4 +1,4 @@
 <div class="ws-month-scroll" tabindex="0" aria-label="月曆課表"><div class="ws-month-grid">
 <strong>一</strong><strong>二</strong><strong>三</strong><strong>四</strong><strong>五</strong><strong>六</strong><strong>日</strong>
-{{#each monthCells}}<section class="ws-month-cell">{{#if inMonth}}<time datetime="{{date}}">{{number}}</time>{{#each rows}}<article class="ws-month-session"><strong>{{time}} {{courseName}}</strong><small>{{teacherName}} · {{roomName}} · {{label}}</small>{{#if @root.user.isAdmin}}{{#if canMove}}<a href="/admin/courses/{{CourseId}}/sessions/{{id}}/move">調整</a>{{/if}}{{/if}}</article>{{/each}}{{/if}}</section>{{/each}}
+{{#each monthCells}}<section class="ws-month-cell">{{#if inMonth}}<time datetime="{{date}}">{{number}}</time>{{#each rows}}<article class="ws-month-session"><strong>{{time}} {{courseName}}</strong><small>{{teacherName}}{{#if substitute}}（代課）{{/if}} · {{roomName}} · {{label}}</small>{{#if @root.user.isAdmin}}{{#if canMove}}<a href="/admin/courses/{{CourseId}}/sessions/{{id}}/move">調整</a>{{/if}}{{/if}}</article>{{/each}}{{/if}}</section>{{/each}}
 </div></div>

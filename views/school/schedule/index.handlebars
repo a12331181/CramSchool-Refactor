@@ -1,4 +1,6 @@
 {{> workspace/page-heading}}
+<button type="button" data-print class="btn btn-outline-secondary ws-no-print">列印 A4 橫式／儲存 PDF</button>
+<p class="ws-print-heading">校務課表 · {{day}}（{{mode}}）</p>
 <form class="ws-schedule-filters" action="/cramschool/timetable" method="get">
   <label>日期<input class="form-control" type="date" name="date" value="{{day}}" required></label>
   <label>檢視<select class="form-select" name="mode">
@@ -21,7 +23,7 @@
   {{#each columns}}<section class="ws-timeline-column"><h2>{{name}}</h2>
     <div class="ws-hours">
     {{#each rows}}<article tabindex="0" aria-label="{{time}} {{courseName}} {{roomName}} {{label}}" class="ws-session{{#if cancelled}} ws-cancelled{{/if}}" style="--offset:{{offset}};--duration:{{duration}};--left:{{leftPercent}}%;--width:{{widthPercent}}%">
-      <div class="ws-session-meta"><time>{{time}}</time><small>{{label}}</small></div><strong>{{courseName}}</strong><span>{{teacherName}} · {{roomName}}</span>
+      <div class="ws-session-meta"><time>{{time}}</time><small>{{label}}</small></div><strong>{{courseName}}</strong><span>{{teacherName}}{{#if substitute}}（代課）{{/if}} · {{roomName}}</span>
       {{#if @root.user.isAdmin}}{{#if canMove}}<a href="/admin/courses/{{CourseId}}/sessions/{{id}}/move">調整課堂</a>{{/if}}{{/if}}
     </article>{{else}}<p class="ws-timeline-empty">無已排課堂</p>{{/each}}
     </div></section>{{/each}}

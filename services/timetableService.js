@@ -50,6 +50,7 @@ function display(row) {
     courseName: isStandaloneMakeup(row) ? `獨立免費補課（${row.Course?.name || "原課程"}）` : row.Course?.name,
     roomName: row.Classroom?.name || '尚未指定教室',
     teacherName: row.Teacher?.name,
+    substitute: Boolean(row.Course?.TeacherId && row.TeacherId !== row.Course.TeacherId),
     label: labels[row.status] || '時間待補',
     cancelled: row.status === STATUS.CANCELLED,
     canMove: !isStandaloneMakeup(row) && canEditScheduledSession(row),
@@ -58,7 +59,7 @@ function display(row) {
 }
 
 const associations = [
-  { model: Course, attributes: ['name', 'courseNo'] },
+  { model: Course, attributes: ['name', 'courseNo', 'TeacherId'] },
   { model: Teacher, attributes: ['name', 'UserId'] },
   { model: Classroom, attributes: ['name'] }
 ]
