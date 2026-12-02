@@ -19,3 +19,33 @@ test('announcement immediate Taipei publication, read for enabled accounts, admi
  assert.ok(await service.remove({viewer:actor,id:'1',version:'1'}));assert.equal((await service.listPublished(viewer)).count,0);assert.equal(rows.length,1);assert.equal(audits[2].reason,null)
  assert.deepEqual(audits.map(a=>a.action),['create','update','delete']);assert.equal(audits[1].before.content,'<script>文字</script>');assert.equal(audits[2].before.publishedOn,'2026-12-02')
 })
+
+test('administrator queries reject teacher and disabled accounts, omit list content, and hide deleted details',async()=>{
+ const {service,actor,rows}=fixture(), teacher={...actor,isAdmin:false}
+ assert.equal(await service.listForAdmin(teacher),null)
+ assert.equal(await service.listForAdmin({...actor,isActive:false}),null)
+ assert.equal(await service.getForAdmin(teacher,'1'),null)
+ assert.equal(await service.getForAdmin(actor,'01'),null)
+ const row=await service.create({viewer:actor,title:'test',content:'private content'})
+ assert.equal((await service.getForAdmin(actor,String(row.id))).content,'private content')
+ assert.equal((await service.listForAdmin(actor)).count,1)
+ assert.equal(await service.update({viewer:actor,title:'no id',content:'text',reason:'reason'}),false)
+ assert.equal(await service.remove({viewer:teacher,id:'1',version:'0'}),false)
+ await service.remove({viewer:actor,id:'1',version:'0'})
+ assert.equal(await service.getForAdmin(actor,'1'),null)
+ assert.equal((await service.listForAdmin(actor)).count,0)
+ assert.equal(rows.length,1)
+})
+
+test('list projection and pagination use deterministic SQL ordering, home publication includes full text',async()=>{
+ const queries=[]
+ const service=createAnnouncementService({SchoolAnnouncement:{findAndCountAll:async q=>{queries.push(q);return {rows:[],count:0}}}})
+ const admin={isAdmin:true,isActive:true}
+ await service.listForAdmin(admin,{offset:20,limit:20})
+ await service.listPublished({...admin,isAdmin:false},{limit:5})
+ assert.deepEqual(queries[0].attributes,['id','title','publishedOn','version'])
+ assert.deepEqual(queries[0].order,[['publishedAt','DESC'],['id','DESC']])
+ assert.equal(queries[0].offset,20);assert.equal(queries[0].limit,20)
+ assert.ok(queries[1].attributes.includes('content'));assert.equal(queries[1].limit,5)
+ assert.deepEqual(queries[1].where,{deletedAt:null})
+})
