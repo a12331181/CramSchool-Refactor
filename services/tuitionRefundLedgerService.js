@@ -8,7 +8,7 @@ const isPositiveAmount = value => Number.isSafeInteger(value) && value > 0
 
 function getPaidItems(allocation) {
   if (!allocation?.ok || !allocation.itemized) return []
-  return allocation.items.filter(item => isPositiveAmount(item.allocationId) && item.paymentId != null)
+  return allocation.items.flatMap(item => item.receipts ?? [])
 }
 
 function summarizeRefundLedger({ paymentStatus, paidItems, refunds, allocations }) {

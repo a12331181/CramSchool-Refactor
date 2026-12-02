@@ -8,7 +8,7 @@ const { MAX_TUITION_BILL_VERSION } = require('../constants/tuitionBillLimits')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 const { MAX_PAYMENT_AMOUNT, MAX_PAYMENT_ITEMS } = require('../constants/tuitionPayment')
 
-const { getAllocationState, createAllocations } = require('./tuitionPaymentAllocationService')
+const { getAllocationState, createAllocations, allocatePartialPayment } = require('./tuitionPaymentAllocationService')
 const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 const { HEADER, checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 
@@ -43,7 +43,7 @@ async function prepareBillPayment(bill, { billVersion, amount, selectedItemIds }
   if (remainingAmount === 0) return { ok: false, code: 'BILL_NO_PAYMENT_REQUIRED' }
 
   const itemized = selectedItemIds !== undefined
-  if (!itemized && amount !== undefined && amount !== remainingAmount) {
+  if (!itemized && amount !== undefined && (!isPaymentAmount(amount) || amount > remainingAmount)) {
     return { ok: false, code: 'PAYMENT_AMOUNT_MISMATCH', remainingAmount }
   }
 
@@ -57,15 +57,18 @@ async function prepareBillPayment(bill, { billVersion, amount, selectedItemIds }
   if (!allocation.ok) return allocation
   if (itemized && !allocation.itemized) return { ok: false, code: 'PAYMENT_ITEMS_UNAVAILABLE' }
 
-  const outstanding = (allocation.items ?? []).filter(item => item.amount > 0 && item.paymentId === null)
+  const outstanding = (allocation.items ?? []).filter(item => item.remainingAmount > 0)
   const selected = itemized ? new Set(selectedItemIds) : null
-  const paidItems = selected ? outstanding.filter(item => selected.has(item.itemId)) : outstanding
-  if (selected && paidItems.length !== selected.size) return { ok: false, code: 'PAYMENT_ITEMS_CHANGED' }
+  const targets = selected ? outstanding.filter(item => selected.has(item.itemId)) : outstanding
+  if (selected && targets.length !== selected.size) return { ok: false, code: 'PAYMENT_ITEMS_CHANGED' }
 
-  const receivedAmount = itemized ? paidItems.reduce((sum, item) => sum + item.amount, 0) : remainingAmount
+  const receivedAmount = itemized ? targets.reduce((sum, item) => sum + item.remainingAmount, 0) : (amount ?? remainingAmount)
   if (!isPaymentAmount(receivedAmount) || receivedAmount > remainingAmount) {
     return { ok: false, code: 'PAYMENT_AMOUNT_OUT_OF_RANGE' }
   }
+  // 舊未分配款項不可推測其分項；僅允許帳單層級繼續收款。
+  const paidItems = allocation.itemized ? allocatePartialPayment(targets, receivedAmount) : []
+  if (!paidItems) return { ok: false, code: 'PAYMENT_ALLOCATIONS_REQUIRE_REVIEW' }
 
   return { ok: true, changed: true, paidAmount, remainingAmount, receivedAmount, paidItems }
 }
@@ -121,7 +124,7 @@ async function recordTuitionBillPayment({ billId, billVersion, amount, selectedI
   const itemized = selectedItemIds !== undefined
   if (
     ![billId, actorId].every(isPositiveInteger) ||
-    ((itemized || billVersion !== undefined) && !isPaymentVersion(billVersion)) ||
+    !isPaymentVersion(billVersion) ||
     (!itemized && !isPaymentAmount(amount))
   ) return { ok: false, code: 'INVALID_INPUT' }
 

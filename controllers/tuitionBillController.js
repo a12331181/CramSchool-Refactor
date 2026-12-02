@@ -322,21 +322,20 @@ const tuitionBillController = {
             items: allocation.items.map(item => ({
               ...item,
               description: formatReferenceLabel(courseNumbersByItem.get(item.itemId), item.description),
-              canSelect: canRecord && item.amount > 0 && item.paymentId === null,
-              statusText: item.paymentId !== null ? `已收款（#${item.paymentId}）`
-                : item.amount === 0 ? '已折抵' : '未收款'
+              canSelect: canRecord && item.remainingAmount > 0,
+              statusText: item.amount === 0 ? '已折抵' : `已收 NT$ ${item.paidAmount}／待收 NT$ ${item.remainingAmount}`
             }))
           }
         } else if (allocation?.ok === false) {
           paymentSummary.allocationMessage = responses.allocationReview
-        } else if (remainingAmount > 0 && remainingAmount <= MAX_PAYMENT_AMOUNT) {
+        }
+        if (allocation?.ok && remainingAmount > 0) {
           req.session.tuitionFormToken ??= createSessionFormToken()
-          paymentSummary.allocationMessage = allocation?.reason === 'LEGACY_UNALLOCATED_PAYMENT'
-            ? responses.unallocatedPayment
-            : responses.unallocatedBill
+          if (!allocation.itemized) paymentSummary.allocationMessage = allocation.reason === 'LEGACY_UNALLOCATED_PAYMENT'
+            ? responses.unallocatedPayment : responses.unallocatedBill
           paymentSummary.paymentForm = {
             action: `/cramschool/tuition/bills/${bill.id}/payments`,
-            amount: remainingAmount,
+            amount: Math.min(remainingAmount, MAX_PAYMENT_AMOUNT),
             billVersion: bill.version,
             today,
             formToken: req.session.tuitionFormToken

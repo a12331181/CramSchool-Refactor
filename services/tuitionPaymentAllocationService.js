@@ -111,32 +111,53 @@ function summarizeAllocationState({ items, payments, paymentStatus }, allocation
   const itemsById = new Map(payableItems.map(item => [item.itemId, item]))
   const paidByItemId = new Map()
   const allocatedByPayment = new Map(payments.map(payment => [payment.id, 0]))
+  const seenIds = new Set()
+  const seenPairs = new Set()
   for (const allocation of allocations) {
     const item = itemsById.get(allocation.TuitionBillItemId)
+    const pair = `${allocation.PaymentId}:${allocation.TuitionBillItemId}`
     if (
-      !Number.isSafeInteger(allocation.id) || allocation.id < 1 ||
-      !allocatedByPayment.has(allocation.PaymentId) ||
-      !item || item.amount <= 0 || item.amount !== allocation.amount || paidByItemId.has(item.itemId)
+      !Number.isSafeInteger(allocation.id) || allocation.id < 1 || seenIds.has(allocation.id) || seenPairs.has(pair) ||
+      !allocatedByPayment.has(allocation.PaymentId) || !item ||
+      !Number.isSafeInteger(allocation.amount) || allocation.amount <= 0
     ) return invalid
-    paidByItemId.set(item.itemId, { paymentId: allocation.PaymentId, allocationId: allocation.id })
+    seenIds.add(allocation.id)
+    seenPairs.add(pair)
+    const rows = paidByItemId.get(item.itemId) ?? []
+    rows.push({ itemId: item.itemId, description: item.description, paymentId: allocation.PaymentId, allocationId: allocation.id, amount: allocation.amount })
+    paidByItemId.set(item.itemId, rows)
     allocatedByPayment.set(allocation.PaymentId, allocatedByPayment.get(allocation.PaymentId) + allocation.amount)
   }
 
   if (payments.some(payment => allocatedByPayment.get(payment.id) !== payment.amount)) return invalid
-  const remainingAmount = payableItems.reduce((sum, item) =>
-    paidByItemId.has(item.itemId) ? sum : sum + item.amount, 0
-  )
-  if (remainingAmount !== paymentStatus.remainingAmount) return invalid
+  const balances = payableItems.map(item => {
+    const receipts = paidByItemId.get(item.itemId) ?? []
+    const paidAmount = receipts.reduce((sum, row) => sum + row.amount, 0)
+    return { ...item, receipts, paidAmount, remainingAmount: item.amount - paidAmount }
+  })
+  if (balances.some(item => !Number.isSafeInteger(item.paidAmount) || item.remainingAmount < 0)) return invalid
+  if (balances.reduce((sum, item) => sum + item.remainingAmount, 0) !== paymentStatus.remainingAmount) return invalid
 
   return {
     ok: true,
     itemized: true,
     hasAdjustments: payableItems.some(item => item.amount !== item.grossAmount),
-    items: payableItems.map(item => ({
-      ...item,
-      ...(paidByItemId.get(item.itemId) ?? { paymentId: null, allocationId: null })
-    }))
+    items: balances
   }
+}
+
+// 固定依明細 ID 遞增使用尚未繳清的淨額，不重分配已保存的舊收款。
+function allocatePartialPayment(items, amount) {
+  if (!Number.isSafeInteger(amount) || amount <= 0) return null
+  let remaining = amount
+  const selected = []
+  for (const item of [...items].sort((a, b) => a.itemId - b.itemId)) {
+    if (!Number.isSafeInteger(item.remainingAmount) || item.remainingAmount < 0) return null
+    const part = Math.min(remaining, item.remainingAmount)
+    if (part > 0) selected.push({ itemId: item.itemId, amount: part })
+    remaining -= part
+  }
+  return remaining === 0 ? selected : null
 }
 
 function createAllocations(paymentId, items, transaction) {
@@ -151,6 +172,8 @@ function createAllocations(paymentId, items, transaction) {
 module.exports = {
   MAX_PAYMENT_ITEMS,
   buildPayableItems,
+  summarizeAllocationState,
+  allocatePartialPayment,
   getAllocationState,
   getAllocationStates,
   createAllocations

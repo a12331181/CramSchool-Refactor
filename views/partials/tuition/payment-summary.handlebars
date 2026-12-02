@@ -65,7 +65,7 @@
             {{#if ../canRecord}}
             <td class="ws-screen-only">
               {{#if canSelect}}
-              <input type="checkbox" name="paymentItems" value="{{itemId}}" data-amount="{{amount}}"
+              <input type="checkbox" name="paymentItems" value="{{itemId}}" data-amount="{{remainingAmount}}"
                 aria-label="收款 {{description}}">
               {{else}}—{{/if}}
             </td>
@@ -94,13 +94,16 @@
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
     <input type="hidden" name="billVersion" value="{{billVersion}}">
-    <input type="hidden" name="amount" value="{{amount}}">
+    <div class="mb-3 ws-screen-only">
+      <label for="bill-payment-amount">本次實收金額（依明細順序分配）</label>
+      <input id="bill-payment-amount" type="number" name="amount" min="1" max="{{amount}}" step="1" value="{{amount}}" class="form-control" required>
+    </div>
     <div class="mb-3 ws-screen-only">
       <label for="bill-paid-on">實際收款日</label>
       <input id="bill-paid-on" name="paidOn" type="date" class="form-control"
         value="{{today}}" max="{{today}}" required>
     </div>
-    <button type="submit" class="btn btn-primary">登記收款 NT$ {{amount}}</button>
+    <button type="submit" class="btn btn-primary">登記本次收款</button>
   </form>
   {{/with}}
   {{/if}}

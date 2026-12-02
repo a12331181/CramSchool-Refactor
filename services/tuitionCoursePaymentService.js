@@ -60,7 +60,7 @@ function summarizeCoursePayments({ items, payments, paymentStatus, paymentAlloca
       // A legacy bill-wide refund cannot establish any one course's net receipts.
       state = review(COURSE_PAYMENT_REVIEW.REFUND_UNASSIGNED, totalAmount)
     } else if (paymentAllocation.itemized) {
-      const paidItems = lines.map(line => payableById.get(line.id)).filter(item => item?.paymentId != null)
+      const paidItems = lines.flatMap(line => payableById.get(line.id)?.receipts ?? [])
       const paidAmount = paidItems.reduce((sum, item) => sum + item.amount, 0)
       const refundedAmount = paidItems.reduce((sum, item) =>
         sum + (refundLedger.refundedByAllocationId.get(item.allocationId) ?? 0), 0
