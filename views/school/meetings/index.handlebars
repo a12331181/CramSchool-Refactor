@@ -2,7 +2,7 @@
   {{> workspace/action-link href=(navHref @root "/cramschool/meetings/create") label="建立會議紀錄" icon="plus" primary=true}}
 {{/workspace/page-heading}}
 
-<div class="ws-content">
+<div class="ws-content school-polish">
 <p class="text-muted">目前會議僅顯示你有權查閱的紀錄。主辦人及參與者依授權查閱，僅管理員可以刪除。</p>
 <div class="table-responsive">
 <table class="ws-mobile-cards table table-bordered">
@@ -21,9 +21,15 @@
       <td data-label="開會日期">{{this.date}}</td>
       <td class="ws-cell-title" data-label="主題">{{this.subject}}</td>
       <td class="ws-cell-actions" data-label="操作">
-        <a href="{{navHref @root "/cramschool/meetings/" this.id}}" class="btn btn-dark btn-sm my-1">
-          會議內容
-        </a>
+        <div class="ws-actions">
+          <a class="ws-action" href="{{navHref @root "/cramschool/meetings/" id}}">{{> workspace/icon name="info"}}會議內容</a>
+          {{#if canEdit}}<a class="ws-action" href="/cramschool/meetings/{{id}}/edit">{{> workspace/icon name="edit"}}修改</a>{{/if}}
+          {{#if canDelete}}<a class="ws-action" href="/admin/audit-logs?type=meeting&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
+          <form method="POST" action="/cramschool/meetings/{{id}}?_method=DELETE" data-confirm="確定要刪除此會議嗎？">
+            <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
+            <button class="ws-action preview-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button>
+          </form>{{/if}}
+        </div>
       </td>
     </tr>
     {{else}}
@@ -33,5 +39,5 @@
 </table>
 </div>
 {{> pagination ariaLabel="會議紀錄分頁"}}
-<a href="/cramschool">回到主頁面</a>
+
 </div>
