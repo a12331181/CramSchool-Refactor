@@ -1,28 +1,33 @@
 {{> workspace/page-heading}}
-<div class="ws-content">
+<div class="ws-content school-polish">
 {{#if canManage}}
-<form class="ws-form mb-4" action="/cramschool/announcements" method="POST">
+<form class="ws-form preview-form preview-stack" action="/cramschool/announcements" method="POST">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <h2>新增公告（儲存即發布）</h2>
-  <label>標題 <input class="form-control" name="title" maxlength="120" required></label>
-  <label>內容 <textarea class="form-control" name="content" rows="4" required></textarea></label>
-  <button class="btn btn-primary">立即發布</button>
+  <div class="preview-field"><label for="new-title">標題</label><input id="new-title" class="form-control" name="title" maxlength="120" placeholder="請輸入公告標題" required></div>
+  <div class="preview-field"><label for="new-content">內容</label><textarea id="new-content" class="form-control" name="content" rows="4" placeholder="請輸入公告內容" required></textarea></div>
+  <div class="ws-form-actions preview-end">{{> workspace/action-button label="立即發布" primary=true submit=true}}</div>
 </form>
 {{/if}}
 {{#each announcements}}
-<article class="ws-panel p-3 mb-3">
-  <h2>{{title}}</h2><p class="text-muted">{{publishedOn}}</p><p style="white-space: pre-wrap; overflow-wrap: anywhere">{{content}}</p>
+<article class="ws-sheet preview-announcement">
+  <div class="preview-row"><h2>{{title}}</h2><span class="preview-muted">{{publishedOn}}</span></div><p class="ws-record">{{content}}</p>
   {{#if @root.canManage}}
-  <details><summary>修改公告</summary>
-    <form method="POST" action="/cramschool/announcements/{{id}}" class="ws-form">
+  <div class="ws-actions">
+    <button type="button" class="ws-action" data-open-details="announcement-{{id}}">{{> workspace/icon name="edit"}}修改</button>
+    <a class="ws-action" href="/admin/audit-logs?type=SchoolAnnouncement&amp;entity={{id}}">{{> workspace/icon name="journal"}}歷史</a>
+    <form method="POST" action="/cramschool/announcements/{{id}}?_method=DELETE" data-confirm="確定要刪除此公告嗎？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
-      <label>標題 <input class="form-control" name="title" value="{{title}}" maxlength="120" required></label>
-      <label>內容 <textarea class="form-control" name="content" rows="4" required>{{content}}</textarea></label>
-      <label>原因 <input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-primary">保存修改</button>
+      <button class="ws-action preview-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button>
     </form>
-    <form method="POST" action="/cramschool/announcements/{{id}}?_method=DELETE" class="ws-form">
+  </div>
+  <details id="announcement-{{id}}"><summary>修改公告</summary>
+    <form method="POST" action="/cramschool/announcements/{{id}}" class="ws-form preview-stack">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{version}}">
-      <label>刪除原因 <input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-danger">邏輯刪除</button>
+      <div class="preview-field"><label for="title-{{id}}">標題</label><input id="title-{{id}}" class="form-control" name="title" value="{{title}}" maxlength="120" required></div>
+      <div class="preview-field"><label for="content-{{id}}">內容</label><textarea id="content-{{id}}" class="form-control" name="content" rows="4" required>{{content}}</textarea></div>
+      <div class="preview-field"><label for="reason-{{id}}">修改原因</label><input id="reason-{{id}}" class="form-control" name="reason" maxlength="255" required></div>
+      <div class="ws-form-actions preview-end"><button type="button" class="ws-btn ws-control" data-close-details="announcement-{{id}}">取消</button>{{> workspace/action-button label="保存修改" primary=true submit=true}}</div>
     </form>
   </details>
   {{/if}}
@@ -30,3 +35,4 @@
 {{else}}<p>目前沒有公告。</p>{{/each}}
 {{> pagination ariaLabel="公告分頁"}}
 </div>
+<script defer src="/assets/workspace/school-records.js"></script>
