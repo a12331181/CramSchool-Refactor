@@ -43,7 +43,7 @@ function cashRow(record, kind, today) {
 
 async function getGroupedCashRows(period, today, transaction) {
   const groups = await TuitionPaymentGroup.findAll({
-    attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount'],
+    attributes: ['id', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'paidOn', 'amount', 'explicitAllocation'],
     where: { paidOn: period },
     include: [{ model: Student, attributes: ['studentNo'], required: false }],
     raw: true,
@@ -73,7 +73,7 @@ async function getGroupedCashRows(period, today, transaction) {
       id: group.id,
       paymentGroupId: group.id,
       billIds: review === null ? allocations.map(payment => payment.TuitionBillId) : [],
-      billingMonth: group.billingMonth,
+      billingMonth: group.explicitAllocation ? [...new Set(allocations.map(row => row.TuitionBill?.billingMonth).filter(Boolean))].sort().join('、') : group.billingMonth,
       studentNo: group.Student?.studentNo ?? null,
       studentName: group.studentNameSnapshot,
       date: group.paidOn,

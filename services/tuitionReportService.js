@@ -20,7 +20,7 @@ const { getTuitionEnrollmentStateForMonth, getStudentTuitionPreview } = require(
 const { parseTaipeiDateTime, getTaipeiMonthRange } = require('../utils/date')
 const { formatReferenceLabel } = require('../utils/referenceLabel')
 
-async function getStudentTuitionBillsForMonth({ studentId, billingMonth } = {}, transaction) {
+async function getStudentTuitionBillsForMonth({ studentId, billingMonth, allIssuedMonths = false } = {}, transaction) {
   if (!Number.isSafeInteger(studentId) || studentId < 1) {
     return { ok: false, code: 'INVALID_INPUT' }
   }
@@ -35,8 +35,8 @@ async function getStudentTuitionBillsForMonth({ studentId, billingMonth } = {}, 
 
   const read = async transaction => {
     const bills = await TuitionBill.findAll({
-      attributes: ['id', 'draftNo', 'billNo', 'studentNameSnapshot', 'SupplementCourseId', 'status', 'totalAmount', 'issuedAt', 'version', 'currency'],
-      where: { StudentId: studentId, billingMonth },
+      attributes: ['id', 'draftNo', 'billNo', 'studentNameSnapshot', 'SupplementCourseId', 'status', 'totalAmount', 'issuedAt', 'version', 'currency', 'billingMonth'],
+      where: { StudentId: studentId, ...(allIssuedMonths ? {status:TUITION_BILL_STATUS.ISSUED} : {billingMonth}) },
       order: [['id', 'DESC']],
       raw: true,
       transaction

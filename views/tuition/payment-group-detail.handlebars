@@ -3,7 +3,7 @@
 {{/workspace/page-heading}}
 
 <div class="ws-content ws-print-document">
-<p><strong>{{referenceLabel group.Student.studentNo group.studentNameSnapshot}}</strong>｜帳單月份 {{group.billingMonth}}</p>
+<p><strong>{{referenceLabel group.Student.studentNo group.studentNameSnapshot}}</strong>｜{{#if group.explicitAllocation}}多張帳單分配{{else}}帳單月份 {{group.billingMonth}}{{/if}}</p>
 
 {{#if requiresReview}}
 <p class="alert alert-warning" role="alert">這筆匯款與帳單分配不一致。請先核對紀錄。</p>
@@ -23,7 +23,7 @@
     <tbody>
     {{#each allocations}}
       <tr>
-        <th scope="row"><a href="{{detailUrl}}">{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}</a></th>
+        <th scope="row"><a href="{{detailUrl}}">{{billingMonth}}｜{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}</a></th>
         <td>收款 #{{paymentId}}</td><td>NT$ {{amountText}}</td>
       </tr>
     {{/each}}

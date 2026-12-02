@@ -25,7 +25,19 @@ function studentTuitionUrl(studentId, billingMonth, subpath) {
   return `/cramschool/tuition/students/${studentId}/${subpath}?` + new URLSearchParams({ billingMonth })
 }
 
-function readBillSelections(value) {
+function readBillSelections(value, amounts) {
+  if (amounts !== undefined) {
+    if (!amounts || typeof amounts !== 'object' || Array.isArray(amounts)) return null
+    const fields = Object.entries(amounts)
+    const bills = []
+    for (const [key, amount] of fields) {
+      if (!/^b[1-9]\d*:(?:0|[1-9]\d*)$/.test(key) || typeof amount !== 'string') return null
+      if (amount === '' || amount === '0') continue
+      const [id, version] = key.slice(1).split(':').map(readUnsignedInteger)
+      bills.push({ id, version, amount:readUnsignedInteger(amount) })
+    }
+    return bills.length <= MAX_GROUP_BILLS ? bills : null
+  }
   const fields = Array.isArray(value) ? value : value === undefined ? [] : [value]
   if (fields.length > MAX_GROUP_BILLS) return null
   const bills = []
@@ -135,13 +147,14 @@ const tuitionPaymentController = {
   getTuitionPaymentGroupForm: async (req, res) => {
     const studentId = readUnsignedInteger(req.params.studentId)
     const billingMonth = req.query.billingMonth
-    const result = await getStudentTuitionBillsForMonth({ studentId, billingMonth })
+    const result = await getStudentTuitionBillsForMonth({ studentId, billingMonth, allIssuedMonths:true })
     if (!result.ok) return sendPageError(res, 400, responses.getTuitionPaymentGroupFormInvalidMonthStudent)
 
     const bills = result.rows.filter(bill => bill.canReceiveGroupedPayment).map(bill => ({
       id: bill.id,
       documentNo: getTuitionDocumentNo(bill),
       version: bill.version,
+      billingMonth: bill.billingMonth,
       isSupplement: bill.SupplementCourseId != null,
       courseNames: bill.courseNames.join('、'),
       remainingAmount: bill.paymentStatus.remainingAmount,
@@ -174,7 +187,7 @@ const tuitionPaymentController = {
     if (!isValidSessionFormToken(body.tuitionFormToken, req.session?.tuitionFormToken)) {
       return sendPageError(res, 403, responses.recordTuitionPaymentGroupInvalidPayment)
     }
-    const bills = readBillSelections(body.billSelections)
+    const bills = readBillSelections(body.billSelections, body.billAmounts)
     const studentId = readUnsignedInteger(req.params.studentId)
     const { billingMonth, paidOn, note, requestKey } = body
     const result = await tuitionPaymentGroupService.recordTuitionPaymentGroup({
@@ -209,6 +222,7 @@ const tuitionPaymentController = {
       requiresReview,
       allocations: allocations.map(row => ({
         documentNo: getTuitionDocumentNo(row.TuitionBill),
+        billingMonth: row.TuitionBill.billingMonth,
         paymentId: row.id,
         isSupplement: row.TuitionBill.SupplementCourseId != null,
         amountText: amountFormat.format(row.amount),

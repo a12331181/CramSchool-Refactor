@@ -106,7 +106,7 @@ const tuitionPricingController = {
     }))
     const activeBills = billRows.filter(bill => bill.status !== TUITION_BILL_STATUS.VOID)
     const voidedBills = billRows.filter(bill => bill.status === TUITION_BILL_STATUS.VOID)
-    const paymentGroupFormUrl = activeBills.filter(bill => bill.canReceiveGroupedPayment).length >= MIN_GROUP_BILLS
+    const paymentGroupFormUrl = billsResult.ok === true
       ? `/cramschool/tuition/students/${studentId}/payment-groups/new?` + new URLSearchParams({ billingMonth })
       : null
     const summary = billsResult.summary

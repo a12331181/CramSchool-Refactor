@@ -3,8 +3,7 @@
 <div class="ws-content">
 <p><strong>{{studentName}}</strong>｜{{billingMonth}}</p>
 {{#if canSubmit}}
-<p>一筆匯款可登記到同月多張帳單。請勾選本次會結清的帳單，並輸入實際收到的金額。</p>
-<p class="small text-muted">如果這筆匯款只付其中一張帳單的部分課程，請從該張帳單的「分項收款」登記。</p>
+<p>一筆匯款可分配至同一學生不同月份的帳單；請填寫每張帳單本次實收金額，不必結清。</p>
 
 <form method="POST" action="{{action}}" id="tuition-payment-group-form" class="ws-form">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
@@ -14,20 +13,20 @@
 
   <fieldset>
     <legend class="h6">本次收款的帳單</legend>
-    <p class="small text-muted" id="payment-group-selection-help">請勾選 {{minBills}} 至 {{maxBills}} 張待繳帳單。</p>
+    <p class="small text-muted" id="payment-group-selection-help">請填寫 {{minBills}} 至 {{maxBills}} 張待繳帳單的本次收款金額；空白表示不分配。</p>
     <ul class="list-group mb-3" aria-describedby="payment-group-selection-help">
     {{#each bills}}
       <li class="list-group-item">
         <label class="mb-0">
-          <input type="checkbox" name="billSelections" value="{{id}}:{{version}}" data-amount="{{remainingAmount}}">
-          {{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}{{#if courseNames}}｜{{courseNames}}{{/if}}
+          {{billingMonth}}｜{{#if isSupplement}}補單{{else}}主帳單{{/if}} {{documentNo}}{{#if courseNames}}｜{{courseNames}}{{/if}}
           <strong>｜待繳 NT$ {{remainingText}}</strong>
+          <input type="number" name="billAmounts[b{{id}}:{{version}}]" data-allocation min="0" max="{{remainingAmount}}" step="1" class="form-control" aria-label="{{documentNo}} 本次分配金額">
         </label>
       </li>
     {{/each}}
     </ul>
   </fieldset>
-  <p>勾選金額合計：NT$ <output id="payment-group-selected-total" aria-live="polite">0</output></p>
+  <p>分配金額合計：NT$ <output id="payment-group-selected-total" aria-live="polite">0</output></p>
 
   <div class="mb-3">
     <label for="payment-group-paid-on">實際收款日</label>

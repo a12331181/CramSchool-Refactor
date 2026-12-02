@@ -48,3 +48,25 @@ test('bill plan supports partial payment, selected remainder and stale versions'
   assert.equal((await service.prepareBillPayment(bill,{billVersion:0,amount:500},tx)).code,'BILL_VERSION_CONFLICT')
   assert.equal((await service.prepareBillPayment(bill,{billVersion:1,amount:651},tx)).code,'PAYMENT_AMOUNT_MISMATCH')
 })
+const groupService = loadService('tuitionPaymentGroupService',{
+  sequelize:{Op:{},Transaction:{},UniqueConstraintError:class extends Error{}},'../models':{},
+  './tuitionPaymentService':{isPaymentAmount:n=>Number.isSafeInteger(n)&&n>0&&n<=2147483647,isPaymentVersion:n=>Number.isSafeInteger(n)&&n>=0}
+})
+test('explicit cross-month allocations bind each amount and version to the request digest',()=>{
+  const request={studentId:1,actorId:2,billingMonth:'2026-11',amount:500,paidOn:'2026-11-01',requestKey:'123e4567-e89b-42d3-a456-426614174000',bills:[{id:8,version:1,amount:300},{id:4,version:0,amount:200}]}
+  const a=groupService.readGroupRequest(request);assert.equal(a.ok,true);assert.equal(a.explicit,true)
+  assert.deepEqual(a.sortedBills.map(b=>b.id),[4,8])
+  assert.equal(groupService.readGroupRequest({...request,bills:[...request.bills].reverse()}).requestDigest,a.requestDigest)
+  assert.notEqual(groupService.readGroupRequest({...request,bills:[{id:8,version:1,amount:200},{id:4,version:0,amount:300}]}).requestDigest,a.requestDigest)
+  assert.equal(groupService.readGroupRequest({...request,amount:501}).code,'GROUP_AMOUNT_MISMATCH')
+  assert.equal(groupService.readGroupRequest({...request,bills:[{id:8,version:1,amount:500},{id:4,version:0}]}).ok,false)
+})
+test('group reconciliation retains legacy same-month restriction, counts one receipt and rejects cross-student links',()=>{
+  const group={id:9,StudentId:1,billingMonth:'2026-11',paidOn:'2026-11-01',amount:500,explicitAllocation:true}
+  const row=(id,billingMonth,amount)=>({TuitionPaymentGroupId:9,TuitionBillId:id,TuitionId:null,isPaid:true,time:group.paidOn,amount,TuitionBill:{id,StudentId:1,billingMonth,status:'issued',currency:'TWD',totalAmount:1000}})
+  const rows=[row(3,'2026-10',200),row(4,'2026-11',300)]
+  assert.equal(groupService.groupPaymentAllocationsAreValid(group,rows),true)
+  assert.equal(groupService.groupPaymentAllocationsAreValid({...group,explicitAllocation:false},rows),false)
+  assert.equal(groupService.groupPaymentAllocationsAreValid(group,[rows[0],{...rows[1],TuitionBill:{...rows[1].TuitionBill,StudentId:2}}]),false)
+  assert.equal(groupService.groupPaymentAllocationsAreValid(group,[rows[0],{...rows[1],amount:301}]),false)
+})
