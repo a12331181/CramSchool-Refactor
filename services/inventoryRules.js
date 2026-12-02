@@ -38,7 +38,15 @@ function transferBalances(source,target,amount){
  const out=nextBalance(source.quantity,-amount),into=nextBalance(target.quantity,amount)
  return out===null||into===null?null:{out,into}
 }
+// 空字串或未填表示不啟用提醒；0 是合法的安全庫存。
+function safetyStock(value){
+ if(value===undefined||value==='')return null
+ return readNonNegativeInt32(value)
+}
+function lowStock(item){
+ return active(item)&&Number.isInteger(item.safetyStock)&&item.safetyStock>=0&&Number.isInteger(item.quantity)&&item.quantity<=item.safetyStock
+}
 const active=row=>row?.isActive===true||row?.isActive===1
 const fail=code=>({ok:false,code})
 const ok=data=>({ok:true,...data})
-module.exports={MAX,metadata,movement,nextBalance,correction,destination,transferBalances,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}
+module.exports={MAX,metadata,movement,nextBalance,correction,destination,transferBalances,safetyStock,lowStock,active,fail,ok,readReason,readNonNegativeInt32,readPositiveId}

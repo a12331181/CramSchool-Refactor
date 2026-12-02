@@ -2,7 +2,7 @@ const {isEnabled,isEffectiveAdmin}=require('../utils/accountLifecycle')
 const {lockScheduleWrites}=require('../utils/scheduleWriteLock')
 const {runWriteTransaction}=require('../utils/writeTransaction')
 const {isRequestKey,digestOrderedRequest}=require('../utils/writeRequest')
-const {MAX,metadata,movement,correction,destination,transferBalances,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
+const {MAX,metadata,movement,correction,destination,transferBalances,safetyStock,lowStock,active,fail,ok,readReason,readNonNegativeInt32:integer,readPositiveId:id}=require('./inventoryRules')
 function createInventoryService(db,now=()=>new Date()){
  const {sequelize,User,Teacher,Course,CourseInventory,InventoryMovement,InventoryTransfer,AuditLog}=db
  async function scope(viewer,transaction){
@@ -30,12 +30,13 @@ function createInventoryService(db,now=()=>new Date()){
     const item=await CourseInventory.findOne({where:{id:itemId,CourseId:courseId},raw:true,transaction})
     if(!item)return null
     const result=await InventoryMovement.findAndCountAll({where:{CourseInventoryId:itemId},order:[['id','DESC']],limit:50,offset:(page-1)*50,raw:true,transaction})
-    const rows=await InventoryMovement.findAll({where:{CourseInventoryId:itemId},attributes:['id','CorrectsMovementId'],raw:true,transaction})
+    const ids=result.rows.map(r=>r.id)
+    const rows=ids.length?await InventoryMovement.findAll({where:{CourseInventoryId:itemId,CorrectsMovementId:ids},attributes:['CorrectsMovementId'],raw:true,transaction}):[]
     const corrected=new Set(rows.map(r=>r.CorrectsMovementId).filter(Boolean))
-    return {course,canManage,item,movements:result.rows.map(r=>({...r,canCorrect:canManage&&active(item)&&!corrected.has(r.id)&&['initial','in','out','return','count'].includes(r.kind),corrected:corrected.has(r.id)})),count:result.count}
+    return {course,canManage,item:{...item,thresholdSet:Number.isInteger(item.safetyStock),low:active(course)&&lowStock(item)},movements:result.rows.map(r=>({...r,canCorrect:canManage&&active(item)&&!corrected.has(r.id)&&['initial','in','out','return','count'].includes(r.kind),corrected:corrected.has(r.id)})),count:result.count}
    }
    const items=await CourseInventory.findAll({where:{CourseId:courseId},order:[['name','ASC'],['id','ASC']],raw:true,transaction})
-   return {course,canManage,items}
+   return {course,canManage,items:items.map(item=>({...item,thresholdSet:Number.isInteger(item.safetyStock),low:active(course)&&lowStock(item)}))}
   })
  }
  // 與關課/刪課同一 ScheduleWrites 鎖順序；跨班一律先排序鎖 Course，再排序鎖教材。
@@ -64,12 +65,12 @@ function createInventoryService(db,now=()=>new Date()){
   return row
  }
  async function create(viewer,courseId,body){
-  const fields=metadata(body),quantity=integer(body.quantity),reason=readReason(body.reason)
-  if(!fields||!Number.isInteger(quantity)||!reason)return fail('INVALID')
+  const fields=metadata(body),quantity=integer(body.quantity),reason=readReason(body.reason),threshold=safetyStock(body.safetyStock)
+  if(!fields||!Number.isInteger(quantity)||!reason||Number.isNaN(threshold))return fail('INVALID')
   return write(viewer,[courseId],async ctx=>{
    if(!active(ctx.courses.get(courseId)))return fail('CLOSED')
    if(await CourseInventory.findOne({where:{CourseId:courseId,nameKey:fields.nameKey},...ctx.locked}))return fail('DUPLICATE')
-   const item=await CourseInventory.create({CourseId:courseId,...fields,quantity:0,isActive:true,version:0},{transaction:ctx.transaction})
+   const item=await CourseInventory.create({CourseId:courseId,...fields,quantity:0,isActive:true,version:0,safetyStock:threshold},{transaction:ctx.transaction})
    if(quantity>0)await append(ctx,item,'initial',quantity,quantity,reason)
    await audit(ctx,item,'create',null,item.get({plain:true}),reason)
    return ok({id:item.id})
@@ -107,6 +108,11 @@ function createInventoryService(db,now=()=>new Date()){
     const duplicate=await CourseInventory.findOne({where:{CourseId:courseId,nameKey:fields.nameKey},...ctx.locked})
     if(duplicate&&duplicate.id!==item.id)return fail('DUPLICATE')
     await item.update({...fields,version:expected+1},{transaction:ctx.transaction})
+   }else if(action==='safety_stock'){
+    if(body.safetyStock===undefined)return fail('INVALID')
+    const threshold=safetyStock(body.safetyStock)
+    if(Number.isNaN(threshold))return fail('INVALID')
+    await item.update({safetyStock:threshold,version:expected+1},{transaction:ctx.transaction})
    }else if(action==='disable'||action==='enable'){
     if(action==='disable'&&item.quantity!==0)return fail('NONZERO')
     await item.update({isActive:action==='enable',version:expected+1},{transaction:ctx.transaction})
@@ -164,7 +170,19 @@ function createInventoryService(db,now=()=>new Date()){
    return ok({id:row.id})
   })
  }
- return {courses,read,create,edit,transferOptions,transfer}
+ // 只查管理員後台提醒；從即時餘額推導，不存另一份提醒狀態。
+ async function reminders(viewer){
+  if(!isEffectiveAdmin(viewer))return null
+  return sequelize.transaction(async transaction=>{
+   const s=await scope(viewer,transaction)
+   if(!s?.admin)return null
+   const base=`FROM CourseInventories i JOIN Courses c ON c.id=i.CourseId WHERE c.isActive=1 AND i.isActive=1 AND i.safetyStock IS NOT NULL AND i.quantity<=i.safetyStock`
+   const [[count]]=await sequelize.query(`SELECT COUNT(*) AS total ${base}`,{transaction})
+   const [rows]=await sequelize.query(`SELECT i.id,i.CourseId,i.name,i.unit,i.quantity,i.safetyStock,c.name AS courseName ${base} ORDER BY i.CourseId,i.id LIMIT 20`,{transaction})
+   return {total:Number(count.total),rows}
+  })
+ }
+ return {courses,read,create,edit,transferOptions,transfer,reminders}
 }
 const inventoryService=()=>createInventoryService(require('../models'))
 module.exports={createInventoryService,inventoryService}

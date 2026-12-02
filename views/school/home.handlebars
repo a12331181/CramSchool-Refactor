@@ -43,5 +43,6 @@
 {{#if missingFields}}<div class="ws-note">{{> workspace/icon name="id"}}<span>個人資料尚缺 {{missingFields}}。</span><a href="/users/{{user.id}}/edit">編輯個人資料{{> workspace/icon name="arrow"}}</a></div>{{/if}}
 
 <section class="ws-panel mb-3"><header class="ws-panel-head"><h2>學生缺課提醒</h2>{{#if isAdmin}}<a href="/cramschool/student-attendance-analysis">查看分析</a>{{/if}}</header><div class="p-3">{{#each attendanceAlerts}}<p>{{studentName}} · {{courseName}}：{{#if high}}缺課率 {{absenceRate}}{{/if}} {{#if consecutive}}最近連續曠課 {{maxStreak}} 堂（{{lastDay}}）{{/if}}</p>{{else}}<p>目前無達提醒門檻的紀錄。</p>{{/each}}</div></section>
+{{> workspace/inventory-reminders}}
 {{> workspace/school-pending}}
 {{> workspace/workforce-pending}}

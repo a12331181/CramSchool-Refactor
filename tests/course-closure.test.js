@@ -17,7 +17,7 @@ function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,r
   const file=require.resolve('../services/courseService');delete require.cache[file];const load=Module._load
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op};if(request==='../models')return models;if(['./referenceNumberService','./teacherService'].includes(request))return {}}return load.call(this,request,parent,...rest)}
   let service;try{service=require(file)}finally{Module._load=load;delete require.cache[file]}
-  return {calls,course,check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
+  return {calls,course,remove:()=>service.deleteCourse(3),check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
 }
 test('only completely legacy or valid terminal sessions permit closure',()=>{
   assert.equal(sessionBlocksClosure({status:null,startAt:null,endAt:null,TeacherId:null}),false)
@@ -66,4 +66,8 @@ test('closure revalidates completed regular roster, including missing or contrad
 test('course closure rejects nonzero inventory before changing course or billing',async()=>{
  const f=fixture({inventory:{id:1,quantity:4},makeup:{state:'closed'}})
  assert.equal((await f.close()).code,'INVENTORY_NONZERO');assert.equal(f.course.isActive,true);assert.deepEqual(f.calls,[['lock']])
+})
+
+test('course deletion refuses any remaining inventory master, including zero stock',async()=>{
+ const f=fixture({inventory:{id:1,quantity:0}});assert.equal((await f.remove()).code,'COURSE_HAS_INVENTORY');assert.deepEqual(f.calls,[['lock']])
 })
