@@ -7,4 +7,6 @@ router.get('/',c.list)
 router.post('/templates',c.configure)
 router.post('/templates/:id',c.configure)
 router.post('/one-time',c.once)
+router.get('/:id',c.detail)
+router.post('/:id/events',c.record)
 module.exports=router
