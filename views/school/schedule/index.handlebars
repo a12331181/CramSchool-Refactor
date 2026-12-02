@@ -2,6 +2,7 @@
 <form class="ws-schedule-filters" action="/cramschool/timetable" method="get">
   <label>日期<input class="form-control" type="date" name="date" value="{{day}}" required></label>
   <label>檢視<select class="form-select" name="mode">
+    <option value="month" {{#ifCond mode "month"}}selected{{/ifCond}}>月曆課表</option>
     <option value="week" {{#ifCond mode "week"}}selected{{/ifCond}}>週課表</option>
     <option value="day" {{#ifCond mode "day"}}selected{{/ifCond}}>單日課表</option>
     <option value="rooms" {{#ifCond mode "rooms"}}selected{{/ifCond}}>當日教室對照</option>
@@ -13,6 +14,7 @@
   <button class="btn btn-primary">顯示課表</button>
 </form>
 <nav class="ws-schedule-paging" aria-label="課表日期"><a class="btn btn-outline-secondary" href="{{previous}}">上一期</a><a class="btn btn-outline-secondary" href="{{today}}">今天</a><a class="btn btn-outline-secondary" href="{{next}}">下一期</a></nav>
+{{#if monthView}}{{> workspace/month-calendar}}{{else}}
 <div class="ws-timeline-scroll" tabindex="0" aria-label="課表時間軸">
 <div class="ws-timeline" style="--hours:{{hours.length}}">
   <div class="ws-time-axis"><h2>時間</h2><div>{{#each hours}}<time>{{this}}</time>{{/each}}</div></div>
@@ -24,5 +26,6 @@
     </article>{{else}}<p class="ws-timeline-empty">無已排課堂</p>{{/each}}
     </div></section>{{/each}}
 </div></div>
+{{/if}}
 {{#if legacy}}<section class="ws-sheet mt-3"><h2>時間待補</h2><ul>{{#each legacy}}<li>{{date}} · {{courseName}} · {{teacherName}}</li>{{/each}}</ul></section>{{/if}}
 {{#if user.isAdmin}}{{> workspace/action-link href="/admin/classrooms" label="教室管理"}}{{/if}}

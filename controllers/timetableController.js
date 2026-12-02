@@ -11,14 +11,15 @@ const { readPositiveId } = require('../utils/formNumbers')
 
 const { getTaipeiDate, parseTaipeiDateTime, formatTaipeiDateTime } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
+const { monthGrid, adjacentMonth } = require('../utils/monthCalendar')
 const { layoutTimetable } = require('../utils/timetableLayout')
 
 const { showWarnings } = require('./adminCalendarController')
 
 async function timetable(req, res) {
   const day = req.query.date ?? getTaipeiDate()
-  const mode = req.query.mode ?? (/Mobile|Android|iPhone/i.test(req.get('User-Agent') || '') ? 'day' : 'week')
-  if (typeof day !== 'string' || !parseTaipeiDateTime(day + 'T00:00') || !['day', 'week', 'rooms'].includes(mode))
+  const mode = req.query.mode ?? (/Mobile|Android|iPhone/i.test(req.get('User-Agent') || '') ? 'day' : 'month')
+  if (typeof day !== 'string' || !parseTaipeiDateTime(day + 'T00:00') || !['day', 'week', 'rooms', 'month'].includes(mode))
     return sendPageError(res, 400, responses.timetableInvalidDate)
   const filters = {}
   for (const name of ['courseId', 'teacherId', 'classroomId', 'studentId']) {
@@ -63,10 +64,10 @@ async function timetable(req, res) {
     mode,
     ...filters,
     ...options,
-    ...layoutTimetable(columns),
+    ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions) } : layoutTimetable(columns)),
     legacy: data.legacy,
-    previous: link(schedule.shiftDay(day, -days.length)),
-    next: link(schedule.shiftDay(day, days.length)),
+    previous: link(mode === 'month' ? adjacentMonth(day,-1) : schedule.shiftDay(day, -days.length)),
+    next: link(mode === 'month' ? adjacentMonth(day,1) : schedule.shiftDay(day, days.length)),
     today: link(getTaipeiDate())
   })
 }

@@ -26,6 +26,7 @@ function shiftDay(day, days) {
 }
 
 function rangeFor(day, mode) {
+  if (mode === 'month') return require('../utils/monthCalendar').monthRange(day)
   const weekday = new Date(day + 'T12:00:00Z').getUTCDay()
   const start = mode === 'week' ? shiftDay(day, -((weekday + 6) % 7)) : day
   const length = mode === 'week' ? 7 : 1

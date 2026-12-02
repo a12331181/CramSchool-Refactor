@@ -206,3 +206,4 @@
 @media print {
   .ws-form-actions, .ws-control[data-print] { display: none !important; }
 }
+.ws-month-scroll{overflow:auto}.ws-month-grid{display:grid;grid-template-columns:repeat(7,minmax(120px,1fr));gap:1px;background:#d5dce4;border:1px solid #d5dce4;min-width:840px}.ws-month-grid>strong{background:#f4f6f8;text-align:center;padding:.5rem}.ws-month-cell{background:white;min-height:100px;padding:.4rem;overflow-wrap:anywhere}.ws-month-session{border-top:1px solid #d5dce4;margin-top:.3rem;padding:.3rem 0}.ws-month-session small{display:block}

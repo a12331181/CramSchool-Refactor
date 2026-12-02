@@ -1,0 +1,5 @@
+const test=require('node:test'), assert=require('node:assert/strict')
+const {monthRange,monthGrid,adjacentMonth}=require('../utils/monthCalendar')
+const {parseTaipeiDateTime:p}=require('../utils/date')
+test('leap month, Monday grid and month navigation',()=>{assert.equal(monthRange('2024-02-22').length,29);assert.equal(monthGrid('2024-02-22',[])[0].date,'2024-01-29');assert.equal(adjacentMonth('2026-12-31',1),'2027-01-01')})
+test('cancelled hidden and midnight overlap shown on both days',()=>{const row={startAt:p('2026-12-01T23:00'),endAt:p('2026-12-02T01:00')};const cells=monthGrid('2026-12-01',[row,{...row,cancelled:true}]);assert.equal(cells.filter(c=>c.rows.length).length,2);assert.equal(cells.flatMap(c=>c.rows).length,2)})
