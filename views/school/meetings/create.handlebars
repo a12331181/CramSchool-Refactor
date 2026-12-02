@@ -19,6 +19,11 @@
   </div>
 
   <div class="mb-3">
+    <label for="participants">參與者帳號 ID（逗號分隔，可留空）</label>
+    <input class="form-control" name="participants" id="participants">
+    <details><summary>可選帳號</summary>{{#each staff}}<div>{{id}}：{{name}} {{userNo}}</div>{{/each}}</details>
+  </div>
+  <div class="mb-3">
     <label for="content" class="form-label">內容: </label>
     {{> workspace/record-editor}}
     <textarea class="form-control" id="content" rows="3" name="content" placeholder="...輸入內容" required></textarea>

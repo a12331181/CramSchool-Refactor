@@ -4,7 +4,7 @@ const { sendPageError } = require('../utils/pageError')
 const parse = multer({
   defParamCharset: 'utf8',
   storage: multer.memoryStorage(),
-  limits: { files: 3, fileSize: 3 * 1024 * 1024, fields: 8, fieldSize: 65535, parts: 12 }
+  limits: { files: 3, fileSize: 3 * 1024 * 1024, fields: 10, fieldSize: 65535, parts: 14 }
 }).array('attachments', 3)
 
 module.exports = (req, res, next) =>

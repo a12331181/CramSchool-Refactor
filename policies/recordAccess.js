@@ -8,7 +8,22 @@ function recordWhere(scope, where = {}) {
   return Number.isSafeInteger(scope.teacherId) && scope.teacherId > 0 ? { ...where, TeacherId: scope.teacherId } : null
 }
 
-function createRecordAccess({ Teacher, Diary, Meeting, RecordAttachment }) {
+// 主辦人及參與者只在有效會議可讀；舊紀錄僅由可靠教師關聯識別。
+async function meetingWhere({ Teacher, MeetingParticipant, Sequelize }, viewer, where = {}, options = {}) {
+  if (!isEnabled(viewer) || !Number.isSafeInteger(viewer.id) || viewer.id < 1) return null
+  if (isEffectiveAdmin(viewer)) return { ...where, deletedAt: null }
+  const { Op } = Sequelize
+  const teachers = await Teacher.findAll({ attributes: ['id'], where: { UserId: viewer.id }, limit: 2, raw: true, ...options })
+  const memberships = await MeetingParticipant.findAll({ attributes: ['MeetingId'], where: { UserId: viewer.id }, raw: true, ...options })
+  const alternatives = [{ organizerId: viewer.id }, { id: { [Op.in]: memberships.map(row => row.MeetingId) } }]
+  if (teachers.length === 1) alternatives.push({ organizerId: null, TeacherId: teachers[0].id })
+  return { ...where, deletedAt: null, [Op.and]: [{ [Op.or]: alternatives }] }
+}
+function canEditMeeting(viewer, meeting, teacherId) {
+  return Boolean(isEnabled(viewer) && meeting && !meeting.deletedAt && (isEffectiveAdmin(viewer) ||
+    (meeting.organizerId != null ? meeting.organizerId === viewer.id : teacherId != null && meeting.TeacherId === teacherId)))
+}
+function createRecordAccess({ Teacher, Diary, Meeting, MeetingParticipant, RecordAttachment, Sequelize }) {
   async function getRecordScope(viewer, options = {}) {
     if (!isEnabled(viewer) || !Number.isSafeInteger(viewer.id) || viewer.id < 1) return null
     if (isEffectiveAdmin(viewer)) return { admin: true }
@@ -24,15 +39,14 @@ function createRecordAccess({ Teacher, Diary, Meeting, RecordAttachment }) {
     const parentId = readPositiveId(diary ? diaryId : meetingId)
     const course = diary ? readPositiveId(courseId) : undefined
     if (!Number.isSafeInteger(parentId) || (diary && !Number.isSafeInteger(course)) || (!diary && courseId !== undefined)) return null
-    const scope = await getRecordScope(viewer)
-    const where = recordWhere(scope, { id: parentId, ...(diary ? { CourseId: course } : {}) })
+    const where = meeting ? await meetingWhere({ Teacher, MeetingParticipant, Sequelize }, viewer, { id: parentId }) : recordWhere(await getRecordScope(viewer), { id: parentId, CourseId: course })
     if (!where) return null
     // 先確認父紀錄及其作者，未授權時不可讀取附件 BLOB。
     const parent = await (diary ? Diary : Meeting).findOne({ attributes: ['id'], where, raw: true })
     if (!parent) return null
     return RecordAttachment.unscoped().findOne({
       attributes: ['id', 'name', 'mime', 'data'],
-      where: { id: attachmentId, DiaryId: diary ? parentId : null, MeetingId: meeting ? parentId : null },
+      where: { id: attachmentId, DiaryId: diary ? parentId : null, MeetingId: meeting ? parentId : null, retiredAt: null },
       raw: true
     })
   }
@@ -44,4 +58,4 @@ function getRecordScope(viewer, options) {
 function getAuthorizedRecordFile(ids, viewer) {
   return createRecordAccess(require('../models')).getAuthorizedRecordFile(ids, viewer)
 }
-module.exports = { recordWhere, createRecordAccess, getRecordScope, getAuthorizedRecordFile }
+module.exports = { meetingWhere, canEditMeeting, recordWhere, createRecordAccess, getRecordScope, getAuthorizedRecordFile }

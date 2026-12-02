@@ -4,6 +4,7 @@ const MULTIPART_ROUTES = Object.freeze([
   ['PUT', /^\/admin\/students\/[1-9]\d{0,9}$/],
   ['PUT', /^\/users\/[1-9]\d{0,9}$/],
   ['POST', /^\/cramschool\/meetings$/],
+  ['POST', /^\/cramschool\/meetings\/[1-9]\d{0,9}\/edit$/],
   ['POST', /^\/cramschool\/courses\/[1-9]\d{0,9}\/diaries$/]
 ])
 

@@ -26,6 +26,7 @@ const pages = {
   'school/diaries/detail': { tab: 'diaries', icon: 'journal', title: '教師日誌內容' },
   'school/meetings/index': { tab: 'meetings', icon: 'meeting', title: '會議紀錄' },
   'school/meetings/create': { tab: 'meetings', icon: 'meeting', title: '建立會議紀錄' },
+  'school/meetings/edit': { tab: 'meetings', icon: 'meeting', title: '修改會議' },
   'school/meetings/detail': { tab: 'meetings', icon: 'meeting', title: '會議內容' },
   'school/introduction': { tab: 'about', icon: 'info', title: '關於系統' },
   'admin/dashboard': { tab: 'admin-home', icon: 'settings', title: '後台總覽' },

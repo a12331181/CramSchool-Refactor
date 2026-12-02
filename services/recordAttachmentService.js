@@ -83,7 +83,7 @@ async function recordContents(record, kind, baseUrl) {
   const owner = kind === 'diary' ? 'DiaryId' : 'MeetingId'
   const rows = await RecordAttachment.findAll({
     attributes: ['id', 'name', 'mime'],
-    where: { [owner]: record.id, [owner === 'DiaryId' ? 'MeetingId' : 'DiaryId']: null },
+    where: { [owner]: record.id, [owner === 'DiaryId' ? 'MeetingId' : 'DiaryId']: null, retiredAt: null },
     order: [['id', 'ASC']],
     raw: true
   })

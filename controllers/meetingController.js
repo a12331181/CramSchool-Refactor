@@ -44,7 +44,7 @@ const meetingController = {
   getCreateMeetingPage: async (req, res) => {
     const teacher = await meetingService.getMeetingAuthor(req.user)
     if (!teacher) return sendPageError(res, 403, '目前帳號無唯一教師關聯，無法建立舊格式會議。')
-    return res.render('school/meetings/create', { teacher })
+    return res.render('school/meetings/create', { teacher, staff: await meetingService.getParticipantOptions() })
   },
 
   authorizeMeetingCreate: async (req, res, next) => {
@@ -60,7 +60,7 @@ const meetingController = {
     }
     const attachments = await validateUploads(req.files)
     if (!attachments) return sendPageError(res, 400, responses.createMeetingMessageAttachment)
-    const created = await meetingService.createMeeting({ viewer: req.user, date, subject, content, attachments, richText: req.body.format === 'simple' })
+    const created = await meetingService.createMeeting({ viewer: req.user, date, subject, content, attachments, richText: req.body.format === 'simple', participants: req.body.participants ?? '' })
     if (!created) {
       req.flash('error_messages', responses.createMeetingNotFoundTeacherRecordProfile)
       return res.redirect(returnUrl(res.locals.workspaceNav, '/cramschool/meetings'))
@@ -70,8 +70,27 @@ const meetingController = {
     return res.redirect(303, navigationUrl(res.locals.workspaceNav, '/cramschool/meetings/' + created.id))
   },
 
-  // 舊紀錄不允許實體刪除；正式邏輯刪除於會議功能階段實作。
-  deleteMeeting: (req, res) => sendPageError(res, 409, '歷史會議暫停刪除，待正式邏輯刪除功能完成。')
+  getEditMeetingPage: async (req, res) => {
+    const meeting = await meetingService.getMeetingDetails(req.params.meetingId, req.user)
+    if (!meeting?.canEdit) return sendPageError(res, 404)
+    return res.render('school/meetings/edit', { meeting, staff: await meetingService.getParticipantOptions(), ...await recordContents(meeting, 'meeting', '/cramschool/meetings/' + meeting.id) })
+  },
+  authorizeMeetingEdit: async (req, res, next) => {
+    const meeting = await meetingService.getMeetingDetails(req.params.meetingId, req.user)
+    if (!meeting?.canEdit) return sendPageError(res, 404)
+    return next()
+  },
+  updateMeeting: async (req, res) => {
+    const attachments = await validateUploads(req.files)
+    if (!attachments) return sendPageError(res, 400)
+    const { date, subject, content, version, reason, participants, replace, format } = req.body ?? {}
+    const saved = await meetingService.updateMeeting({ viewer: req.user, meetingId: req.params.meetingId, date, subject, content, version, reason, participants, replace: replace === '1', richText: format === 'simple', attachments })
+    if (!saved) return sendPageError(res, 409, '會議或表單已變更，或參與者／附件資料不合法。')
+    return res.redirect(303, '/cramschool/meetings/' + saved.id)
+  },
+  deleteMeeting: async (req, res) => {
+    if (!await meetingService.deleteMeeting({ viewer: req.user, meetingId: req.params.meetingId, version: req.body?.version, reason: req.body?.reason })) return sendPageError(res, 409)
+    return res.redirect(303, '/cramschool/meetings')
+  }
 }
-
 module.exports = meetingController

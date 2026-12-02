@@ -1,14 +1,16 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
-const { recordWhere, createRecordAccess } = require('../policies/recordAccess')
+const { recordWhere, meetingWhere, createRecordAccess } = require('../policies/recordAccess')
 const { uniqueEndedSession, diaryDateRange } = require('../utils/legacyDiaryEligibility')
+const Sequelize = { Op: { and: Symbol('and'), or: Symbol('or'), in: Symbol('in') } }
 const teacher = { id: 10, isActive: true, isAdmin: false }
 const admin = { id: 20, isActive: true, isAdmin: true }
 function fixture({ teacherRows = [{ id: 7 }], parent = true } = {}) {
   const calls = []
   const access = createRecordAccess({
+    Sequelize, MeetingParticipant: { async findAll(q) { calls.push(['members',q]); return [] } },
     Teacher: { async findAll(q) { calls.push(['teacher', q]); return teacherRows } },
-    Meeting: { async findOne(q) { calls.push(['meeting', q]); return parent && q.where.TeacherId !== 99 ? { id: q.where.id } : null } },
+    Meeting: { async findOne(q) { calls.push(['meeting', q]); return parent && (q.where[Sequelize.Op.and]?.[0][Sequelize.Op.or].some(x=>x.TeacherId===7) || !q.where[Sequelize.Op.and]) ? { id: q.where.id } : null } },
     Diary: { async findOne(q) { calls.push(['diary', q]); return parent && q.where.CourseId === 3 ? { id: q.where.id } : null } },
     RecordAttachment: { unscoped() { calls.push(['blob-query']); return { async findOne(q) { calls.push(['blob-read', q]); return { name: 'demo.png', mime: 'image/png', data: Buffer.from('a') } } } } }
   })
@@ -27,13 +29,13 @@ test('disabled, missing and ambiguous authors cannot read or access BLOB', async
   for (const [viewer, teacherRows] of [[{ ...admin, isActive: false }, [{ id: 7 }]], [teacher, []], [teacher, [{ id: 7 }, { id: 8 }]]]) {
     const f = fixture({ teacherRows })
     assert.equal(await f.access.getAuthorizedRecordFile({ meetingId: '1', fileId: '2' }, viewer), null)
-    assert.ok(!f.calls.some(c => c[0] === 'blob-query' || c[0] === 'meeting'))
+    assert.ok(!f.calls.some(c => c[0] === 'blob-query'))
   }
 })
 test('unauthorized meeting parent or mismatched diary course never reads attachment data', async () => {
   const f = fixture({ parent: false })
   assert.equal(await f.access.getAuthorizedRecordFile({ meetingId: '1', fileId: '2' }, teacher), null)
-  assert.deepEqual(f.calls[1][1].where, { id: 1, TeacherId: 7 })
+  assert.equal(f.calls[2][1].where.deletedAt, null); assert.equal(f.calls[2][1].where[Sequelize.Op.and][0][Sequelize.Op.or].at(-1).TeacherId,7)
   assert.ok(!f.calls.some(c => c[0] === 'blob-query'))
   const g = fixture()
   assert.equal(await g.access.getAuthorizedRecordFile({ diaryId: '1', courseId: '4', fileId: '2' }, teacher), null)
@@ -44,11 +46,11 @@ test('valid attachments require exact mutually exclusive parent ID and scoped au
   const f = fixture()
   assert.ok(await f.access.getAuthorizedRecordFile({ diaryId: '1', courseId: '3', fileId: '2' }, teacher))
   assert.deepEqual(f.calls.map(c => c[0]), ['teacher', 'diary', 'blob-query', 'blob-read'])
-  assert.deepEqual(f.calls[3][1].where, { id: 2, DiaryId: 1, MeetingId: null })
+  assert.deepEqual(f.calls[3][1].where, { id: 2, DiaryId: 1, MeetingId: null, retiredAt: null })
   const g = fixture()
   assert.ok(await g.access.getAuthorizedRecordFile({ meetingId: '4', fileId: '5' }, admin))
-  assert.deepEqual(g.calls[0][1].where, { id: 4 })
-  assert.deepEqual(g.calls[2][1].where, { id: 5, DiaryId: null, MeetingId: 4 })
+  assert.deepEqual(g.calls[0][1].where, { id: 4, deletedAt: null })
+  assert.deepEqual(g.calls[2][1].where, { id: 5, DiaryId: null, MeetingId: 4, retiredAt: null })
 })
 test('malformed IDs and simultaneous parent types are rejected before DB access', async () => {
   const f = fixture()
@@ -96,20 +98,20 @@ test('meeting and diary services apply author filter to list, count, homepage an
     async findAndCountAll(q) { calls.push([type, 'count', q]); return { rows: [], count: 0 } },
     async findOne(q) { calls.push([type, 'detail', q]); return null }
   })
-  const models = { Meeting: table('meeting'), Diary: table('diary'), Course: {}, Calendar: {}, Teacher: { async findAll() { return [{ id: 7 }] } } }
+  const models = { Sequelize, MeetingParticipant: { async findAll(){return []} }, Meeting: table('meeting'), Diary: table('diary'), Course: {}, Calendar: {}, Teacher: { async findAll() { return [{ id: 7 }] } } }
   const policy = createRecordAccess(models)
-  const stubs = { '../models': models, '../policies/recordAccess': { recordWhere, getRecordScope: policy.getRecordScope }, './recordAttachmentService': {}, './teacherService': { getTeacherAccountInclude: () => ({}) }, sequelize: { Op: {} } }
+  const stubs = { '../models': models, '../policies/recordAccess': { recordWhere, meetingWhere, getRecordScope: policy.getRecordScope }, './recordAttachmentService': {}, './teacherService': { getTeacherAccountInclude: () => ({}) }, sequelize: { Op: {} } }
   const meetings = loadService('../services/meetingService', stubs)
   const diaries = loadService('../services/diaryService', stubs)
   await meetings.getRecentMeetings(5, teacher); await meetings.getMeetingsPage({ offset: 20, limit: 10, viewer: teacher }); await meetings.getMeetingDetails('1', teacher)
   await diaries.getRecentDiaries(4, teacher); await diaries.getDiariesPage({ offset: 20, limit: 10, viewer: teacher }); await diaries.getDiaryDetails({ courseId: '3', diaryId: '1', viewer: teacher })
   assert.equal(calls.length, 6)
-  for (const [, , q] of calls) assert.equal(q.where.TeacherId, 7)
+  for (const [kind, , q] of calls) { if(kind==='meeting') {assert.equal(q.where.deletedAt,null);assert.equal(q.where[Sequelize.Op.and][0][Sequelize.Op.or].at(-1).TeacherId,7)} else assert.equal(q.where.TeacherId,7) }
   assert.equal(calls[1][2].offset, 20); assert.equal(calls[4][2].offset, 20)
   assert.deepEqual(calls[5][2].where, { id: 1, CourseId: 3, TeacherId: 7 })
   assert.equal(calls[4][2].include[0].where, undefined) // 關課歷史不被 active-only 內連接隱藏。
   await meetings.getMeetingsPage({ offset: 0, limit: 10, viewer: admin })
-  assert.deepEqual(calls.at(-1)[2].where, {})
+  assert.deepEqual(calls.at(-1)[2].where, {deletedAt:null})
   const before = calls.length
   await meetings.getRecentMeetings(5, { ...teacher, isActive: false })
   await diaries.getDiariesPage({ offset: 0, limit: 10, viewer: { ...teacher, isActive: false } })
@@ -127,7 +129,7 @@ test('legacy diary create is read-only for admins, and validates session and dup
     sequelize: { async query(sql, q) { assert.match(sql, /ScheduleWrites.*FOR UPDATE/); assert.equal(q.transaction, tx); return [[{ id: 1 }]] }, async transaction(callback) { return callback(tx) } }
   }
   const policy = createRecordAccess(models)
-  const service = loadService('../services/diaryService', { '../models': models, '../policies/recordAccess': { recordWhere, getRecordScope: policy.getRecordScope }, './teacherService': {}, sequelize: { Op: { in: Symbol('in'), gte: Symbol('gte'), lt: Symbol('lt') } }, './recordAttachmentService': { async createSchoolRecord(model, values, files, transaction) { assert.equal(transaction, tx); assert.equal(values.TeacherId, 7); saved++; return { id: 3 } } } })
+  const service = loadService('../services/diaryService', { '../models': models, '../policies/recordAccess': { recordWhere, meetingWhere, getRecordScope: policy.getRecordScope }, './teacherService': {}, sequelize: { Op: { in: Symbol('in'), gte: Symbol('gte'), lt: Symbol('lt') } }, './recordAttachmentService': { async createSchoolRecord(model, values, files, transaction) { assert.equal(transaction, tx); assert.equal(values.TeacherId, 7); saved++; return { id: 3 } } } })
   const input = { courseId: '3', date: '2024-11-26', subject: 'test', content: 'test', viewer: current }
   assert.equal(await service.createDiary({ ...input, viewer: admin }), false)
   ended = false; assert.equal(await service.createDiary(input), false)

@@ -1,8 +1,15 @@
 <div class="ws-content">
 <article class="ws-sheet ws-meeting-detail">
   <h1>{{meeting.subject}}</h1>
-  <p class="text-muted"><time>{{meeting.date}}</time> · 主持人　{{referenceLabel meeting.Teacher.User.userNo meeting.Teacher.name}}</p>
+  <p class="text-muted"><time>{{meeting.date}}</time> · 主持人　{{#if meeting.organizerName}}{{meeting.organizerName}}{{else}}{{referenceLabel meeting.Teacher.User.userNo meeting.Teacher.name}}{{/if}}</p>
   {{> workspace/record-content content=meeting.content}}
+  <p>參與者帳號 ID：{{meeting.participants}}</p>
 </article>
+{{#if meeting.canEdit}}<a href="/cramschool/meetings/{{meeting.id}}/edit">修改會議</a>{{/if}}
+{{#if meeting.canDelete}}
+<form method="POST" action="/cramschool/meetings/{{meeting.id}}?_method=DELETE">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{meeting.version}}">
+  <label>刪除原因 <input name="reason" maxlength="255" required></label><button class="btn btn-danger" type="submit">邏輯刪除</button>
+</form>{{/if}}
 <a href="{{navBack @root "/cramschool/meetings"}}">返回列表</a>
 </div>
