@@ -10,8 +10,8 @@ function createAnnouncementService({ sequelize, SchoolAnnouncement, User, AuditL
     const creating = id === undefined
     const key = creating ? null : readPositiveId(id)
     const expected = creating ? 0 : readNonNegativeInt32(version)
-    const note = creating ? null : readReason(reason)
-    if (!isEffectiveAdmin(viewer) || (creating && remove) || (!creating && (!Number.isSafeInteger(key) || !Number.isSafeInteger(expected) || expected >= 2147483647 || !note))) return false
+    const note = creating || remove ? null : readReason(reason)
+    if (!isEffectiveAdmin(viewer) || (creating && remove) || (!creating && (!Number.isSafeInteger(key) || !Number.isSafeInteger(expected) || expected >= 2147483647 || (!remove && !note)))) return false
     if (!remove && (typeof title !== 'string' || !title.trim() || title.trim().length > 120 || typeof content !== 'string' || !content.trim() || Buffer.byteLength(content)>20000)) return false
     return sequelize.transaction(async transaction => {
       const locked = { transaction, lock: transaction.LOCK.UPDATE }

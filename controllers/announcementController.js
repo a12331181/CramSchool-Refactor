@@ -14,7 +14,7 @@ async function list(req,res) {
 }
 async function save(req,res) {
   const {title,content,version,reason}=req.body??{}
-  const row=await announcementService().save({viewer:req.user,id:req.params.id,title,content,version,reason,remove:req.method==='DELETE'})
+  const row=await announcementService().save({viewer:req.user,id:req.params.id,title,content,version,reason:req.method==='DELETE'?undefined:reason,remove:req.method==='DELETE'})
   if(!row)return sendPageError(res,409,'公告或表單已變更，或資料不合法。')
   return res.redirect(303,'/cramschool/announcements')
 }
