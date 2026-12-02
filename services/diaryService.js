@@ -28,21 +28,35 @@ async function getRecentDiaries(limit, viewer) {
   return Diary.findAll({ attributes: summary, where, raw: true, nest: true, limit, include: [courseInclude()], order })
 }
 
-// Directory scope matches the course diary list: assigned teacher, own formal records,
-// or an ended actual teaching session in an active course. Never page before authorization.
+// 日誌入口共用同一查閱條件；課程行事曆的授權不等同於日誌授權。
+async function diaryCourseAccessWhere(scope, courseIds) {
+  if (!scope || (!scope.admin && (!Number.isSafeInteger(scope.teacherId) || scope.teacherId < 1))) return null
+  const restricted = courseIds ? { id: { [Op.in]: courseIds } } : {}
+  if (scope.admin) return restricted
+  const inCourses = courseIds ? { CourseId: { [Op.in]: courseIds } } : {}
+  const [own, sessions] = await Promise.all([
+    Diary.findAll({attributes:['CourseId'],where:recordWhere(scope,{...formalWhere(),...inCourses}),group:['CourseId'],raw:true}),
+    Calendar.findAll({attributes:['CourseId'],where:{...inCourses,TeacherId:scope.teacherId,status:{[Op.in]:statuses},startAt:{[Op.ne]:null},endAt:{[Op.lte]:new Date()},[Op.and]:[sequelize.where(sequelize.col('startAt'),{[Op.lt]:sequelize.col('endAt')})]},group:['CourseId'],raw:true})
+  ])
+  return {...restricted,[Op.or]:[{TeacherId:scope.teacherId},{id:{[Op.in]:own.map(r=>r.CourseId).filter(Number.isSafeInteger)}},{isActive:true,id:{[Op.in]:sessions.map(r=>r.CourseId).filter(Number.isSafeInteger)}}]}
+}
+
+async function getReadableDiaryCourseIds(scope, courseIds) {
+  if (!courseIds.length) return new Set()
+  const where = await diaryCourseAccessWhere(scope, courseIds)
+  if (!where) return new Set()
+  const rows = await Course.findAll({attributes:['id'],where,raw:true})
+  return new Set(rows.map(row=>row.id))
+}
+
 async function getDiaryCourseDirectory({ offset, limit, viewer, q = '', status = 'all' }) {
   const scope = await getRecordScope(viewer)
-  if (!scope) return { rows: [], count: 0 }
+  const access = await diaryCourseAccessWhere(scope)
+  if (!access) return { rows: [], count: 0 }
   const where = {}
   const conditions = []
   if (status !== 'all') where.isActive = status === 'active'
-  if (!scope.admin) {
-    const [own, sessions] = await Promise.all([
-      Diary.findAll({attributes:['CourseId'],where:recordWhere(scope,formalWhere()),group:['CourseId'],raw:true}),
-      Calendar.findAll({attributes:['CourseId'],where:{TeacherId:scope.teacherId,status:{[Op.in]:statuses},startAt:{[Op.ne]:null},endAt:{[Op.lte]:new Date()},[Op.and]:[sequelize.where(sequelize.col('startAt'),{[Op.lt]:sequelize.col('endAt')})]},group:['CourseId'],raw:true})
-    ])
-    conditions.push({[Op.or]:[{TeacherId:scope.teacherId},{id:{[Op.in]:own.map(r=>r.CourseId).filter(Number.isSafeInteger)}},{isActive:true,id:{[Op.in]:sessions.map(r=>r.CourseId).filter(Number.isSafeInteger)}}]})
-  }
+  if (!scope.admin) conditions.push(access)
   if (q) {
     // LOCATE treats %, _ and backslashes literally instead of SQL wildcards.
     conditions.push({[Op.or]:['Course.name','Course.courseNo','Teacher.name','Teacher->User.userNo'].map(column=>sequelize.where(sequelize.fn('LOCATE',q,sequelize.col(column)),{[Op.gt]:0}))})
@@ -150,4 +164,4 @@ async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subj
 const createDiary = input => writeDiary(input)
 const updateDiary = input => writeDiary(input)
 const deleteDiary = input => writeDiary({...input,remove:true})
-module.exports = { getRecentDiaries, getDiaryCourseDirectory, getCourseDiariesPage, getDiaryDetails, getCreateDiaryFormData, createDiary, updateDiary, deleteDiary }
+module.exports = { getRecentDiaries, getReadableDiaryCourseIds, getDiaryCourseDirectory, getCourseDiariesPage, getDiaryDetails, getCreateDiaryFormData, createDiary, updateDiary, deleteDiary }

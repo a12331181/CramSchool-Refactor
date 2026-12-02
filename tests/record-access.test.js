@@ -188,3 +188,48 @@ test('course diary list exposes write actions only for the actual ended session 
  course.isActive=false;result=await service.getCourseDiariesPage(args);assert.equal(result.diaries.rows[0].canEdit,false)
  course.isActive=true;readScope={admin:true};result=await service.getCourseDiariesPage({...args,viewer:admin});assert.equal(result.diaries.rows[0].canViewHistory,true);assert.equal(result.diaries.rows[0].canEdit,false);assert.equal(result.canCreate,false)
 })
+
+test('course list diary actions share the directory access rules, not calendar access', async()=>{
+ const Op=Object.fromEntries(['and','or','in','ne','lte','lt','gt'].map(k=>[k,Symbol(k)]))
+ const scope={admin:false,teacherId:7,ownedCourseIds:[1],substituteCourseIds:[4],pairs:[]}
+ // 1 原任、2 本人正式歷史、3 已結束代課、4 未來代課、5 已取消代課、6 他人班級、7 僅舊日誌
+ const courses=Array.from({length:7},(_,i)=>({id:i+1,TeacherId:i===0?7:8,isActive:true}))
+ const own=[{CourseId:2}], ended=[{CourseId:3}]
+ const models={sequelize:{where:(...a)=>a,col:x=>x,fn:(...a)=>a},Teacher:{},
+  Diary:{findAll:async q=>{assert.equal(q.where.TeacherId,7);assert.equal(q.where.deletedAt,null);assert.deepEqual(q.where.CalendarId,{[Op.ne]:null});return own}},
+  Calendar:{findAll:async q=>{if(q.where.endAt[Op.lte]){assert.deepEqual(q.where.status[Op.in],['scheduled','completed']);assert.ok(q.where[Op.and]);return ended}return [3,4,5].map(CourseId=>({CourseId}))}},
+  Course:{findAndCountAll:async()=>({rows:courses,count:courses.length}),findAll:async q=>{
+    const criteria=q.where[Op.or];return courses.filter(c=>q.where.id[Op.in].includes(c.id)&&criteria.some(rule=>Object.entries(rule).every(([k,v])=>typeof v==='object'?v[Op.in].includes(c[k]):c[k]===v)))
+  }}}
+ const stubs={'../models':models,sequelize:{Op},'../policies/recordAccess':{recordWhere,getRecordScope:async()=>scope},'./teacherService':{getTeacherAccountInclude:()=>({})},'./recordAttachmentService':{}}
+ const diaryService=loadService('../services/diaryService',stubs)
+ const service=loadService('../services/courseService',{...stubs,'./diaryService':diaryService,'./referenceNumberService':{}})
+ const Module=require('node:module'), original=Module._load
+ let result
+ try {
+  Module._load=function(request,parent,...rest){if(request==='./diaryService'&&parent?.filename===require.resolve('../services/courseService'))return diaryService;return original.call(this,request,parent,...rest)}
+  result=await service.getCourseDirectoryPage({limit:12,offset:0,scope})
+ } finally {Module._load=original}
+ assert.deepEqual(result.courses.filter(c=>c.canViewDiaries).map(c=>c.id),[1,2,3])
+ assert.equal(result.courses.find(c=>c.id===4).canViewCalendar,true)
+ assert.equal(result.courses.find(c=>c.id===5).canViewCalendar,true)
+ assert.deepEqual([...await diaryService.getReadableDiaryCourseIds({admin:false,teacherId:null},[1,2])],[])
+ assert.deepEqual([...await diaryService.getReadableDiaryCourseIds(scope,[])],[])
+})
+
+test('diary list accepts an authorized empty class and still rejects unrelated or future-only substitute classes', async()=>{
+ const Op=Object.fromEntries(['and','or','in','ne','lte','lt','gt'].map(k=>[k,Symbol(k)]))
+ let course={id:3,TeacherId:7,isActive:true}, ended=false, count=0, scope={admin:false,teacherId:7}
+ const models={sequelize:{where:(...a)=>a,col:x=>x},Teacher:{},Course:{findByPk:async()=>course},
+ Calendar:{findOne:async q=>{assert.equal(q.where.TeacherId,7);assert.ok(q.where.endAt[Op.lte]);return ended?{id:5}:null},findAll:async()=>[]},
+ Diary:{findAndCountAll:async()=>({rows:[],count}),findAll:async()=>[]}}
+ const service=loadService('../services/diaryService',{'../models':models,sequelize:{Op},'../policies/recordAccess':{recordWhere,getRecordScope:async()=>scope},'./teacherService':{getTeacherAccountInclude:()=>({})},'./recordAttachmentService':{}})
+ const args={courseId:3,offset:0,limit:12,viewer:teacher}
+ assert.equal((await service.getCourseDiariesPage(args)).diaries.count,0)
+ course.TeacherId=8;assert.equal(await service.getCourseDiariesPage(args),null)
+ ended=true;assert.ok(await service.getCourseDiariesPage(args))
+ course.isActive=false;assert.equal(await service.getCourseDiariesPage(args),null)
+ count=1;assert.ok(await service.getCourseDiariesPage(args))
+ count=0;scope={admin:true};assert.ok(await service.getCourseDiariesPage(args))
+ course=null;assert.equal(await service.getCourseDiariesPage(args),null)
+})

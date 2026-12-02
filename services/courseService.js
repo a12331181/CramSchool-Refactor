@@ -31,13 +31,14 @@ async function getCourseDirectoryPage({ limit, offset, scope }) {
       status: { [Op.in]: ['scheduled', 'completed', 'cancelled'] }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } },
     group: ['CourseId'], raw: true
   }) : []
+  const diaryIds = await require('./diaryService').getReadableDiaryCourseIds(scope, rows.map(course => course.id))
   const assignedIds = new Set(assigned.map(row => row.CourseId))
   const canReadCourse = course => Boolean(scope?.admin || scope?.ownedCourseIds.includes(course.id) || assignedIds.has(course.id))
   return {
     courses: rows.map(course => ({
       ...course,
       canViewCalendar: canReadCourse(course),
-      canViewDiaries: canReadCourse(course),
+      canViewDiaries: diaryIds.has(course.id),
       canViewRoster: Boolean(scope && require('../policies/resourceScope').canReadCourseRoster(scope, course.id))
     })),
     count
