@@ -24,7 +24,7 @@ function recognizeRevenue({allocation,sessions,agreements,today}){
   if(invalid){issue('REVENUE_CASH_DATE_UNKNOWN');continue}
   let cumulative=0,recognized=0;const proposed=[]
   for(const [month,events] of [...grouped].sort(([a],[b])=>a.localeCompare(b))){const net=events.reduce((n,e)=>n+e.amount,0);cumulative+=net;const target=roundedShare(cumulative,rate.rate);if(target===null||cumulative>p.amount){invalid=true;break}const delta=target-recognized;recognized=target
-   proposed.push({key:`share:${item.itemId}:${s.id}`,kind:'revenue_share',TeacherId:s.TeacherId,month,amount:delta,rate:rate.rate,agreementId:rate.id,source:{billId:item.billId,itemId:item.itemId,calendarId:s.id,teacherId:s.TeacherId,courseId:s.CourseId,version:s.version,issuedSnapshotHash:item.issuedSnapshotHash,original:p.original,sessionAmount:p.amount,teachingOn,completedOn,net,cumulative,recognized,events:events.sort((a,b)=>a.eligibleOn.localeCompare(b.eligibleOn)||a.allocationId-b.allocationId||(a.refundId??0)-(b.refundId??0))}})
+   proposed.push({key:`share:${item.itemId}:${s.id}`,kind:'revenue_share',TeacherId:s.TeacherId,month,amount:delta,rate:rate.rate,agreementId:rate.id,source:{billId:item.billId,itemId:item.itemId,calendarId:s.id,teacherId:s.TeacherId,courseId:s.CourseId,version:s.version,issuedSnapshotHash:item.issuedSnapshotHash,planSnapshotId:item.planSnapshotId??null,planOrigin:item.planOrigin??null,original:p.original,sessionAmount:p.amount,teachingOn,completedOn,net,cumulative,recognized,events:events.sort((a,b)=>a.eligibleOn.localeCompare(b.eligibleOn)||a.allocationId-b.allocationId||(a.refundId??0)-(b.refundId??0))}})
   }
   if(invalid)issue('REVENUE_BALANCE_REVIEW');else rows.push(...proposed)
  }}

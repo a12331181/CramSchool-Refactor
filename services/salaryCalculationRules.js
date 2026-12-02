@@ -10,6 +10,7 @@ function calculateFixed({teacherId,month,agreements,sessions,attendance,lecturer
  const range=getTaipeiMonthRange(month);if(!range)throw Error('Invalid month')
  const rows=[],issues=[],a=agreements.filter(r=>r.TeacherId===teacherId),completed=[],seen=new Set();const issue=(code,source)=>issues.push({code,source})
  const add=(key,kind,amount,rate,source)=>{if(!validMoney(amount)){issue('INVALID_AMOUNT',key);return}rows.push({key,kind,amount,rate:rate?.rate??null,agreementId:rate?.id??null,source})}
+ if(!a.some(r=>r.effectiveOn<range.nextMonthStart&&active(r)))issue('COMPENSATION_AGREEMENT_UNKNOWN',teacherId)
  const monthly=active(latest(a,'monthly',range.monthStart));const changes=a.filter(r=>r.scope==='monthly'&&r.effectiveOn>range.monthStart&&r.effectiveOn<range.nextMonthStart)
  if(changes.length)issue('MONTHLY_PRORATION_REVIEW',teacherId)
  if(monthly)add(`monthly:${month}`,'monthly',monthly.rate,monthly,{month,requiresEmploymentReview:true})
