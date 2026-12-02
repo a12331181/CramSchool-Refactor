@@ -367,7 +367,7 @@ async function getStudentTuitionPreview({ studentId, billingMonth, courseId } = 
     order: [['id', 'ASC']],
     raw: true,
     transaction,
-    ...(transaction && { lock: transaction.LOCK.SHARE })
+    ...(transaction && !transaction.options?.readOnly && { lock: transaction.LOCK.SHARE })
   })
   const courseById = new Map(priceRows.map(course => [course.id, course]))
 

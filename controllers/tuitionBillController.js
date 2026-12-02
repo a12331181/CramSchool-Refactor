@@ -22,8 +22,8 @@ function describeTuitionBillChange({ before, after }) {
   const hasTotal = Number.isSafeInteger(after?.totalAmount)
   const amountText = hasTotal ? `帳單金額 NT$ ${after.totalAmount}` : '—'
 
-  if (!before && after?.status === TUITION_BILL_STATUS.DRAFT && Number.isSafeInteger(after.courseId)) {
-    return { actionText: '建立課程補單草稿', detailText: amountText }
+  if (!before && after?.status === TUITION_BILL_STATUS.DRAFT) {
+    return { actionText: Number.isSafeInteger(after.courseId) ? '建立課程補單草稿' : '建立主帳單草稿', detailText: amountText }
   }
 
   if (before?.status === TUITION_BILL_STATUS.DRAFT && after?.status === TUITION_BILL_STATUS.ISSUED) {
@@ -128,7 +128,8 @@ const tuitionBillController = {
 
     const result = await tuitionBillService.createTuitionBillDraft({
       studentId,
-      billingMonth
+      billingMonth,
+      actorId: req.user.id
     })
 
     if (!result.ok) {

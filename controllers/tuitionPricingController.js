@@ -3,12 +3,12 @@
 const ATTEND_STATUS_LABELS = require('../constants/attendStatusLabels')
 const responses = require('../constants/messages/tuitionPricing')
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
+const { DRAFT_NON_BLOCKING_REVIEW_CODES } = require('../constants/tuitionDraftReview')
 const { MIN_GROUP_BILLS } = require('../constants/tuitionPayment')
 
 const { getStudentReference } = require('../services/studentService')
 const tuitionBillService = require('../services/tuitionBillService')
 const tuitionPricingService = require('../services/tuitionPricingService')
-const tuitionReportService = require('../services/tuitionReportService')
 
 const { getTaipeiDate } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
@@ -81,10 +81,8 @@ const tuitionPricingController = {
       status: req.query.status
     })
     const input = { studentId, billingMonth }
-    const [result, billsResult] = await Promise.all([
-      tuitionPricingService.getStudentTuitionPreview(input),
-      tuitionReportService.getStudentTuitionBillsForMonth(input)
-    ])
+    const { result, billsResult, leaveData, adjusted, canCreateDraft, supplement } =
+      await tuitionBillService.getMonthlyTuitionWorkflow(input)
 
     const money = value => Number.isSafeInteger(value) && value >= 0
       ? 'NT$ ' + amountFormat.format(value)
@@ -130,7 +128,7 @@ const tuitionPricingController = {
     )
 
     const reviewRows = result.ok
-      ? result.reviewItems.map(item => ({
+      ? (adjusted.ok ? adjusted.reviewItems : [...result.reviewItems, { code: adjusted.code }]).map(item => ({
           ...item,
           label: courseNames.get(item.courseId) ??
             (item.courseId ? `課程 #${item.courseId}` : '選課資料'),
@@ -139,10 +137,6 @@ const tuitionPricingController = {
       : []
 
     const hasSubtotal = result.ok && Number.isSafeInteger(result.baseSubtotal)
-
-    const leaveData = result.ok
-      ? await tuitionBillService.getPreviousMonthLeaveReviews({ studentId, billingMonth })
-      : null
 
     const leaveRows = (leaveData?.rows ?? []).map(row => ({
       ...row,
@@ -154,15 +148,7 @@ const tuitionPricingController = {
     }))
 
     const hasLeaveReviewForm = leaveRows.some(row => row.canReview)
-    const canCreateDraft = hasSubtotal && billsResult.ok && !activeBills.some(bill => !bill.isSupplement)
-    const supplement = result.ok && summary?.issuedCount > 0
-      ? await tuitionBillService.getSupplementalTuitionOptions({ ...input, preview: result })
-      : null
-    const draftCourses = new Set(activeBills
-      .filter(bill => bill.isSupplement && bill.status === TUITION_BILL_STATUS.DRAFT)
-      .map(bill => bill.SupplementCourseId))
     const supplementOptions = (supplement?.options ?? [])
-      .filter(entry => !draftCourses.has(entry.course.id))
       .map(entry => ({
         id: entry.course.id, name: entry.course.name, courseNo: entry.course.courseNo, type: entry.course.type,
         quantity: entry.quantity, totalText: money(entry.baseAmount)
@@ -201,6 +187,8 @@ const tuitionPricingController = {
         student: result.student, billingMonth: result.billingMonth, baseSubtotal: result.baseSubtotal
       } : null,
       hasSubtotal,
+      unbilledText: adjusted.ok && !adjusted.reviewItems.some(row => !DRAFT_NON_BLOCKING_REVIEW_CODES.has(row.code))
+        ? money(adjusted.baseSubtotal ?? 0) : '待核對',
       activeBills,
       monthSummary,
       monthlyPaymentNotice: buildMonthlyPaymentNotice({ billingMonth, bills: billsResult.rows, summary }),

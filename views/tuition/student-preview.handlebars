@@ -27,7 +27,7 @@
 
 {{#if preview}}
 <h2 class="h5">{{referenceLabel preview.student.studentNo preview.student.name}}｜{{preview.billingMonth}}</h2>
-<p class="text-muted">依現行課程價格試算。小計只包含已試算的基本學費。</p>
+<p class="text-muted">依現行課程價格試算。小計為現行價格的全部基本學費試算，並非正式應收或待繳金額。</p>
 
 {{#if reviewRows.length}}
 <div class="alert alert-warning">
@@ -77,6 +77,7 @@
 {{else}}
 <p>目前還無法計算小計，請先核對上方資料。</p>
 {{/if}}
+<p>尚未正式出帳的基本學費試算（含草稿，未扣折抵或折扣）：<strong>{{unbilledText}}</strong></p>
 {{#if draftFormToken}}
 <form method="POST" action="{{draftAction}}" class="mb-3">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">

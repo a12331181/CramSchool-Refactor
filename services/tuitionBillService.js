@@ -26,7 +26,8 @@ const paymentAllocationService = require('./tuitionPaymentAllocationService')
 const { getTuitionBillPaymentStatus, getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 const { getStudentTuitionPreview } = require('./tuitionPricingService')
 const { getTuitionBillRefundSummary, hasTuitionBillRefund } = require('./tuitionRefundService')
-const { readTuitionSnapshot } = require('./tuitionReportService')
+const { readTuitionSnapshot, getStudentTuitionBillsForMonth } = require('./tuitionReportService')
+const { createMonthlyTuitionReader } = require('./tuitionMonthService')
 const { buildDraftCourseFeeItems, readTuitionBillDiscount, hasMatchingDraftCourseFees } = require('./tuitionDraftRules')
 
 const { getTaipeiMonthRange } = require('../utils/date')
@@ -36,26 +37,16 @@ const { getPreviousMonthLeaveReviews, recordPreviousMonthLeaveReview, findPrevio
   Attend, Calendar, Course, Student, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, sequelize
 }, { Op, UniqueConstraintError, ValidationError, getTuitionBillPaymentStatus, hasTuitionBillRefund })
 
-async function getSupplementalTuitionOptions({ studentId, billingMonth, preview }) {
-  if (!preview.ok) return preview
-  return readTuitionSnapshot(async transaction => {
-    const issuedFees = await getIssuedCourseFees({ studentId, billingMonth }, transaction)
-    const adjusted = excludeIssuedCourseFees(preview, issuedFees)
-    if (!adjusted.ok) return adjusted
+const getMonthlyTuitionWorkflow = createMonthlyTuitionReader({
+  readTuitionSnapshot, getStudentTuitionPreview, getStudentTuitionBillsForMonth,
+  getIssuedCourseFees, getPreviousMonthLeaveReviews
+})
 
-    const blocked = new Set(adjusted.reviewItems
-      .filter(item => !DRAFT_NON_BLOCKING_REVIEW_CODES.has(item.code))
-      .map(item => item.courseId))
-    const options = adjusted.courses.filter(entry =>
-      entry.quantity > 0 && !blocked.has(entry.course.id) &&
-      Number.isSafeInteger(entry.baseAmount) && entry.baseAmount <= MAX_TUITION_BILL_ITEM_AMOUNT
-    )
-    return {
-      ok: true,
-      options,
-      requiresReview: adjusted.reviewItems.some(item => item.code === 'ISSUED_COURSE_FEES_REQUIRE_REVIEW')
-    }
-  })
+async function getSupplementalTuitionOptions({ studentId, billingMonth }) {
+  const month = await getMonthlyTuitionWorkflow({ studentId, billingMonth })
+  if (!month.adjusted.ok) return month.adjusted
+  if (!month.billsResult.ok) return month.billsResult
+  return month.supplement ?? { ok: true, options: [], requiresReview: false }
 }
 
 async function getDraftPricing({ studentId, billingMonth, courseId }, transaction) {
@@ -84,8 +75,9 @@ function findIssuedBillForMonth(studentId, billingMonth, transaction) {
   })
 }
 
-async function createTuitionBillDraft({ studentId, billingMonth } = {}) {
-  return createScopedBillDraft({ studentId, billingMonth })
+async function createTuitionBillDraft({ studentId, billingMonth, actorId } = {}) {
+  if (!Number.isSafeInteger(actorId) || actorId < 1) return { ok: false, code: 'INVALID_INPUT' }
+  return createScopedBillDraft({ studentId, billingMonth, actorId })
 }
 
 async function createSupplementalTuitionBillDraft({ studentId, billingMonth, courseId, actorId } = {}) {
@@ -165,14 +157,14 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
         ...item, TuitionBillId: bill.id
       })), { transaction })
 
-      if (supplemental) {
+      {
         await AuditLog.create({
           actorId,
           entityType: 'TuitionBill',
           entityId: bill.id,
           action: 'create',
-          after: { billingMonth, courseId, draftNo, status: bill.status, totalAmount: bill.totalAmount },
-          reason: '建立課程補單草稿'
+          after: { billingMonth, courseId: courseId ?? null, draftNo, status: bill.status, totalAmount: bill.totalAmount },
+          reason: supplemental ? '建立課程補單草稿' : '建立主帳單草稿'
         }, { transaction })
       }
 
@@ -1002,6 +994,7 @@ module.exports = {
   createTuitionBillDraft,
   createSupplementalTuitionBillDraft,
   getSupplementalTuitionOptions,
+  getMonthlyTuitionWorkflow,
   refreshTuitionBillDraft,
   setTuitionBillDraftDiscount,
   removeTuitionBillDraftAdjustment,
