@@ -73,7 +73,7 @@ function proposedChange(o,events,input,today,recordedAt){
   if(state.paid>0)return fail('HAS_PAYMENT_HISTORY')
   next.isCancelled=true
  }
- const candidate={...input,id:Math.max(0,...events.map(e=>e.id))+1,recordedAt}
+ const candidate={...input,id:events.reduce((max,e)=>Math.max(max,e.id),0)+1,recordedAt}
  const result=ledgerState(next,[...events,candidate],today)
  return result.ok?ok({next:{version:next.version,amount:next.amount,isCancelled:next.isCancelled},state:result}):result
 }

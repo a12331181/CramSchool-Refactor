@@ -91,7 +91,7 @@ function compareCashRows(a, b) {
     Number(Boolean(b.paymentGroupId)) - Number(Boolean(a.paymentGroupId))
 }
 
-async function getTuitionCashflow(cashMonth) {
+async function getTuitionCashflow(cashMonth, existingTransaction = null) {
   const range = getTaipeiMonthRange(cashMonth)
   if (!range) return { ok: false, code: 'INVALID_CASH_MONTH' }
 
@@ -103,10 +103,7 @@ async function getTuitionCashflow(cashMonth) {
     include: [{ model: Student, attributes: ['studentNo'], required: false }],
     required: false
   }
-  return sequelize.transaction({
-    isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ,
-    readOnly: true
-  }, async transaction => {
+  const read = async transaction => {
     const [payments, refunds, groupedCashRows] = await Promise.all([
       Payment.findAll({
         attributes: ['id', 'time', 'amount', 'TuitionId', 'TuitionBillId','paymentMethod'],
@@ -160,7 +157,10 @@ async function getTuitionCashflow(cashMonth) {
       reviewRows: reviewRows.sort(compareCashRows),
       totals: { received, refunded, net: received - refunded }
     }
-  })
+  }
+  return existingTransaction ? read(existingTransaction) : sequelize.transaction({
+    isolationLevel: Transaction.ISOLATION_LEVELS.REPEATABLE_READ, readOnly: true
+  }, read)
 }
 
 module.exports = { getTuitionCashflow }

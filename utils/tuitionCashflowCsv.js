@@ -24,4 +24,4 @@ function buildCashflowCsv(rows) {
   return '\uFEFF' + [header, ...lines].map(row => row.map(csvCell).join(',')).join('\r\n') + '\r\n'
 }
 
-module.exports = { buildCashflowCsv }
+module.exports = { buildCashflowCsv, csvCell }
