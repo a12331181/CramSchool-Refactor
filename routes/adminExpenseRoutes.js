@@ -1,0 +1,10 @@
+const {Router}=require('express')
+const {authenticatedAdmin}=require('../middlewares/auth')
+const c=require('../controllers/expenseController')
+const router=Router()
+router.use(authenticatedAdmin)
+router.get('/',c.list)
+router.post('/templates',c.configure)
+router.post('/templates/:id',c.configure)
+router.post('/one-time',c.once)
+module.exports=router
