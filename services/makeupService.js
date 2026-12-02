@@ -23,7 +23,7 @@ const { validSession, attendancePermissions } = require('../policies/sessionAcce
 const { compensationState, readCompensation } = require('./absenceCompensationRules')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
-const { validEvidence, attemptData, getActiveAttempt, validVersion, statuses } = require('./makeupAttemptRules')
+const { validEvidence, attemptData, getActiveAttempt, validVersion, statuses, validResolvedEvidence, outcome } = require('./makeupAttemptRules')
 const { isMakeupSource } = require('./makeupEligibility')
 const { STATES } = require('../constants/makeup')
 
@@ -264,6 +264,56 @@ async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, 
     return true
   })
 }
+// 僅更正最新且有完整證據的已完成課堂補課結果；來源缺課不改寫。
+async function correctCompletedAttempt({ courseId, calendarId, makeupId, attemptId, assignmentVersion, attemptVersion,
+  calendarStartAt, calendarEndAt, actorId, actorSessionVersion, status, reason = '', correctionReason }) {
+  const note = readReason(correctionReason)
+  if (![courseId, calendarId, makeupId, attemptId, actorId].every(id => Number.isSafeInteger(id) && id > 0) ||
+      !validVersion(assignmentVersion) || !validVersion(attemptVersion) || !statuses.includes(status) || !note ||
+      typeof reason !== 'string' || reason.trim().length > 255 || (status === 'excused' && !readReason(reason))) return false
+  return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
+    const lock = { transaction, lock: transaction.LOCK.UPDATE }
+    const actor = await User.findByPk(actorId, lock)
+    if (!isEffectiveAdmin(actor) || !Number.isSafeInteger(actorSessionVersion) || actorSessionVersion < 1 || actor.sessionVersion !== actorSessionVersion) return false
+    const target = await Calendar.findByPk(calendarId, lock)
+    const targetCourse = target && await Course.findByPk(target.CourseId, lock)
+    if (!validSession(target) || target.status !== 'completed' || target.CourseId !== courseId || Number(targetCourse?.isActive) !== 1 ||
+        target.startAt.toISOString() !== calendarStartAt || target.endAt.toISOString() !== calendarEndAt) return false
+    const lesson = await MakeupLesson.findByPk(makeupId, lock)
+    const attempt = await MakeupAttempt.findByPk(attemptId, lock)
+    const source = lesson && await Attend.findByPk(lesson.AttendId, lock)
+    if (!validResolvedEvidence(lesson, attempt, source, target) || lesson.version !== assignmentVersion || attempt.version !== attemptVersion) return false
+    const original = await Calendar.findByPk(source.CalendarId, lock)
+    const originalCourse = original && await Course.findByPk(original.CourseId, lock)
+    if (!validSession(original) || isStandaloneMakeup(original) || original.status !== 'completed' || original.endAt > target.startAt || Number(originalCourse?.isActive) !== 1) return false
+    const enrollments = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: source.StudentId, CourseId: original.CourseId, ...getCandidateEnrollmentWhere(original.startAt, Op) } })
+    if (!resolveSessionRoster({ enrollments, attends: [source], startAt: original.startAt }).entries[0]?.canMarkFormal) return false
+    if ((await readCompensation({ MakeupLesson, TuitionLeaveReview, TuitionBillItem }, source, transaction, { makeup: lesson })).creditReserved) return false
+    // 同一學生不能在目的場次另外具備正式資格或另一筆補課資格。
+    const targetEnrollments = isStandaloneMakeup(target) ? [] : await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: source.StudentId, CourseId: target.CourseId, ...getCandidateEnrollmentWhere(target.startAt, Op) } })
+    const targetAttends = await Attend.findAll({ ...lock, raw: true, where: { CalendarId: calendarId, StudentId: source.StudentId } })
+    const others = await MakeupAttempt.findAll({ ...lock, raw: true, where: { CalendarId: calendarId, StudentId: source.StudentId, id: { [Op.ne]: attempt.id } } })
+    const linked = await loadSessionMakeups({ MakeupLesson, Attend }, calendarId, Op, transaction)
+    if (targetAttends.length || resolveSessionRoster({ enrollments: targetEnrollments, startAt: target.startAt }).entries.length ||
+        linked.some(m => !m.Attend?.StudentId || (m.id !== lesson.id && m.Attend.StudentId === source.StudentId)) ||
+        others.some(a => ['assigned', 'completed', 'missed'].includes(a.state))) return false
+    const normalized = reason.trim()
+    if (attempt.attendanceStatus === status && attempt.attendanceReason === normalized) return true
+    const mark = { attendanceStatus: status, attendanceReason: normalized, recordedBy: actorId, recordedAt: new Date() }
+    const result = outcome(mark)
+    const before = { attempt: { attendanceStatus: attempt.attendanceStatus, attendanceReason: attempt.attendanceReason,
+      recordedBy: attempt.recordedBy, recordedAt: attempt.recordedAt, state: attempt.state, activeMarker: attempt.activeMarker,
+      resolutionVersion: attempt.resolutionVersion ?? null, version: attempt.version },
+      lesson: { state: lesson.state, TargetCalendarId: lesson.TargetCalendarId, version: lesson.version } }
+    const after = { attempt: { ...mark, state: result.attemptState, activeMarker: result.activeMarker, resolutionVersion: lesson.version + 1, version: attempt.version + 1 },
+      lesson: { state: result.lessonState, TargetCalendarId: result.activeMarker === 1 ? calendarId : null, version: lesson.version + 1, updatedBy: actorId } }
+    await attempt.update(after.attempt, { transaction })
+    await lesson.update(after.lesson, { transaction })
+    await AuditLog.create({ actorId, entityType: 'MakeupAttempt', entityId: attempt.id, action: 'correct_completed', before, after, reason: note }, { transaction })
+    return true
+  })
+}
 async function getStudentMakeupIds(studentId, startAt, endAt) {
   const rows = await MakeupLesson.findAll({
     attributes: ['TargetCalendarId', 'unexcusedApproved'],
@@ -283,4 +333,4 @@ async function getStudentMakeupIds(studentId, startAt, endAt) {
   return new Set(rows.filter(isMakeupSource).map(row => row.TargetCalendarId))
 }
 
-module.exports = { list, update, markAttempt, getStudentMakeupIds }
+module.exports = { list, update, markAttempt, correctCompletedAttempt, getStudentMakeupIds }

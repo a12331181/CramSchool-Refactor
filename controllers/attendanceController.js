@@ -248,6 +248,19 @@ const attendanceController = {
     return res.redirect(303,`/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`)
   },
 
+  correctCompletedMakeup: async (req, res) => {
+    const courseId = readPositiveId(req.params.courseId), calendarId = readPositiveId(req.params.calendarId)
+    const makeupId = readPositiveId(req.params.makeupId), attemptId = readPositiveId(req.params.attemptId)
+    if (![courseId, calendarId, makeupId, attemptId].every(Number.isSafeInteger)) return sendPageError(res, 400, responses.recordAttendanceInvalidStudentCourseSession)
+    const b = req.body ?? {}
+    const ok = await require('../services/makeupService').correctCompletedAttempt({ courseId, calendarId, makeupId, attemptId,
+      assignmentVersion: readNonNegativeInt32(b.assignmentVersion), attemptVersion: readNonNegativeInt32(b.attemptVersion),
+      calendarStartAt: b.calendarStartAt, calendarEndAt: b.calendarEndAt, actorId: req.user.id, actorSessionVersion: req.user.sessionVersion,
+      status: b.status, reason: b.reason, correctionReason: b.correctionReason })
+    req.flash(ok ? 'success_messages' : 'error_messages', ok ? '已核對補課結果並保留更正歷史。' : '補課已另行處理、來源待核對或版本不符，未更正。')
+    return res.redirect(303, `/cramschool/attend/courses/${courseId}/calendar/${calendarId}/students`)
+  },
+
   getAttendanceHistoryPage: async (req, res) => {
     const courseId = readPositiveId(req.params.courseId)
     const calendarId = readPositiveId(req.params.calendarId)

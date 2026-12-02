@@ -27,12 +27,12 @@ function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=tru
     User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
     Enrollment:{findAll:async q=>{if(standalone&&q.where.CourseId===3)throw Error('must not read anchor enrollment');return q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]}},
     Attend:{findAll:async()=>sourceReserved?originals:formalTarget?[{StudentId:99,EnrollmentId:42,status:'present'}]:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},
-    MakeupAttempt:{findOne:async q=>attempts.find(a=>a.MakeupLessonId===q.where.MakeupLessonId&&a.activeMarker===1),create:async(v,o)=>{assert.equal(o.transaction,tx);const row=writable({...v,id:99},'attempt');attempts.push(row);calls.push(['createAttempt',v]);return row}},
+    MakeupAttempt:{findByPk:async id=>attempts.find(a=>a.id===id),findAll:async q=>attempts.filter(a=>a.CalendarId===q.where.CalendarId&&a.StudentId===q.where.StudentId&&a.id!==q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]]),findOne:async q=>attempts.find(a=>a.MakeupLessonId===q.where.MakeupLessonId&&a.activeMarker===1),create:async(v,o)=>{assert.equal(o.transaction,tx);const row=writable({...v,id:99},'attempt');attempts.push(row);calls.push(['createAttempt',v]);return row}},
     TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async q=>q.where.ActiveLeaveAttendId&&credit?{id:9}:null},TeacherLeaveRequest:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}}}
   const calendar=load('calendarService',models,{'./teacherService':{},'./scheduleConflictService':{}})
   const makeup=load('makeupService',models)
   const args={courseId:3,calendarId:10,makeupId:50,assignmentVersion:3,attemptVersion:0,calendarStartAt:target.startAt.toISOString(),calendarEndAt:target.endAt.toISOString(),actorId:1,actorSessionVersion:3,status:'present'}
-  return {calls,target,originals,lessons,attempts,mark:extra=>makeup.markAttempt({...args,...extra}),complete:()=>calendar.completeCourseSession(3,10,{actorId:1,actorSessionVersion:3}),cancel:()=>calendar.cancelCourseSession(3,10,{actorId:1,actorSessionVersion:3})}
+  return {calls,target,originals,lessons,attempts,mark:extra=>makeup.markAttempt({...args,...extra}),correct:extra=>makeup.correctCompletedAttempt({...args,attemptId:60,assignmentVersion:lessons[0].version,attemptVersion:attempts[0].version,correctionReason:'核對紙本',...extra}),complete:()=>calendar.completeCourseSession(3,10,{actorId:1,actorSessionVersion:3}),cancel:()=>calendar.cancelCourseSession(3,10,{actorId:1,actorSessionVersion:3})}
 }
 test('attempt evidence rejects source or target version changes, incomplete marks and unapproved absence',()=>{
   const f=fixture({status:'present'}),[lesson]=f.lessons,[source]=f.originals,[attempt]=f.attempts
@@ -64,4 +64,22 @@ test('standalone completion relies on each makeup attempt, not anchor class enro
  for(const g of [fixture({standalone:true,empty:true}),fixture({standalone:true,status:'present',formalTarget:true})]){assert.equal((await g.complete()).ok,false);assert.deepEqual(g.calls,[['lock']])}
  const h=fixture({standalone:true,nowPhase:'current',admin:false});assert.equal(await h.mark(),true);assert.equal((await h.cancel()).ok,false)
  const j=fixture({standalone:true,nowPhase:'current',status:'present'});assert.equal((await j.cancel()).changed,true);assert.equal(j.attempts[0].state,'cancelled')
+})
+
+test('completed makeup may be corrected to missed then back to present; preserves source and audit versions', async()=>{
+ const f=fixture({status:'present',standalone:true}); assert.equal((await f.complete()).ok,true)
+ const version=f.lessons[0].version, oldAttempt=f.attempts[0].version
+ assert.equal(await f.correct({status:'absent'}),true)
+ assert.equal(f.lessons[0].state,'pending');assert.equal(f.attempts[0].state,'missed');assert.equal(f.originals[0].status,'excused')
+ assert.equal(f.attempts[0].resolutionVersion,version+1)
+ const audit=f.calls.at(-1)[1];assert.equal(audit.action,'correct_completed');assert.equal(audit.before.attempt.attendanceStatus,'present');assert.equal(audit.after.attempt.attendanceStatus,'absent')
+ assert.equal(await f.correct({assignmentVersion:version,attemptVersion:oldAttempt,status:'present'}),false)
+ assert.equal(await f.correct({status:'present'}),true);assert.equal(f.lessons[0].state,'completed');assert.equal(f.attempts[0].state,'completed')
+ assert.equal(require('../services/courseClosureRules').completedMakeupEvidence(f.lessons[0],f.attempts[0],f.originals[0],f.target),true)
+})
+test('missed resolved evidence cannot be corrected after reassignment or without a current admin and reason',async()=>{
+ const f=fixture({status:'absent'});assert.equal((await f.complete()).ok,true)
+ assert.equal(await f.correct({correctionReason:''}),false);assert.equal(await f.correct({actorSessionVersion:4}),false)
+ f.lessons[0].version++;assert.equal(await f.correct(),false)
+ const teacher=fixture({status:'absent',admin:false});teacher.target.status='completed';teacher.lessons[0].state='pending';assert.equal(await teacher.correct(),false)
 })

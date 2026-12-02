@@ -23,7 +23,23 @@ function outcome(attempt) {
       (attempt.attendanceStatus === 'excused' && !attempt.attendanceReason?.trim())) return null
   return attempt.attendanceStatus === 'present' ? { attemptState:'completed', lessonState:'completed', activeMarker:1 } : { attemptState:'missed', lessonState:'pending', activeMarker:null }
 }
+// 舊完成事件以原本的 assignmentVersion + 1 為結案版本；更正後保存新的確切版本。
+function resolutionVersion(attempt) {
+  return attempt?.resolutionVersion ?? (attempt?.assignmentVersion + 1)
+}
+function validResolvedEvidence(lesson, attempt, source, target) {
+  const result = outcome(attempt)
+  return Boolean(result && lesson && source && positiveId(source.id) && positiveId(source.StudentId) &&
+    lesson.AttendId === source.id && isMakeupSource({unexcusedApproved:lesson.unexcusedApproved,Attend:source}) &&
+    validSession(target) && target.status === 'completed' && attempt.MakeupLessonId === lesson.id &&
+    attempt.CalendarId === target.id && attempt.StudentId === source.StudentId && attempt.attendVersion === source.version &&
+    attempt.calendarVersion === target.version && validVersion(lesson.version) && validVersion(attempt.version) &&
+    validVersion(attempt.assignmentVersion) && resolutionVersion(attempt) === lesson.version &&
+    resolutionVersion(attempt) > attempt.assignmentVersion && attempt.state === result.attemptState &&
+    attempt.activeMarker === result.activeMarker && lesson.state === result.lessonState &&
+    (result.activeMarker === 1 ? lesson.TargetCalendarId === target.id : lesson.TargetCalendarId == null))
+}
 async function getActiveAttempt(MakeupAttempt, lesson, transaction) {
   return MakeupAttempt.findOne({ where:{MakeupLessonId:lesson.id,activeMarker:1}, transaction, lock:transaction.LOCK.UPDATE })
 }
-module.exports = { validEvidence, attemptData, outcome, getActiveAttempt, validVersion, statuses }
+module.exports = { validEvidence, attemptData, outcome, getActiveAttempt, validVersion, statuses, validResolvedEvidence, resolutionVersion }

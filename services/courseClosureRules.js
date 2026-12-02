@@ -1,7 +1,6 @@
 const { digestOrderedRequest } = require('../utils/writeRequest')
 const { readCompensation } = require('./absenceCompensationRules')
-const { isMakeupSource } = require('./makeupEligibility')
-const { outcome } = require('./makeupAttemptRules')
+const { validResolvedEvidence } = require('./makeupAttemptRules')
 const { isStandaloneMakeup } = require('../utils/sessionKind')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
@@ -13,10 +12,7 @@ function sessionBlocksClosure(row) {
   return !validSession(row) || !['completed','cancelled'].includes(row.status)
 }
 function completedMakeupEvidence(lesson, attempt, source, target) {
-  return Boolean(lesson?.state==='completed' && lesson.AttendId===source.id && isMakeupSource({unexcusedApproved:lesson.unexcusedApproved,Attend:source}) &&
-    validSession(target) && target.status==='completed' && lesson.TargetCalendarId===target.id && attempt?.state==='completed' && attempt.activeMarker===1 &&
-    attempt.MakeupLessonId===lesson.id && attempt.CalendarId===target.id && attempt.StudentId===source.StudentId &&
-    attempt.attendVersion===source.version && attempt.calendarVersion===target.version && attempt.assignmentVersion+1===lesson.version && outcome(attempt)?.lessonState==='completed')
+  return lesson?.state === 'completed' && validResolvedEvidence(lesson, attempt, source, target)
 }
 async function checkClosure(models, Op, courseId, transaction) {
   const {Calendar,Attend,MakeupAttempt,TuitionBill,TuitionBillItem}=models

@@ -8,6 +8,7 @@ const { isWritableVersion } = require('../utils/writeRequest')
 const { User, Course, Teacher, Calendar, Enrollment, Student, Attend, AuditLog, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBillItem, sequelize } = require('../models')
 
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
+const { resolutionVersion } = require('./makeupAttemptRules')
 const { isMakeupSource } = require('./makeupEligibility')
 const { STATES } = require('../constants/makeup')
 const { readCompensation } = require('./absenceCompensationRules')
@@ -174,6 +175,11 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
   // 歷史資格不明者只向管理員顯示；實際授課教師可讀已核准補課的基本名單。
   const makeupEntries = roster.entries.filter(row => row.makeups.length && (viewer.isAdmin || row.makeups.some(isMakeupSource)))
   const history = calendar.status === 'completed' || (viewer.isAdmin && calendar.status === 'cancelled') ? await MakeupAttempt.findAll({where:{CalendarId:calendarId,state:viewer.isAdmin?{[Op.in]:['completed','missed','cancelled']}:{[Op.in]:['completed','missed']}},raw:true,order:[['id','DESC']]}) : []
+  const canCorrectHistory = viewer.isAdmin && calendar.status === 'completed' && Number(calendar.Course.isActive) === 1
+  const historyLessons = canCorrectHistory && history.length ? await MakeupLesson.findAll({
+    where: { id: { [Op.in]: [...new Set(history.map(a => a.MakeupLessonId))] } }, raw: true
+  }) : []
+  const historyLessonById = new Map(historyLessons.map(l => [l.id, l]))
   const visibleIds = [...new Set([...formalRows, ...makeupEntries].map(row => row.studentId).concat(history.map(a=>a.StudentId)))]
   const students = visibleIds.length ? await Student.findAll({
     attributes: ['id', 'studentNo', 'name'], where: { id: { [Op.in]: visibleIds } },
@@ -201,7 +207,14 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     makeupPendingCount: makeupEntries.filter(row => row.makeups.some(m => m.state === 'scheduled')).length,
     makeupReviewCount: viewer.isAdmin ? makeupEntries.filter(row => row.makeupReview).length + roster.orphanCount : makeupEntries.filter(row => row.makeupReview).length,
     makeups: makeupList,
-    makeupHistory: history.filter(a=>studentById.has(a.StudentId)).map(a=>({name:studentById.get(a.StudentId).name,state:({completed:'完成',missed:'再次缺課',cancelled:'取消'})[a.state],attendance:({present:'出席',excused:'請假',absent:'曠課'})[a.attendanceStatus]||'尚未點名'})),
+    makeupHistory: history.filter(a => studentById.has(a.StudentId)).map(a => {
+      const lesson = historyLessonById.get(a.MakeupLessonId)
+      return { name: studentById.get(a.StudentId).name, state: ({completed:'完成',missed:'再次缺課',cancelled:'取消'})[a.state],
+        attendance: ({present:'出席',excused:'請假',absent:'曠課'})[a.attendanceStatus] || '尚未點名',
+        canCorrect: Boolean(canCorrectHistory && ['completed','missed'].includes(a.state) && lesson && lesson.version === resolutionVersion(a)),
+        makeupId: a.MakeupLessonId, attemptId: a.id, assignmentVersion: lesson?.version, attemptVersion: a.version,
+        isPresent: a.attendanceStatus === 'present', isExcused: a.attendanceStatus === 'excused', isAbsent: a.attendanceStatus === 'absent', attendanceReason: a.attendanceReason }
+    }),
     isAssignedTeacher: calendar.Teacher.UserId === viewer.userId,
     ...attendancePermissions(viewer, calendar, calendar.Course.isActive),
     students: students.filter(student => rowById.has(student.id)).map(student => {

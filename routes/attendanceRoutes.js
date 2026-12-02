@@ -35,4 +35,6 @@ router.get(
 
 router.post('/courses/:courseId/calendar/:calendarId/makeups/:makeupId', authenticated, attendanceController.markMakeupAttempt)
 
+router.post('/courses/:courseId/calendar/:calendarId/makeups/:makeupId/attempts/:attemptId/correct', authenticated, attendanceController.correctCompletedMakeup)
+
 module.exports = router
