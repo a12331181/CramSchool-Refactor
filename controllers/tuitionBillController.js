@@ -389,6 +389,8 @@ const tuitionBillController = {
 
     return res.render('tuition/bill-detail', {
       bill,
+      snapshotMismatch: result.snapshotStatus === 'mismatch',
+      snapshotLegacy: result.snapshotStatus === 'legacy_unverified',
       documentNo: getTuitionDocumentNo(bill),
       items,
       statusText: labels[bill.status] ?? '待核對',

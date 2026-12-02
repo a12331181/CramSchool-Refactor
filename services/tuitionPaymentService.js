@@ -10,6 +10,7 @@ const { MAX_PAYMENT_AMOUNT, MAX_PAYMENT_ITEMS } = require('../constants/tuitionP
 
 const { getAllocationState, createAllocations } = require('./tuitionPaymentAllocationService')
 const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
+const { HEADER, checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
 const { isWritableVersion } = require('../utils/writeRequest')
@@ -30,6 +31,7 @@ async function prepareBillPayment(bill, { billVersion, amount, selectedItemIds }
     return { ok: false, code: 'BILL_VERSION_CONFLICT' }
   }
 
+  if (await checkIssuedSnapshot(TuitionBillItem,bill,transaction) === 'mismatch') return {ok:false,code:'ISSUED_SNAPSHOT_MISMATCH'}
   const payments = await getPaidTuitionBillPayments([bill.id], transaction)
   const paymentStatus = summarizeTuitionBillPayments(bill, payments)
   if (!paymentStatus.ok) return paymentStatus
@@ -139,7 +141,7 @@ async function recordTuitionBillPayment({ billId, billVersion, amount, selectedI
 
   return runWriteTransaction(sequelize, {}, async transaction => {
     const bill = await TuitionBill.findByPk(billId, {
-      attributes: ['id', 'status', 'totalAmount', 'version'],
+      attributes: [...HEADER,'version'],
       transaction,
       lock: transaction.LOCK.UPDATE
     })

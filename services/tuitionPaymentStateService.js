@@ -2,11 +2,12 @@
 
 const { Op } = require('sequelize')
 
-const { Payment, TuitionBill } = require('../models')
+const { Payment, TuitionBill, TuitionBillItem } = require('../models')
 
 const TUITION_BILL_STATUS = require('../constants/tuitionBillStatus')
 
 const { isTaipeiDateKey } = require('../utils/date')
+const { HEADER, ITEMS, inspectIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 
 function getTuitionBillPaymentState(paymentStatus) {
   if (!paymentStatus?.ok) return 'payment_review'
@@ -47,6 +48,12 @@ async function getIssuedTuitionBillPaymentData(bills, transaction) {
   if (issuedBills.length === 0) return new Map()
 
   const billIds = issuedBills.map(bill => bill.id)
+  const headers = await TuitionBill.findAll({ attributes:HEADER, where:{id:{[Op.in]:billIds}},raw:true,transaction })
+  const headerById = new Map(headers.map(row=>[row.id,row]))
+  const hashedIds = headers.filter(row=>row.issuedSnapshotHash != null).map(row=>row.id)
+  const lines = hashedIds.length ? await TuitionBillItem.findAll({attributes:ITEMS,where:{TuitionBillId:{[Op.in]:hashedIds}},raw:true,transaction}) : []
+  const linesByBill = new Map(hashedIds.map(id=>[id,[]]))
+  for (const line of lines) linesByBill.get(line.TuitionBillId)?.push(line)
   const paymentsByBillId = new Map(billIds.map(id => [id, []]))
   const payments = await getPaidTuitionBillPayments(billIds, transaction)
 
@@ -56,7 +63,11 @@ async function getIssuedTuitionBillPaymentData(bills, transaction) {
 
   return new Map(issuedBills.map(bill => {
     const payments = paymentsByBillId.get(bill.id)
-    return [bill.id, { payments, paymentStatus: summarizeTuitionBillPayments(bill, payments) }]
+    const header = headerById.get(bill.id)
+    const snapshotStatus = header && header.status === TUITION_BILL_STATUS.ISSUED && header.totalAmount === bill.totalAmount
+      ? inspectIssuedSnapshot(header,linesByBill.get(bill.id) ?? []) : 'mismatch'
+    const paymentStatus = snapshotStatus === 'mismatch' ? {ok:false,code:'ISSUED_SNAPSHOT_MISMATCH'} : summarizeTuitionBillPayments(bill,payments)
+    return [bill.id, { payments, paymentStatus, snapshotStatus }]
   }))
 }
 

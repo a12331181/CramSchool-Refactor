@@ -21,6 +21,7 @@ const { DRAFT_ADJUSTMENT_REMOVAL_REASONS, DRAFT_NON_BLOCKING_REVIEW_CODES } = re
 const { allocateTuitionDocumentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 const { getIssuedCourseFees, excludeIssuedCourseFees } = require('./tuitionCourseChargeService')
 const { buildCourseClaims } = require('./tuitionChargeRules')
+const { ITEMS, validateDraftForIssue, computeIssuedSnapshotHash, inspectIssuedSnapshot, checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 class CourseClaimConflict extends Error {}
 const paymentAllocationService = require('./tuitionPaymentAllocationService')
 const { getTuitionBillPaymentStatus, getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
@@ -520,7 +521,10 @@ async function voidUnpaidTuitionBill({ billId, billVersion, actorId, reason } = 
       return { ok: false, code: 'BILL_VERSION_CONFLICT' }
     }
 
-    if (await hasTuitionBillPayment(bill.id, transaction)) {
+    if (!fromDraft && await checkIssuedSnapshot(TuitionBillItem,bill,transaction) === 'mismatch') {
+      return { ok:false, code:'ISSUED_SNAPSHOT_MISMATCH' }
+    }
+    if (await hasTuitionBillPayment(bill.id, transaction) || await hasTuitionBillRefund(bill.id, transaction)) {
       return { ok: false, code: fromDraft ? 'DRAFT_HAS_PAYMENT' : 'BILL_HAS_PAYMENT' }
     }
 
@@ -603,15 +607,14 @@ async function getTuitionBillDetails(billId) {
     const bill = await TuitionBill.findByPk(billId, {
       attributes: [
         'id', 'draftNo', 'billNo', 'StudentId', 'billingMonth', 'studentNameSnapshot', 'SupplementCourseId',
-        'status', 'totalAmount', 'version', 'issuedAt'
+        'status', 'totalAmount', 'version', 'issuedAt', 'currency', 'issuedSnapshotHash'
       ],
       include: [{
         model: TuitionBillItem,
         as: 'items',
         include: [{ model: Course, attributes: ['courseNo'], required: false }],
         attributes: [
-          'id', 'kind', 'descriptionSnapshot', 'quantity', 'unitPrice',
-          'amount', 'reason', 'sourceSnapshot', 'ExtraFeeId'
+          ...ITEMS
         ]
       }, { model: Student, attributes: ['studentNo'], required: false }],
       order: [[{ model: TuitionBillItem, as: 'items' }, 'id', 'ASC']],
@@ -636,7 +639,9 @@ async function getTuitionBillDetails(billId) {
 
     const isIssued = savedBill.status === TUITION_BILL_STATUS.ISSUED
     const payments = isIssued ? await getPaidTuitionBillPayments([savedBill.id], transaction) : []
-    const paymentStatus = isIssued ? summarizeTuitionBillPayments(savedBill, payments) : null
+    const snapshotStatus = (isIssued || savedBill.issuedAt != null || savedBill.issuedSnapshotHash != null) ? inspectIssuedSnapshot(savedBill, savedBill.items) : null
+    const paymentStatus = isIssued ? (snapshotStatus === 'mismatch'
+      ? {ok:false, code:'ISSUED_SNAPSHOT_MISMATCH'} : summarizeTuitionBillPayments(savedBill, payments)) : null
     const paymentAllocation = paymentStatus?.ok && paymentStatus.totalAmount > 0
       ? await paymentAllocationService.getAllocationState({ items: savedBill.items, payments, paymentStatus }, transaction)
       : null
@@ -648,7 +653,8 @@ async function getTuitionBillDetails(billId) {
       savedBill.issuedAt != null &&
       paymentStatus?.ok === true &&
       paymentStatus.paidAmount === 0 &&
-      !(await hasTuitionBillPayment(savedBill.id, transaction))
+      !(await hasTuitionBillPayment(savedBill.id, transaction)) &&
+      !(await hasTuitionBillRefund(savedBill.id, transaction))
 
     const history = await getTuitionBillHistoryData(savedBill.id, transaction)
 
@@ -662,7 +668,8 @@ async function getTuitionBillDetails(billId) {
       paymentAllocation,
       refundSummary,
       canVoidIssuedBill,
-      history
+      history,
+      snapshotStatus
     }
   })
 }
@@ -801,36 +808,25 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
     const bill = await TuitionBill.findByPk(billId, locked)
 
     if (!bill) return { ok: false, code: 'BILL_NOT_FOUND' }
-    if (bill.status === TUITION_BILL_STATUS.ISSUED) return { ok: true, changed: false, billId, billNo: bill.billNo }
+    if (bill.status === TUITION_BILL_STATUS.ISSUED) {
+      if (await checkIssuedSnapshot(TuitionBillItem,bill,transaction) === 'mismatch') return {ok:false,code:'ISSUED_SNAPSHOT_MISMATCH'}
+      return { ok: true, changed: false, billId, billNo: bill.billNo }
+    }
     if (bill.status !== TUITION_BILL_STATUS.DRAFT) return { ok: false, code: 'BILL_NOT_DRAFT' }
     if (bill.version !== billVersion) {
       return { ok: false, code: 'BILL_VERSION_CONFLICT' }
     }
 
     const items = await TuitionBillItem.findAll({
-      attributes: [
-        'id', 'kind', 'CourseId', 'quantity', 'unitPrice', 'amount',
-        'ActiveLeaveAttendId', 'sourceSnapshot', 'ExtraFeeId', 'reason'
-      ],
+      attributes: ITEMS,
       where: { TuitionBillId: bill.id },
       raw: true,
       transaction
     })
 
     if (items.length === 0) return { ok: false, code: 'BILL_HAS_NO_ITEMS' }
-    if (bill.totalAmount > MAX_TUITION_BILL_ITEM_AMOUNT || items.some(item =>
-      Math.abs(item.amount) > MAX_TUITION_BILL_ITEM_AMOUNT || item.unitPrice > MAX_TUITION_BILL_ITEM_AMOUNT
-    )) return { ok: false, code: 'INVALID_BILL_AMOUNT' }
-    const discount = readTuitionBillDiscount(items)
-    if (!discount.ok) return discount
-    if (items.some(item => !Number.isSafeInteger(item.amount))) {
-      return { ok: false, code: 'INVALID_BILL_AMOUNT' }
-    }
-
-    const total = items.reduce((sum, item) => sum + item.amount, 0)
-    if (!Number.isSafeInteger(total) || total < 0 || total !== bill.totalAmount) {
-      return { ok: false, code: 'DRAFT_TOTAL_MISMATCH' }
-    }
+    const draftCheck = validateDraftForIssue(bill,items)
+    if (!draftCheck.ok) return draftCheck
 
     if (!student || bill.StudentId !== owner.StudentId || bill.billingMonth !== owner.billingMonth) {
       return { ok: false, code: 'DRAFT_COURSE_FEES_REQUIRE_REVIEW' }
@@ -946,7 +942,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
         throw error
       }
     }
-    const issuedAt = new Date()
+    const issuedAt = new Date(Math.floor(Date.now()/1000)*1000)
     const billNo = await allocateTuitionDocumentNo('bill', issuedAt, transaction)
     const version = bill.version + 1
     const before = {
@@ -956,7 +952,8 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
       version: bill.version
     }
 
-    await bill.update({ status: TUITION_BILL_STATUS.ISSUED, billNo, issuedAt, version }, { transaction })
+    const issuedSnapshotHash = computeIssuedSnapshotHash(bill,items,{billNo,issuedAt})
+    await bill.update({ status: TUITION_BILL_STATUS.ISSUED, billNo, issuedAt, version, issuedSnapshotHash }, { transaction })
     await AuditLog.create({
       actorId,
       entityType: 'TuitionBill',
@@ -968,6 +965,7 @@ async function issueTuitionBill({ billId, billVersion, actorId, leaveCreditSkipK
         status: TUITION_BILL_STATUS.ISSUED,
         issuedAt: issuedAt.toISOString(),
         billNo,
+        issuedSnapshotHash,
         version,
         ...(skipRequested ? { skippedLeaveCredits: remainingCredits.optionSnapshot } : {})
       },

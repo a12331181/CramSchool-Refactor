@@ -42,7 +42,8 @@ module.exports = (sequelize, DataTypes) => {
     },
     totalAmount: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
     version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
-    issuedAt: { type: DataTypes.DATE, allowNull: true }
+    issuedAt: { type: DataTypes.DATE, allowNull: true },
+    issuedSnapshotHash: { type: DataTypes.CHAR(64), allowNull: true }
   }, {
     sequelize,
     modelName: 'TuitionBill',

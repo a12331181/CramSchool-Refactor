@@ -14,6 +14,7 @@ const { MAX_REFUND_AMOUNT, MAX_PAYMENT_ITEMS } = require('../constants/tuitionPa
 const { getAllocationState } = require('./tuitionPaymentAllocationService')
 const { getPaidTuitionBillPayments, summarizeTuitionBillPayments } = require('./tuitionPaymentStateService')
 const { getRefundLedger } = require('./tuitionRefundLedgerService')
+const { checkIssuedSnapshot } = require('./tuitionIssuedSnapshotRules')
 
 const { isTaipeiDateKey, getTaipeiDate } = require('../utils/date')
 const { isWritableVersion } = require('../utils/writeRequest')
@@ -134,6 +135,7 @@ async function recordTuitionBillRefund({ billId, billVersion, actorId, amount, r
     if (bill.status !== TUITION_BILL_STATUS.ISSUED) return { ok: false, code: 'BILL_NOT_ISSUED' }
     if (bill.version !== billVersion) return { ok: false, code: 'BILL_VERSION_CONFLICT' }
 
+    if (await checkIssuedSnapshot(TuitionBillItem,bill,transaction) === 'mismatch') return {ok:false,code:'ISSUED_SNAPSHOT_MISMATCH'}
     const payments = await getPaidTuitionBillPayments([bill.id], transaction)
     const paymentStatus = summarizeTuitionBillPayments(bill, payments)
     if (!paymentStatus.ok) return paymentStatus

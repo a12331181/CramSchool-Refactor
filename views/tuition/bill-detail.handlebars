@@ -10,6 +10,8 @@
 </dl>
 {{#if bill.billNo}}{{#if bill.draftNo}}<p class="text-muted">原草稿編號：{{bill.draftNo}}</p>{{/if}}{{/if}}
 
+{{#if snapshotMismatch}}<p class="alert alert-danger">正式帳單快照不一致，請核對原始紀錄。暫停收款、退費及作廢。</p>{{/if}}
+{{#if snapshotLegacy}}<p class="text-muted">歷史帳單沒有出帳摘要，保留原明細，尚未經摘要驗證。</p>{{/if}}
 {{> tuition/bill-items}}
 
 {{> tuition/payment-summary}}

@@ -1,4 +1,5 @@
 module.exports = Object.freeze({
+  ISSUED_SNAPSHOT_MISMATCH: '正式帳單快照不一致，不能登記退費。',
   BILL_NOT_ISSUED: '只有已出帳的帳單可以登記退費。',
   BILL_NOT_FULLY_PAID: '只有已收清的帳單可以登記退費。',
   BILL_VERSION_CONFLICT: '帳單已更新，請核對目前的退費紀錄與可退金額。',

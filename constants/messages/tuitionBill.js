@@ -7,6 +7,7 @@ module.exports = Object.freeze({
   unallocatedPayment: '先前收款沒有記錄對應項目，剩餘金額可整筆登記。',
   unallocatedBill: '這張帳單的明細無法拆分，剩餘金額可整筆登記。',
   financialReview: {
+    ISSUED_SNAPSHOT_MISMATCH: '正式帳單快照不一致，須先核對。',
     INVALID_BILL_AMOUNT: '帳單金額需要核對。',
     PAYMENT_LINK_CONFLICT: '收款同時連到新舊帳單，請核對。',
     INVALID_PAYMENT_AMOUNT: '收款紀錄的金額需要核對。',
@@ -77,6 +78,7 @@ module.exports = Object.freeze({
     SOURCE_ITEM_NOT_FOUND: '原帳單沒有這堂課的計費明細。',
     SOURCE_ITEM_AMBIGUOUS: '這堂課對到多筆原明細，請先核對。',
     SOURCE_SNAPSHOT_UNCONFIRMED: '上期帳單的計費堂次需要核對。',
+    ISSUED_SNAPSHOT_MISMATCH: '原帳單快照不一致，須先核對。',
     SOURCE_LESSON_HAS_NO_CHARGE: '這堂課原本沒有收費。',
     SOURCE_BILL_NOT_FULLY_PAID: '原帳單尚未收清，暫時不能折抵。',
     SOURCE_BILL_HAS_REFUND: '原帳單已有退費，不能再作為請假折抵來源。',
@@ -90,6 +92,8 @@ module.exports = Object.freeze({
     LEAVE_CREDIT_VALIDATION_FAILED: '折抵明細未通過資料檢查。'
   },
   issueTuitionBillErrors: {
+    DRAFT_ITEMS_REQUIRE_REVIEW: '草稿明細種類、來源或金額需要核對。',
+    ISSUED_SNAPSHOT_MISMATCH: '正式帳單快照不一致，須先核對。',
     LEAVE_COMPENSATION_CONFLICT: '既有補課與折抵互相衝突，須先核對再出帳。',
     BILL_NUMBER_EXHAUSTED: '今年的正式帳單編號已用完，暫時無法出帳。',
     BILL_NOT_DRAFT: '只有草稿可以正式出帳。',
@@ -143,6 +147,7 @@ module.exports = Object.freeze({
     LEAVE_CREDIT_REQUIRES_REVIEW: '有請假折抵來源需要核對，草稿未捨棄。'
   },
   voidIssuedTuitionBillErrors: {
+    ISSUED_SNAPSHOT_MISMATCH: '正式帳單快照不一致，不能作廢。',
     INVALID_VOID_REASON: '請填寫作廢原因，最多 255 字元。',
     BILL_NOT_ISSUED: '這張帳單目前無法作廢，請核對帳單狀態。',
     BILL_VERSION_CONFLICT: '帳單已變更，請核對重新載入的明細後再試。',

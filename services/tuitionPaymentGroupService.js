@@ -1,3 +1,4 @@
+const { HEADER } = require('./tuitionIssuedSnapshotRules')
 // 將同一學生的多張帳單合併收款，防止重複入帳。
 
 const { runWriteTransaction } = require('../utils/writeTransaction')
@@ -72,7 +73,7 @@ async function recordTuitionPaymentGroup({
       for (const { id } of sortedBills) {
         const bill = await TuitionBill.findOne({
           ...locked,
-          attributes: ['id', 'status', 'totalAmount', 'version'],
+          attributes: [...HEADER,'version'],
           where: { id, StudentId: studentId, billingMonth, currency: 'TWD' }
         })
         if (!bill) return { ok: false, code: 'GROUP_BILLS_UNAVAILABLE' }

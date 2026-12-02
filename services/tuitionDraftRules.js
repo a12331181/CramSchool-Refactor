@@ -115,6 +115,8 @@ function hasMatchingDraftCourseFees(items, courses) {
 
     if (
       !saved ||
+      typeof entry.course.name !== 'string' ||
+      saved.descriptionSnapshot !== entry.course.name.trim() ||
       saved.quantity !== entry.quantity ||
       saved.unitPrice !== entry.unitPrice ||
       saved.amount !== entry.baseAmount ||
