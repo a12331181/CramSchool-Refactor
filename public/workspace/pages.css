@@ -233,3 +233,6 @@
 .school-polish .preview-meta .ws-icon {width:16px;height:16px}
 .school-polish .preview-row h2 {margin:0}
 .school-polish .preview-diff th:first-child {width:22%}
+/* Meeting-only controls: keep native Bootstrap arrow clearance and prevent long names from expanding the form. */
+.school-polish .preview-image-tools{margin-top:.35rem}.school-polish .preview-image-actions{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}.school-polish .preview-image-actions .form-select{flex:1 1 12rem;min-width:0;width:0;max-width:100%;padding-right:2.25rem;font-size:.9rem;text-overflow:ellipsis}.school-polish .preview-image-actions .ws-btn{flex:0 0 auto}.school-polish .preview-attachment-list{gap:.45rem}.school-polish .preview-attachment-list:empty{display:none}.school-polish .preview-file-remove{flex:0 0 auto;border:0;background:transparent;color:var(--muted);font-size:1.25rem;line-height:1;padding:.35rem .5rem;border-radius:4px}.school-polish .preview-file-remove:hover,.school-polish .preview-file-remove:focus-visible{color:#994438;background:var(--soft)}
+@media(max-width:520px){.school-polish .preview-image-actions .form-select{flex:1 1 100%;width:100%}}

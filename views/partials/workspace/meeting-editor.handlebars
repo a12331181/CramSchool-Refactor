@@ -4,23 +4,29 @@
     <div class="preview-toolbar" aria-label="內文編輯工具">
       <button type="button" class="ws-btn" data-record-style="bold">粗體</button>
       <button type="button" class="ws-btn" data-record-style="list">項目清單</button>
-      <label class="preview-muted" for="record-picture">內文圖片</label>
-      <select class="form-select" id="record-picture" aria-label="選擇內文圖片"><option value="">選擇圖片</option></select>
-      <button type="button" class="ws-btn" data-record-style="image">插入圖片</button>
     </div>
     <textarea class="form-control" id="content" name="content" rows="8" required placeholder="輸入會議內容">{{meeting.content}}</textarea>
   </div>
-  <p class="preview-muted">內文圖片會引用下方附件中的圖片；插入後以 [[圖片編號]] 表示。</p>
+  <div class="preview-field preview-image-tools">
+    <label for="record-picture">內文圖片</label>
+    <div class="preview-image-actions">
+      <button type="button" class="ws-btn" id="choose-image">選擇圖片</button>
+      <select class="form-select" id="record-picture" aria-label="選擇要插入的圖片"><option value="">請選擇要插入的圖片</option></select>
+      <button type="button" class="ws-btn" data-record-style="image" disabled>插入圖片</button>
+    </div>
+    <input type="file" id="image-picker" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple hidden>
+    <p class="preview-muted mb-0">僅支援 JPG、PNG；插入後以 [[圖片編號]] 表示，並計入下方附件數量。</p>
+  </div>
 </div>
 <div class="preview-field">
-  <label for="attachments">圖片或文件（最多 3 個，每檔 3 MB）</label>
-  {{#if editing}}
-  <div class="preview-callout"><p class="preview-attachment-help">現有附件按原順序保留。全部替換時，請重新上傳完整附件並核對內文圖片編號。</p>
-    <label class="d-flex align-items-center gap-2 mt-2"><input type="checkbox" name="replace" id="replace" value="1">全部替換附件（不選檔即移除全部）</label></div>
-  {{/if}}
-  <div class="preview-stack" id="existing-files">{{#each attachments}}<div class="preview-file-row" data-file-name="{{name}}" data-image="{{#if image}}1{{/if}}">{{> workspace/icon name="receipt"}}<div>{{name}}</div></div>{{/each}}</div>
-  <div class="preview-stack" id="new-files"></div>
-  <input type="file" class="form-control" id="attachments" name="attachments" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" {{#if editing}}disabled{{/if}}>
+  <label for="choose-attachment">附件（最多 3 個，每檔 3 MB）</label>
+  {{#if editing}}<input type="hidden" name="removedAttachmentIds" id="removed-attachment-ids" value="">{{/if}}
+  <div class="preview-stack preview-attachment-list" id="existing-files">{{#each attachments}}<div class="preview-file-row" data-file-id="{{id}}" data-file-name="{{name}}" data-image="{{#if image}}1{{/if}}"><div>{{name}}</div></div>{{/each}}</div>
+  <div class="preview-stack preview-attachment-list" id="new-files"></div>
+  <div class="preview-row"><button type="button" class="ws-btn" id="choose-attachment">選擇附件</button><span id="attachment-count" class="preview-muted" aria-live="polite"></span></div>
+  <input type="file" id="attachment-picker" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" hidden>
+  <input type="file" id="attachments" name="attachments" multiple accept=".jpg,.jpeg,.png,.pdf,.docx" hidden>
+  <span class="preview-muted">可分次選取；點擊檔案後方 × 即可移除，修改會議時於儲存後生效。</span>
   <span id="file-error" class="preview-danger" role="status"></span>
   <input type="hidden" name="format" value="simple">
 </div>
