@@ -2,7 +2,7 @@ const { navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 // 顯示與維護教師日誌，並核對日期、附件及刪除權限。
 
 const responses = require('../constants/messages/diary')
-const { SCHOOL_RECORDS_PAGE_SIZE } = require('../constants/pagination')
+const { SCHOOL_RECORDS_PAGE_SIZE, DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 
 const diaryService = require('../services/diaryService')
 const { validateUploads, recordContents } = require('../services/recordAttachmentService')
@@ -13,23 +13,18 @@ const { getPagination, getPaginationLinks, getPageOffset } = require('../utils/p
 
 const diaryController = {
   getDiaryListPage: async (req, res) => {
-    const listPage = getPageOffset(req.query.page, SCHOOL_RECORDS_PAGE_SIZE)
-    if (!listPage) {
-      return sendPageError(res, 400, responses.getDiaryListPageInvalidPage)
-    }
+    const listPage = getPageOffset(req.query.page, DIRECTORY_PAGE_SIZE)
+    const q = req.query.q ?? ''
+    const status = req.query.status ?? 'all'
+    if (!listPage || typeof q !== 'string' || q.length > 100 || !['all','active','closed'].includes(status)) return sendPageError(res,400,'查詢條件無效')
     const { page, offset } = listPage
-
-    const diaries = await diaryService.getDiariesPage({ offset, limit: SCHOOL_RECORDS_PAGE_SIZE, viewer: req.user })
-
-    const pagination = getPagination({ page, pageSize: SCHOOL_RECORDS_PAGE_SIZE, totalCount: diaries.count })
-    const pageUrl = targetPage => `/cramschool/diaries?page=${targetPage}`
-
-    if (page > pagination.totalPages) {
-      return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
-    }
-
+    const courses = await diaryService.getDiaryCourseDirectory({ offset, limit: DIRECTORY_PAGE_SIZE, viewer: req.user, q:q.trim(), status })
+    const pagination = getPagination({ page, pageSize: DIRECTORY_PAGE_SIZE, totalCount: courses.count })
+    const pageUrl = targetPage => '/cramschool/diaries?' + new URLSearchParams({page:targetPage,q:q.trim(),status})
+    if (page > pagination.totalPages) return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
     return res.render('school/diaries/index', {
-      diaries: diaries.rows.map((record, index) => ({ ...record, rowNumber: offset + index + 1 })),
+      courses: courses.rows.map((record, index) => ({ ...record, rowNumber: offset + index + 1 })),
+      q:q.trim(),statusActive:status==='active',statusClosed:status==='closed',totalCount:courses.count,
       ...getPaginationLinks(pagination, pageUrl)
     })
   },

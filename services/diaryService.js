@@ -1,5 +1,5 @@
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
-// 正式場次日誌與舊日期日誌分流；舊資料維持唯讀。
+// 只顯示正式場次日誌；舊資料保留供歷史資格核對。
 const { Op } = require('sequelize')
 const { Course, Calendar, Diary, Teacher, User, RecordAttachment, AuditLog, sequelize } = require('../models')
 const { createSchoolRecord } = require('./recordAttachmentService')
@@ -8,26 +8,49 @@ const { recordWhere, getRecordScope } = require('../policies/recordAccess')
 const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
 const { uniqueEndedSession } = require('../utils/legacyDiaryEligibility')
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { accountLabel } = require('../utils/accountLabel')
 const { readReason } = require('../utils/accountLifecycle')
 const { validMeeting, validReferences } = require('./meetingRules')
 const { canWriteSessionDiary } = require('./diaryRules')
 
-const summary = ['id', 'date', 'subject', 'CourseId']
+const summary = ['id', 'date', 'subject', 'CourseId', 'CalendarId', 'TeacherId', 'version']
+const formalWhere = () => ({ deletedAt: null, CalendarId: { [Op.ne]: null } })
+const teacherLabel = teacher => accountLabel({name:teacher?.name,userNo:teacher?.User?.userNo,id:teacher?.UserId})
 const order = [['createdAt', 'DESC'], ['id', 'DESC']]
 const statuses = ['scheduled', 'completed']
 function courseInclude() { return { model: Course, attributes: ['id', 'courseNo', 'name'], required: false } }
 function diaryAuthorInclude() { return { model: Teacher, attributes: ['name', 'UserId'], include: [getTeacherAccountInclude()], required: false } }
 
 async function getRecentDiaries(limit, viewer) {
-  const where = recordWhere(await getRecordScope(viewer), { deletedAt: null })
+  const where = recordWhere(await getRecordScope(viewer), formalWhere())
   if (!where) return []
   return Diary.findAll({ attributes: summary, where, raw: true, nest: true, limit, include: [courseInclude()], order })
 }
 
-async function getDiariesPage({ offset, limit, viewer }) {
-  const where = recordWhere(await getRecordScope(viewer), { deletedAt: null })
-  if (!where) return { rows: [], count: 0 }
-  return Diary.findAndCountAll({ attributes: summary, where, raw: true, nest: true, include: [courseInclude(), diaryAuthorInclude()], offset, limit, order })
+// Directory scope matches the course diary list: assigned teacher, own formal records,
+// or an ended actual teaching session in an active course. Never page before authorization.
+async function getDiaryCourseDirectory({ offset, limit, viewer, q = '', status = 'all' }) {
+  const scope = await getRecordScope(viewer)
+  if (!scope) return { rows: [], count: 0 }
+  const where = {}
+  const conditions = []
+  if (status !== 'all') where.isActive = status === 'active'
+  if (!scope.admin) {
+    const [own, sessions] = await Promise.all([
+      Diary.findAll({attributes:['CourseId'],where:recordWhere(scope,formalWhere()),group:['CourseId'],raw:true}),
+      Calendar.findAll({attributes:['CourseId'],where:{TeacherId:scope.teacherId,status:{[Op.in]:statuses},startAt:{[Op.ne]:null},endAt:{[Op.lte]:new Date()},[Op.and]:[sequelize.where(sequelize.col('startAt'),{[Op.lt]:sequelize.col('endAt')})]},group:['CourseId'],raw:true})
+    ])
+    conditions.push({[Op.or]:[{TeacherId:scope.teacherId},{id:{[Op.in]:own.map(r=>r.CourseId).filter(Number.isSafeInteger)}},{isActive:true,id:{[Op.in]:sessions.map(r=>r.CourseId).filter(Number.isSafeInteger)}}]})
+  }
+  if (q) {
+    // LOCATE treats %, _ and backslashes literally instead of SQL wildcards.
+    conditions.push({[Op.or]:['Course.name','Course.courseNo','Teacher.name','Teacher->User.userNo'].map(column=>sequelize.where(sequelize.fn('LOCATE',q,sequelize.col(column)),{[Op.gt]:0}))})
+  }
+  if (conditions.length) where[Op.and]=conditions
+  const {rows,count}=await Course.findAndCountAll({attributes:['id','courseNo','name','isActive','TeacherId'],where,include:[{model:Teacher,attributes:['name','UserId'],include:[getTeacherAccountInclude()],required:false}],raw:true,nest:true,order:[['id','ASC']],offset,limit})
+  const counts=rows.length ? await Diary.findAll({attributes:['CourseId',[sequelize.fn('COUNT',sequelize.col('id')),'diaryCount']],where:recordWhere(scope,{...formalWhere(),CourseId:{[Op.in]:rows.map(r=>r.id)}}),group:['CourseId'],raw:true}) : []
+  const byCourse=new Map(counts.map(row=>[row.CourseId,Number(row.diaryCount)]))
+  return {count,rows:rows.map(row=>({...row,teacherLabel:teacherLabel(row.Teacher),diaryCount:byCourse.get(row.id)||0}))}
 }
 
 async function hasEndedSession(courseId, teacherId) {
@@ -41,26 +64,28 @@ async function hasEndedSession(courseId, teacherId) {
 
 async function getCourseDiariesPage({ courseId, offset, limit, viewer }) {
   const scope = await getRecordScope(viewer)
-  const where = recordWhere(scope, { CourseId: courseId, deletedAt: null })
+  const where = recordWhere(scope, { ...formalWhere(), CourseId: courseId })
   if (!where) return null
   const course = await Course.findByPk(courseId, { attributes: ['id', 'courseNo', 'name', 'TeacherId', 'isActive'], raw: true })
   if (!course) return null
-  const diaries = await Diary.findAndCountAll({ attributes: summary, where, raw: true, offset, limit, order })
+  const diaries = await Diary.findAndCountAll({ attributes: summary, where, raw: true, nest: true, include: [diaryAuthorInclude()], offset, limit, order })
   const canCreate = !scope.admin && Boolean(course.isActive) && await hasEndedSession(courseId, scope.teacherId)
   if (!scope.admin && !diaries.count && !canCreate && course.TeacherId !== scope.teacherId) return null
-  return { course: { id: course.id, courseNo: course.courseNo, name: course.name }, diaries, canCreate }
+  const sessions = !scope.admin && diaries.rows.length ? await Calendar.findAll({where:{id:{[Op.in]:diaries.rows.map(row=>row.CalendarId)},CourseId:courseId},raw:true}) : []
+  const byId=new Map(sessions.map(session=>[session.id,session]))
+  return { course, diaries:{...diaries,rows:diaries.rows.map(row=>({...row,teacherLabel:teacherLabel(row.Teacher),canEdit:canWriteSessionDiary(scope,course,byId.get(row.CalendarId),row),canViewHistory:scope.admin===true}))}, canCreate }
 }
 
 async function getDiaryDetails({ courseId, diaryId, viewer }) {
   const id = readPositiveId(diaryId)
   const course = readPositiveId(courseId)
   if (![id, course].every(Number.isSafeInteger)) return null
-  const where = recordWhere(await getRecordScope(viewer), { id, CourseId: course, deletedAt: null })
+  const where = recordWhere(await getRecordScope(viewer), { ...formalWhere(), id, CourseId: course })
   if (!where) return null
   const diary = await Diary.findOne({ where, raw: true, nest: true, include: [diaryAuthorInclude()] })
-  if (!diary || !diary.CalendarId) return diary
+  if (!diary || !diary.CalendarId) return null
   const [session, sourceCourse, scope] = await Promise.all([Calendar.findByPk(diary.CalendarId, { raw: true }), Course.findByPk(course, { raw: true }), getRecordScope(viewer)])
-  return { ...diary, canEdit: canWriteSessionDiary(scope, sourceCourse, session, diary) }
+  return { ...diary, course:sourceCourse, teacherLabel:teacherLabel(diary.Teacher), sessionLabel:session ? `${formatTaipeiDateTime(session.startAt) || "待核對"} – ${formatTaipeiDateTime(session.endAt) || "待核對"}` : "待核對", canEdit: canWriteSessionDiary(scope, sourceCourse, session, diary) }
 }
 
 async function getCreateDiaryFormData({ courseId, viewer }) {
@@ -72,7 +97,8 @@ async function getCreateDiaryFormData({ courseId, viewer }) {
   if (!course) return null
   const sessions = await Calendar.findAll({ attributes: ['id','startAt','endAt','status','sessionKind'], where: { CourseId: id, TeacherId: scope.teacherId, status: { [Op.in]: statuses }, endAt: { [Op.lte]: new Date() } }, raw: true, order: [['startAt','DESC'],['id','DESC']] })
   const existing = await Diary.findAll({ attributes: ['CalendarId','date'], where: { CourseId: id, TeacherId: scope.teacherId, deletedAt: null }, raw: true })
-  return { ...course, sessions: sessions.filter(s=>s.startAt instanceof Date && uniqueEndedSession([s],getTaipeiDate(s.startAt)) && !existing.some(d=>d.CalendarId===s.id || (d.CalendarId==null&&d.date===getTaipeiDate(s.startAt)))).map(s=>({id:s.id,label:`${formatTaipeiDateTime(s.startAt)} – ${formatTaipeiDateTime(s.endAt)}${s.sessionKind==='standalone_makeup'?'（獨立補課）':''}`})) }
+  const teacher=await Teacher.findByPk(scope.teacherId,{attributes:['name','UserId'],include:[getTeacherAccountInclude()],raw:true,nest:true})
+  return { ...course, teacherLabel:teacherLabel(teacher), sessions: sessions.filter(s=>s.startAt instanceof Date && uniqueEndedSession([s],getTaipeiDate(s.startAt)) && !existing.some(d=>d.CalendarId===s.id || (d.CalendarId==null&&d.date===getTaipeiDate(s.startAt)))).map(s=>({id:s.id,label:`${formatTaipeiDateTime(s.startAt)} – ${formatTaipeiDateTime(s.endAt)}${s.sessionKind==='standalone_makeup'?'（獨立補課）':''}`})) }
 }
 
 async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subject, content, attachments = [], richText = false, reason, replace = false, remove = false }) {
@@ -119,4 +145,4 @@ async function writeDiary({ courseId, calendarId, diaryId, version, viewer, subj
 const createDiary = input => writeDiary(input)
 const updateDiary = input => writeDiary(input)
 const deleteDiary = input => writeDiary({...input,remove:true})
-module.exports = { getRecentDiaries, getDiariesPage, getCourseDiariesPage, getDiaryDetails, getCreateDiaryFormData, createDiary, updateDiary, deleteDiary }
+module.exports = { getRecentDiaries, getDiaryCourseDirectory, getCourseDiariesPage, getDiaryDetails, getCreateDiaryFormData, createDiary, updateDiary, deleteDiary }

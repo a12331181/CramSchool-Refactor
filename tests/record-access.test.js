@@ -104,17 +104,17 @@ test('meeting and diary services apply author filter to list, count, homepage an
   const meetings = loadService('../services/meetingService', stubs)
   const diaries = loadService('../services/diaryService', stubs)
   await meetings.getRecentMeetings(5, teacher); await meetings.getMeetingsPage({ offset: 20, limit: 10, viewer: teacher }); await meetings.getMeetingDetails('1', teacher)
-  await diaries.getRecentDiaries(4, teacher); await diaries.getDiariesPage({ offset: 20, limit: 10, viewer: teacher }); await diaries.getDiaryDetails({ courseId: '3', diaryId: '1', viewer: teacher })
-  assert.equal(calls.length, 6)
+  await diaries.getRecentDiaries(4, teacher); await diaries.getDiaryDetails({ courseId: '3', diaryId: '1', viewer: teacher })
+  assert.equal(calls.length, 5)
   for (const [kind, , q] of calls) { if(kind==='meeting') {assert.equal(q.where.deletedAt,null);assert.equal(q.where[Sequelize.Op.and][0][Sequelize.Op.or].at(-1).TeacherId,7)} else assert.equal(q.where.TeacherId,7) }
-  assert.equal(calls[1][2].offset, 20); assert.equal(calls[4][2].offset, 20)
-  assert.deepEqual(calls[5][2].where, { id: 1, CourseId: 3, TeacherId: 7, deletedAt:null })
-  assert.equal(calls[4][2].include[0].where, undefined) // 關課歷史不被 active-only 內連接隱藏。
+  assert.equal(calls[1][2].offset, 20)
+  assert.equal(calls[4][2].where.id,1); assert.equal(calls[4][2].where.CourseId,3); assert.equal(calls[4][2].where.TeacherId,7); assert.equal(calls[4][2].where.deletedAt,null); assert.ok(Object.hasOwn(calls[4][2].where,'CalendarId'))
+  assert.equal(calls[3][2].include[0].where, undefined) // 關課歷史不被 active-only 內連接隱藏。
   await meetings.getMeetingsPage({ offset: 0, limit: 10, viewer: admin })
   assert.deepEqual(calls.at(-1)[2].where, {deletedAt:null})
   const before = calls.length
   await meetings.getRecentMeetings(5, { ...teacher, isActive: false })
-  await diaries.getDiariesPage({ offset: 0, limit: 10, viewer: { ...teacher, isActive: false } })
+  await diaries.getDiaryCourseDirectory({ offset: 0, limit: 10, viewer: { ...teacher, isActive: false } })
   assert.equal(calls.length, before)
 })
 test('session diary creation uses exact ended session, rejects duplicates, admin and ambiguous legacy evidence', async () => {
