@@ -18,7 +18,6 @@
     {{> workspace-link tab="work-shifts" href="/cramschool/teachers/work-shifts" icon="calendar" label="我的工作班表"}}
     {{> workspace-link tab="attendance" href="/cramschool/attend" icon="checklist" label="課程點名"}}
     {{> workspace-link tab="diaries" href="/cramschool/diaries" icon="journal" label="教師日誌"}}
-    {{> workspace-link tab="announcements" href="/cramschool/announcements" icon="info" label="校務公告"}}
     {{> workspace-link tab="meetings" href="/cramschool/meetings" icon="meeting" label="會議紀錄"}}
   </div>
   {{#if user.isAdmin}}
@@ -31,6 +30,7 @@
   <div class="ws-group">
     <span class="ws-group-title">管理</span>
     {{> workspace-link tab="admin-home" href="/admin/cramschool" icon="settings" label="後台總覽"}}
+    {{> workspace-link tab="admin-announcements" href="/admin/announcements" icon="info" label="公告管理"}}
     {{> workspace-link tab="admin-students" href="/admin/students" icon="id" label="學生管理"}}
     {{> workspace-link tab="student-analysis" href="/cramschool/student-attendance-analysis" icon="checklist" label="學生出缺勤分析"}}
     {{> workspace-link tab="makeups" href="/cramschool/makeups" icon="calendar" label="請假與補課"}}

@@ -25,6 +25,6 @@ async function list(req,res) {
   }
   return res.render('admin/audit/index',{filters,types:options(result.types,'type'),actions:options(result.actions,'action'),actors:options(result.accounts,'actor'),
     total:result.count,page:page.page,totalPages:pagination.totalPages,rows:result.rows.map(row=>({...row,detailUrl:url(page.page,String(row.id))+'#audit-detail'})),
-    detail:result.rows.find(row=>String(row.id)===filters.detail),closeUrl:url(page.page),history:Boolean(filters.type&&filters.entity),historyBack:filters.type==='meeting'?'/cramschool/meetings':filters.type==='SchoolAnnouncement'?'/cramschool/announcements':null,...getPaginationLinks(pagination,n=>url(n))})
+    detail:result.rows.find(row=>String(row.id)===filters.detail),closeUrl:url(page.page),history:Boolean(filters.type&&filters.entity),historyBack:filters.type==='meeting'?'/cramschool/meetings':filters.type==='SchoolAnnouncement'?'/admin/announcements':null,...getPaginationLinks(pagination,n=>url(n))})
 }
 module.exports={list}

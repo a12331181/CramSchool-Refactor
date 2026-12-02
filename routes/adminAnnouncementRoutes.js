@@ -1,0 +1,13 @@
+const { Router } = require('express')
+const { authenticatedAdmin } = require('../middlewares/auth')
+const controller = require('../controllers/adminAnnouncementController')
+const router = Router()
+router.use(authenticatedAdmin)
+router.get('/', controller.index)
+router.get('/create', controller.createForm)
+router.post('/', controller.create)
+router.get('/:id', controller.detail)
+router.get('/:id/edit', controller.editForm)
+router.post('/:id', controller.update)
+router.delete('/:id', controller.remove)
+module.exports = router

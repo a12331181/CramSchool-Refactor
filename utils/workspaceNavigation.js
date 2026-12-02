@@ -25,7 +25,7 @@ const lists = [
   ['/cramschool/teachers/work-shifts', 'work-shifts', '我的工作班表', ['month']],
   ['/cramschool/teachers', 'teachers', '教師名單', ['page']],
   ['/cramschool/attend', 'attendance', '課程點名', ['page']],
-  ['/cramschool/announcements', 'announcements', '校務公告', ['page']],
+  ['/admin/announcements', 'admin-announcements', '公告管理', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
   ['/cramschool/diaries', 'diaries', '教師日誌總覽', ['page','q','status']],
   [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month', 'history']],

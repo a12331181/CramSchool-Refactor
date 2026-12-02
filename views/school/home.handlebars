@@ -19,7 +19,7 @@
 </section>
 
 <section class="ws-panel mb-3">
-<header class="ws-panel-head"><h2>校務公告</h2><a href="/cramschool/announcements">全部公告</a></header>
+<header class="ws-panel-head"><h2>校務公告</h2>{{#if isAdmin}}<a href="/admin/announcements">公告管理</a>{{/if}}</header>
 {{#each announcements}}<article class="p-3"><h3>{{title}}</h3><small>{{publishedOn}}</small><p style="white-space: pre-wrap; overflow-wrap: anywhere">{{content}}</p></article>{{else}}<p class="ws-empty">目前沒有公告。</p>{{/each}}
 </section>
 <div class="ws-records">

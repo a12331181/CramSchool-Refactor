@@ -1,0 +1,15 @@
+<div class="ws-content school-polish">
+  <form class="ws-form preview-form preview-stack" method="POST" action="{{#if announcement}}{{navHref @root "/admin/announcements/" announcement.id}}{{else}}{{navHref @root "/admin/announcements"}}{{/if}}">
+    <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+    {{#if announcement}}<input type="hidden" name="version" value="{{announcement.version}}">{{/if}}
+    <div class="preview-field"><label for="announcement-title">標題</label><input id="announcement-title" class="form-control" name="title" value="{{announcement.title}}" required maxlength="120" placeholder="請輸入公告標題"></div>
+    <div class="preview-field"><label for="announcement-content">內容</label><textarea id="announcement-content" class="form-control" name="content" rows="6" required placeholder="請輸入公告內容">{{announcement.content}}</textarea></div>
+    {{#if announcement}}
+      <div class="preview-field"><label for="announcement-reason">修改原因</label><input id="announcement-reason" class="form-control" name="reason" maxlength="255" required></div>
+    {{else}}<p class="preview-muted">儲存即發布，教師可在校務總覽閱讀。</p>{{/if}}
+    <div class="ws-form-actions preview-end">
+      {{> workspace/action-link href=(navBack @root "/admin/announcements") label="取消"}}
+      {{#if announcement}}{{> workspace/action-button label="儲存修改" primary=true submit=true}}{{else}}{{> workspace/action-button label="立即發布" primary=true submit=true}}{{/if}}
+    </div>
+  </form>
+</div>
