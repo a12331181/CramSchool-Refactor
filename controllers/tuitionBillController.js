@@ -305,7 +305,14 @@ const tuitionBillController = {
             ? `/cramschool/tuition/payment-groups/${TuitionPaymentGroupId}`
             : null
         })).sort((a, b) => (b.paidOn ?? '').localeCompare(a.paidOn ?? '') || b.id - a.id)
-        paymentSummary = { totalAmount, paidAmount, remainingAmount, statusText, paymentRows }
+        const canCorrect = result.paymentAllocation?.ok && result.paymentAllocation.itemized &&
+          result.refundSummary?.ok && result.refundSummary.refundedAmount === 0 && !result.refundSummary.blockedCode
+        if (canCorrect && paymentRows.some(row=>!row.paymentGroupId)) req.session.tuitionFormToken ??= createSessionFormToken()
+        paymentSummary = { totalAmount, paidAmount, remainingAmount, statusText, paymentRows:paymentRows.map(row=>({
+          ...row, correctionForm:canCorrect && !row.paymentGroupId ? {
+            action:`/cramschool/tuition/bills/${bill.id}/payments`,formToken:req.session.tuitionFormToken,billVersion:bill.version,paymentId:row.id
+          } : null
+        })), correctedPayments:result.correctedPayments ?? [] }
         const allocation = result.paymentAllocation
         if (allocation?.ok && allocation.itemized) {
           const canRecord = remainingAmount > 0

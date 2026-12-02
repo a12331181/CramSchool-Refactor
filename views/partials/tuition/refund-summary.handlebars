@@ -43,7 +43,7 @@
         <tbody>
           {{#each items}}
           <tr>
-            <th scope="row"><label for="refund-item-{{allocationId}}" class="mb-0">{{description}}</label></th>
+            <th scope="row"><label for="refund-item-{{allocationId}}" class="mb-0">{{description}}（收款 #{{paymentId}}）</label></th>
             <td>NT$ {{remainingAmount}}</td>
             <td>
               <input id="refund-item-{{allocationId}}" name="refundItems[a{{allocationId}}]" type="number"

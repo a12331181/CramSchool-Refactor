@@ -139,7 +139,7 @@ async function recordTuitionBillRefund({ billId, billVersion, actorId, amount, r
     const payments = await getPaidTuitionBillPayments([bill.id], transaction)
     const paymentStatus = summarizeTuitionBillPayments(bill, payments)
     if (!paymentStatus.ok) return paymentStatus
-    if (!paymentStatus.isFullyPaid) return { ok: false, code: 'BILL_NOT_FULLY_PAID' }
+    if (paymentStatus.paidAmount <= 0) return { ok: false, code: 'REFUND_EXCEEDS_PAID_AMOUNT' }
 
     const items = await TuitionBillItem.findAll({
       attributes: ['id', 'kind', 'descriptionSnapshot', 'amount'],

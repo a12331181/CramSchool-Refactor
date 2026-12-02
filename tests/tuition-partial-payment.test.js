@@ -70,3 +70,49 @@ test('group reconciliation retains legacy same-month restriction, counts one rec
   assert.equal(groupService.groupPaymentAllocationsAreValid(group,[rows[0],{...rows[1],TuitionBill:{...rows[1].TuitionBill,StudentId:2}}]),false)
   assert.equal(groupService.groupPaymentAllocationsAreValid(group,[rows[0],{...rows[1],amount:301}]),false)
 })
+test('correction leaves historic allocation but restores outstanding; unproven or wrong-bill void is not silently ignored',()=>{
+  const old=row(1,1,1,350)
+  const corrected={...old,Payment:{isPaid:false,correctedAt:new Date(),correctedBy:3,correctionReason:'誤登',TuitionId:null,TuitionPaymentGroupId:null,TuitionBillId:5}}
+  const data=input([],0);data.paymentStatus.billId=5
+  assert.deepEqual(summarizeAllocationState(data,[corrected]).items.map(x=>x.remainingAmount),[800,200])
+  assert.equal(summarizeAllocationState(data,[{...corrected,Payment:{...corrected.Payment,TuitionBillId:6}}]).ok,false)
+  assert.equal(summarizeAllocationState(data,[{...corrected,Payment:{...corrected.Payment,correctedAt:null}}]).ok,false)
+})
+function correctionFixture({refund=0,blockedCode=null,grouped=false,hash='verified',auditFailure=false}={}) {
+  const tx={LOCK:{UPDATE:'UPDATE'}}, bill={id:5,status:'issued',version:2,totalAmount:1000}, receipt={id:1,amount:350,isPaid:true}, audit=[]
+  bill.update=async(v,o)=>{assert.equal(o.transaction,tx);Object.assign(bill,v)}
+  receipt.update=async(v,o)=>{assert.equal(o.transaction,tx);Object.assign(receipt,v)}
+  const service=loadService('tuitionPaymentCorrectionService',{
+    sequelize:{Transaction:{ISOLATION_LEVELS:{READ_COMMITTED:'READ COMMITTED'}}},
+    '../models':{TuitionBill:{findByPk:async(id,o)=>{assert.equal(o.lock,'UPDATE');return bill}},TuitionBillItem:{findAll:async()=>items},Payment:{findOne:async q=>{assert.equal(q.where.TuitionPaymentGroupId,null);return grouped||!receipt.isPaid?null:receipt}},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);if(auditFailure)throw Error('audit failed');audit.push(v)}}},
+    './tuitionIssuedSnapshotRules':{HEADER:[],checkIssuedSnapshot:async()=>hash},
+    './tuitionPaymentStateService':{getPaidTuitionBillPayments:async()=>[receipt],summarizeTuitionBillPayments:()=>({ok:true,paidAmount:350,remainingAmount:650})},
+    './tuitionPaymentAllocationService':{getAllocationState:async()=>({ok:true,itemized:true})},
+    './tuitionRefundService':{getTuitionBillRefundSummary:async()=>({ok:true,refundedAmount:refund,blockedCode})},
+    '../utils/writeTransaction':{runWriteTransaction:async(db,o,work)=>{const oldBill={...bill},oldReceipt={...receipt};try{return await work(tx)}catch(e){for(const key of Object.keys(receipt))if(!(key in oldReceipt))delete receipt[key];Object.assign(receipt,oldReceipt);Object.assign(bill,oldBill);throw e}}}
+  })
+  return {bill,receipt,audit,correct:()=>service.correctTuitionBillPayment({billId:5,paymentId:1,billVersion:2,actorId:3,reason:'原未收到款項'})}
+}
+test('mistaken single receipt correction restores debt without creating refund; replay and dependencies block',async()=>{
+  const f=correctionFixture();assert.equal((await f.correct()).remainingAmount,1000);assert.equal(f.receipt.isPaid,false);assert.equal(f.bill.version,3);assert.equal(f.audit[0].after.correctedPaymentId,1)
+  assert.equal((await f.correct()).code,'BILL_VERSION_CONFLICT')
+  for(const options of [{refund:1},{blockedCode:'REFUND_HAS_LEAVE_CREDIT'},{grouped:true},{hash:'mismatch'}]){const g=correctionFixture(options);assert.equal((await g.correct()).ok,false);assert.equal(g.receipt.isPaid,true);assert.equal(g.bill.version,2)}
+  const g=correctionFixture({auditFailure:true});await assert.rejects(g.correct(),/audit failed/);assert.equal(g.receipt.isPaid,true);assert.equal(g.bill.version,2)
+})
+test('refund of partially paid bill is limited by actually received amount and keeps original debt',async()=>{
+  const tx={LOCK:{UPDATE:'UPDATE'}},bill={id:5,status:'issued',version:2,totalAmount:1000}, refunds=[], lines=[]
+  bill.update=async(v)=>Object.assign(bill,v)
+  const paymentStatus={ok:true,paidAmount:350,remainingAmount:650,isFullyPaid:false,lastPaidOn:'2026-11-01'}
+  const service=loadService('tuitionRefundService',{
+    sequelize:{Op:{ne:Symbol('ne'),and:Symbol('and')},Transaction:{ISOLATION_LEVELS:{READ_COMMITTED:'READ COMMITTED'}},json:()=>({})},
+    '../models':{TuitionBill:{findByPk:async()=>bill},TuitionBillItem:{findAll:async()=>items,findOne:async()=>null},TuitionBillRefund:{create:async(v)=>{refunds.push(v);return{id:1}}},TuitionBillRefundAllocation:{bulkCreate:async(v)=>lines.push(...v)},AuditLog:{create:async()=>{}}},
+    './tuitionPaymentAllocationService':{getAllocationState:async()=>({ok:true,itemized:true})},
+    './tuitionPaymentStateService':{getPaidTuitionBillPayments:async()=>[],summarizeTuitionBillPayments:()=>paymentStatus},
+    './tuitionRefundLedgerService':{getRefundLedger:async()=>({ok:true,netPaidAmount:350,refundedAmount:0,hasUnassignedRefunds:false,items:[{allocationId:1,itemId:1,remainingAmount:350}]})},
+    './tuitionIssuedSnapshotRules':{checkIssuedSnapshot:async()=> 'verified'},'../utils/writeTransaction':{runWriteTransaction:async(db,o,fn)=>fn(tx)}
+  })
+  const req={billId:5,billVersion:2,actorId:3,refundedOn:'2026-11-01',reason:'退回部分款項'}
+  assert.equal((await service.recordTuitionBillRefund({...req,amount:351})).code,'REFUND_EXCEEDS_PAID_AMOUNT')
+  assert.equal((await service.recordTuitionBillRefund({...req,amount:150})).ok,true);assert.equal(refunds[0].amount,150);assert.equal(lines[0].amount,150)
+  assert.equal(bill.totalAmount,1000);assert.equal(paymentStatus.remainingAmount,650);assert.equal(bill.version,3)
+})

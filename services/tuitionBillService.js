@@ -639,13 +639,17 @@ async function getTuitionBillDetails(billId) {
 
     const isIssued = savedBill.status === TUITION_BILL_STATUS.ISSUED
     const payments = isIssued ? await getPaidTuitionBillPayments([savedBill.id], transaction) : []
+    const correctedPayments = isIssued ? await Payment.findAll({
+      attributes:['id','time','amount','correctedAt','correctedBy','correctionReason'],
+      where:{TuitionBillId:savedBill.id,isPaid:false,correctedAt:{[Op.ne]:null}},raw:true,transaction
+    }) : []
     const snapshotStatus = (isIssued || savedBill.issuedAt != null || savedBill.issuedSnapshotHash != null) ? inspectIssuedSnapshot(savedBill, savedBill.items) : null
     const paymentStatus = isIssued ? (snapshotStatus === 'mismatch'
       ? {ok:false, code:'ISSUED_SNAPSHOT_MISMATCH'} : summarizeTuitionBillPayments(savedBill, payments)) : null
     const paymentAllocation = paymentStatus?.ok && paymentStatus.totalAmount > 0
       ? await paymentAllocationService.getAllocationState({ items: savedBill.items, payments, paymentStatus }, transaction)
       : null
-    const refundSummary = paymentStatus?.isFullyPaid
+    const refundSummary = paymentStatus?.ok && paymentStatus.paidAmount > 0
       ? await getTuitionBillRefundSummary(savedBill.id, { paymentStatus, paymentAllocation }, transaction)
       : null
 
@@ -665,6 +669,7 @@ async function getTuitionBillDetails(billId) {
       leaveCreditData,
       paymentStatus,
       payments,
+      correctedPayments,
       paymentAllocation,
       refundSummary,
       canVoidIssuedBill,

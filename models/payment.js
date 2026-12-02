@@ -21,6 +21,9 @@ module.exports = (sequelize, DataTypes) => {
     time: DataTypes.STRING,
     amount: DataTypes.INTEGER,
     isPaid: DataTypes.BOOLEAN,
+    correctedAt: DataTypes.DATE(3),
+    correctedBy: DataTypes.INTEGER,
+    correctionReason: DataTypes.STRING(255),
     TuitionId: DataTypes.INTEGER,
   }, {
     sequelize,

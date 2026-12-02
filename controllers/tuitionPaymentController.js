@@ -9,6 +9,7 @@ const REFUND_MESSAGES = require('../constants/tuitionRefundMessages')
 const tuitionPaymentGroupService = require('../services/tuitionPaymentGroupService')
 const { recordTuitionBillPayment } = require('../services/tuitionPaymentService')
 const { recordTuitionBillRefund } = require('../services/tuitionRefundService')
+const { correctTuitionBillPayment } = require('../services/tuitionPaymentCorrectionService')
 const { getStudentTuitionBillsForMonth } = require('../services/tuitionReportService')
 
 const { getTaipeiDate } = require('../utils/date')
@@ -60,6 +61,13 @@ const tuitionPaymentController = {
 
     const billId = readUnsignedInteger(req.params.billId)
     const invalidInput = responses.invalidPaymentInput
+    if (body.paymentMode === 'correction') {
+      const result = await correctTuitionBillPayment({billId,billVersion:readUnsignedInteger(body.billVersion),
+        paymentId:readUnsignedInteger(body.paymentId),actorId:req.user.id,reason:body.reason})
+      req.flash(result.ok?'success_messages':'error_messages',result.ok?'已更正誤登收款，恢復待繳；未登記實際退費。':
+        responses.recordTuitionBillPaymentErrors[result.code] ?? '無法更正；須確認為未退費、未折抵且未合併的有效分項收款。')
+      return res.redirect(303, `/cramschool/tuition/bills/${billId}#payment-summary-heading`)
+    }
     if (body.paymentMode !== undefined && body.paymentMode !== 'items') {
       return sendPageError(res, 400, invalidInput)
     }

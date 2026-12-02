@@ -2,7 +2,7 @@
 
 const { Op } = require('sequelize')
 
-const { TuitionPaymentAllocation } = require('../models')
+const { TuitionPaymentAllocation, Payment } = require('../models')
 
 const TUITION_BILL_ITEM_KIND = require('../constants/tuitionBillItemKind')
 const { MAX_PAYMENT_ITEMS } = require('../constants/tuitionPayment')
@@ -57,7 +57,8 @@ function findAllocations(paymentIds, billItemIds, transaction) {
     ? TuitionPaymentAllocation.findAll({
         attributes: ['id', 'PaymentId', 'TuitionBillItemId', 'amount'],
         where: { [Op.or]: references },
-        raw: true,
+        include: [{model:Payment,attributes:['TuitionBillId','TuitionId','TuitionPaymentGroupId','isPaid','correctedAt','correctedBy','correctionReason'],required:false}],
+        raw: true, nest:true,
         transaction
       })
     : []
@@ -100,6 +101,15 @@ async function getAllocationStates(inputByBillId, transaction) {
 }
 
 function summarizeAllocationState({ items, payments, paymentStatus }, allocations) {
+  const itemIds = new Set(items.map(item=>item.id))
+  // 保留已更正收款的分配實體；只排除具有完整更正證據且確屬本帳單的紀錄。
+  allocations = allocations.filter(row => {
+    const source = row.Payment
+    return !(source && (source.isPaid === false || source.isPaid === 0) && source.correctedAt &&
+      Number.isFinite(new Date(source.correctedAt).getTime()) && Number.isSafeInteger(source.correctedBy) && source.correctedBy > 0 &&
+      typeof source.correctionReason === 'string' && source.correctionReason.trim() && source.TuitionId === null &&
+      source.TuitionPaymentGroupId === null && source.TuitionBillId === paymentStatus.billId && itemIds.has(row.TuitionBillItemId))
+  })
   if (allocations.length === 0 && payments.length > 0) {
     return { ok: true, itemized: false, reason: 'LEGACY_UNALLOCATED_PAYMENT' }
   }

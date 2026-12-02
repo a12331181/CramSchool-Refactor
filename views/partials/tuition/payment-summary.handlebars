@@ -27,9 +27,24 @@
     <li>
       收款 #{{id}}｜{{#if paidOn}}{{paidOn}}{{else}}日期待核對{{/if}}｜NT$ {{amount}}
       {{#if paymentGroupUrl}}｜<a href="{{paymentGroupUrl}}">合併收款 #{{paymentGroupId}}</a>{{/if}}
+      {{#with correctionForm}}
+      <form method="POST" action="{{action}}" class="ws-screen-only my-2" data-confirm="僅限原本未收到款項的誤登；此操作不是退費，確認恢復應收？">
+        <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+        <input type="hidden" name="tuitionFormToken" value="{{formToken}}">
+        <input type="hidden" name="billVersion" value="{{billVersion}}">
+        <input type="hidden" name="paymentId" value="{{paymentId}}">
+        <input type="hidden" name="paymentMode" value="correction">
+        <label>誤登原因 <input name="reason" maxlength="255" required class="form-control form-control-sm"></label>
+        <button type="submit" class="btn btn-sm btn-outline-danger">撤銷整筆誤登收款（非退費）</button>
+      </form>
+      {{/with}}
     </li>
     {{/each}}
   </ul>
+  {{/if}}
+  {{#if correctedPayments.length}}
+  <h3 class="h6">已更正的誤登收款（不計入實收）</h3>
+  <ul>{{#each correctedPayments}}<li>收款 #{{id}}｜原收款日 {{time}}｜NT$ {{amount}}｜{{correctionReason}}｜操作者 #{{correctedBy}}</li>{{/each}}</ul>
   {{/if}}
   {{#if allocationMessage}}<p class="text-muted mt-3">{{allocationMessage}}</p>{{/if}}
   {{#with itemizedPayment}}

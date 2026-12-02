@@ -53,6 +53,7 @@ function summarizeRefundLedger({ paymentStatus, paidItems, refunds, allocations 
     const refunded = refundedByAllocationId.get(item.allocationId) ?? 0
     return {
       allocationId: item.allocationId,
+      paymentId: item.paymentId,
       itemId: item.itemId,
       description: item.description,
       paidAmount: item.amount,
