@@ -29,3 +29,10 @@ test('audit service rejects non-admin and disabled callers before querying; scop
   const result=await svc.list(admin,parseFilters({type:'meeting',entity:'5',actor:'1',action:'update',from:'2026-12-02',to:'2026-12-02',q:'王老師'}),{offset:20,limit:20})
   assert.equal(query.where.entityType,'meeting');assert.equal(query.where.entityId,5);assert.equal(query.where.actorId,1);assert.equal(query.where.action,'update');assert.equal(query.where.occurredAt[Op.gte].toISOString(),'2026-12-01T16:00:00.000Z');assert.equal(query.where.occurredAt[Op.lt].toISOString(),'2026-12-02T16:00:00.000Z');assert.equal(query.offset,20);assert.equal(query.limit,20);assert.deepEqual(query.order,[['occurredAt','DESC'],['id','DESC']]);assert.ok(query.where[Op.and][0][Op.or].some(x=>x.actorId?.[Op.in]?.length===2));assert.equal(result.count,21);assert.equal(result.rows[0].title,'後')
 })
+
+test('diary audit exposes title and named attachment differences but excludes unapproved fields',()=>{
+ const result=presentAudit({...row,entityType:'diary',before:{subject:'日誌',attachmentNames:[{id:1,name:'原始.pdf',secret:'hidden'}],attachments:[1]},after:{subject:'日誌',attachmentNames:[{id:2,name:'更新.png'}],attachments:[2],secret:'hidden'},reason:null},people)
+ assert.equal(result.title,'日誌');assert.equal(result.limited,false)
+ assert.ok(result.changes.some(c=>c.label==='附件名稱'&&c.before==='原始.pdf (#1)'&&c.after==='更新.png (#2)'))
+ assert.doesNotMatch(JSON.stringify(result),/hidden/)
+})

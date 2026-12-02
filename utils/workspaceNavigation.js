@@ -4,7 +4,7 @@ const month = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
 const studentTuitionStatus = require('../constants/studentTuitionStatus')
 const fields = { page: id, courseId: id, q: value => value.length <= 80,
   month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
-  status: value => ['1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
+  status: value => ['all','active','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
   ['/cramschool/inventory','inventory','教材庫存',[]],
   ['/admin/course-prefixes', 'admin-course-prefixes', '課程序號前綴', []],
@@ -27,7 +27,7 @@ const lists = [
   ['/cramschool/attend', 'attendance', '課程點名', ['page']],
   ['/cramschool/announcements', 'announcements', '校務公告', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
-  ['/cramschool/diaries', 'diaries', '教師日誌', ['page']],
+  ['/cramschool/diaries', 'diaries', '教師日誌', ['page','q','status']],
   [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month', 'history']],
   [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
@@ -71,7 +71,7 @@ function cleanList(value, admin) {
     if (values.length !== 1 || !fields[key](values[0]) || /[\x00-\x1f\x7f]/.test(values[0])) continue
     if (key === 'status') {
       const allowed = info.tab === 'admin-teachers' ? ['1', '2', '3']
-        : info.tab === 'billing' ? Object.keys(studentTuitionStatus) : ['scheduled', 'completed', 'cancelled']
+        : info.tab === 'billing' ? Object.keys(studentTuitionStatus) : info.path === '/cramschool/diaries' ? ['all','active','closed'] : ['scheduled', 'completed', 'cancelled']
       if (!allowed.includes(values[0])) continue
     }
     query.set(key, values[0])

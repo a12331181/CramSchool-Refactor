@@ -1,16 +1,16 @@
 {{> workspace/page-heading}}
 <div class="ws-content school-polish">
-  <form class="ws-form preview-stack mb-3" method="GET" action="/cramschool/diaries">
+  <form class="preview-stack mb-3" method="GET" action="/cramschool/diaries">
     <div class="preview-grid">
-      <div class="preview-field"><label for="q">搜尋班級</label><input class="form-control" name="q" id="q" value="{{q}}" placeholder="班級名稱、編號、教師姓名或編號" maxlength="100"></div>
-      <div class="preview-field"><label for="status">班級狀態</label><select class="form-select" id="status" name="status"><option value="all">全部班級</option><option value="active" {{#if statusActive}}selected{{/if}}>開課中</option><option value="closed" {{#if statusClosed}}selected{{/if}}>已關課</option></select></div>
+      <div class="preview-field"><label for="q">搜尋班級</label><input class="form-control" name="q" id="q" value="{{q}}" placeholder="班級名稱、編號、教師姓名或編號" maxlength="80"></div>
+      <div class="preview-field"><label for="status">班級狀態</label><select class="form-select" id="status" name="status" data-auto-submit><option value="all">全部班級</option><option value="active" {{#if statusActive}}selected{{/if}}>開課中</option><option value="closed" {{#if statusClosed}}selected{{/if}}>已關課</option></select></div>
     </div>
     <div class="ws-form-actions">{{> workspace/action-button label="搜尋" primary=true submit=true}}{{> workspace/action-link href="/cramschool/diaries" label="清除"}}</div>
   </form>
-  <p class="preview-muted">共 {{totalCount}} 筆班級</p>
   <div class="table-responsive"><table class="ws-mobile-cards table table-bordered">
     <thead><tr><th scope="col">序號</th><th scope="col">班級編號</th><th scope="col">班級名稱</th><th scope="col">負責教師</th><th scope="col">狀態</th><th scope="col">日誌數量</th><th scope="col">操作</th></tr></thead>
-    <tbody>{{#each courses}}<tr><th scope="row" data-label="序號">{{rowNumber}}</th><td data-label="班級編號">{{courseNo}}</td><td class="ws-cell-title" data-label="班級名稱">{{name}}</td><td data-label="負責教師">{{teacherLabel}}</td><td data-label="狀態">{{#if isActive}}開課中{{else}}已關課{{/if}}</td><td data-label="日誌數量">{{diaryCount}}</td><td class="ws-cell-actions" data-label="操作"><a class="ws-action" href="{{navHref @root "/cramschool/courses/" id "/diaries"}}">{{> workspace/icon name="info"}}瀏覽日誌</a></td></tr>{{else}}<tr><td colspan="7">沒有符合條件的班級。</td></tr>{{/each}}</tbody>
+    <tbody>{{#each courses}}<tr><th scope="row" data-label="序號">{{rowNumber}}</th><td data-label="班級編號">{{courseNo}}</td><td class="ws-cell-title" data-label="班級名稱">{{name}}</td><td data-label="負責教師">{{teacherLabel}}</td><td data-label="狀態">{{#if isActive}}開課中{{else}}已關課{{/if}}</td><td data-label="日誌數量">{{diaryCount}}</td><td class="ws-cell-actions" data-label="操作"><a class="ws-action" href="{{navHref @root "/cramschool/courses/" id "/diaries"}}">{{> workspace/icon name="journal"}}瀏覽日誌</a></td></tr>{{else}}<tr><td colspan="7">沒有符合條件的班級。</td></tr>{{/each}}</tbody>
   </table></div>
+  <p class="preview-muted text-center mb-2">共 {{totalCount}} 筆{{#if totalCount}}，顯示第 {{firstRow}}–{{lastRow}} 筆{{/if}}</p>
   {{> pagination ariaLabel="教師日誌總覽分頁"}}
 </div>

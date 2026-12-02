@@ -39,7 +39,7 @@ function createRecordAccess({ Teacher, Diary, Meeting, MeetingParticipant, Recor
     const parentId = readPositiveId(diary ? diaryId : meetingId)
     const course = diary ? readPositiveId(courseId) : undefined
     if (!Number.isSafeInteger(parentId) || (diary && !Number.isSafeInteger(course)) || (!diary && courseId !== undefined)) return null
-    const where = meeting ? await meetingWhere({ Teacher, MeetingParticipant, Sequelize }, viewer, { id: parentId }) : recordWhere(await getRecordScope(viewer), { id: parentId, CourseId: course, deletedAt: null })
+    const where = meeting ? await meetingWhere({ Teacher, MeetingParticipant, Sequelize }, viewer, { id: parentId }) : recordWhere(await getRecordScope(viewer), { id: parentId, CourseId: course, deletedAt: null, CalendarId: { [Sequelize.Op.ne]: null } })
     if (!where) return null
     // 先確認父紀錄及其作者，未授權時不可讀取附件 BLOB。
     const parent = await (diary ? Diary : Meeting).findOne({ attributes: ['id'], where, raw: true })

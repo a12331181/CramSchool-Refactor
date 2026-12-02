@@ -1,4 +1,4 @@
-const { navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
+const { navigationUrl, paginationUrl, returnUrl } = require('../utils/workspaceNavigation')
 // 顯示與維護教師日誌，並核對日期、附件及刪除權限。
 
 const responses = require('../constants/messages/diary')
@@ -16,7 +16,7 @@ const diaryController = {
     const listPage = getPageOffset(req.query.page, DIRECTORY_PAGE_SIZE)
     const q = req.query.q ?? ''
     const status = req.query.status ?? 'all'
-    if (!listPage || typeof q !== 'string' || q.length > 100 || !['all','active','closed'].includes(status)) return sendPageError(res,400,'查詢條件無效')
+    if (!listPage || typeof q !== 'string' || q.length > 80 || !['all','active','closed'].includes(status)) return sendPageError(res,400,'查詢條件無效')
     const { page, offset } = listPage
     const courses = await diaryService.getDiaryCourseDirectory({ offset, limit: DIRECTORY_PAGE_SIZE, viewer: req.user, q:q.trim(), status })
     const pagination = getPagination({ page, pageSize: DIRECTORY_PAGE_SIZE, totalCount: courses.count })
@@ -24,7 +24,7 @@ const diaryController = {
     if (page > pagination.totalPages) return res.redirect(paginationUrl(res.locals.workspaceNav, pageUrl(pagination.totalPages)))
     return res.render('school/diaries/index', {
       courses: courses.rows.map((record, index) => ({ ...record, rowNumber: offset + index + 1 })),
-      q:q.trim(),statusActive:status==='active',statusClosed:status==='closed',totalCount:courses.count,
+      q:q.trim(),statusActive:status==='active',statusClosed:status==='closed',totalCount:courses.count, firstRow:courses.count?offset+1:0,lastRow:Math.min(offset+courses.rows.length,courses.count),
       ...getPaginationLinks(pagination, pageUrl)
     })
   },
@@ -55,7 +55,6 @@ const diaryController = {
     return res.render('school/diaries/course-list', {
       diaries: diaries.rows.map((record, index) => ({ ...record, rowNumber: offset + index + 1 })),
       course, canCreate,
-      isDiaryNotExist: diaries.count === 0,
       ...getPaginationLinks(pagination, pageUrl)
     })
   },
@@ -114,12 +113,12 @@ const diaryController = {
     const {subject,content,version,replace,removedAttachmentIds,format}=req.body??{}
     const diary=await diaryService.updateDiary({...req.params,viewer:req.user,subject,content,version,removedAttachmentIds,replace:replace==='1',richText:format==='simple',attachments})
     if(!diary)return sendPageError(res,409,'日誌或場次狀態已變更，或附件不合法。')
-    return res.redirect(303,`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`)
+    return res.redirect(303,navigationUrl(res.locals.workspaceNav,`/cramschool/courses/${diary.CourseId}/diaries/${diary.id}`))
   },
   deleteDiary: async(req,res)=>{
     if(!req.params.courseId)return sendPageError(res,404)
     if(!await diaryService.deleteDiary({...req.params,viewer:req.user,version:req.body?.version}))return sendPageError(res,409)
-    return res.redirect(303,`/cramschool/courses/${req.params.courseId}/diaries`)
+    return res.redirect(303,returnUrl(res.locals.workspaceNav,`/cramschool/courses/${req.params.courseId}/diaries`))
   }
 }
 module.exports = diaryController

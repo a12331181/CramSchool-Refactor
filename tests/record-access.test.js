@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { recordWhere, meetingWhere, createRecordAccess } = require('../policies/recordAccess')
 const { uniqueEndedSession, diaryDateRange } = require('../utils/legacyDiaryEligibility')
-const Sequelize = { Op: { and: Symbol('and'), or: Symbol('or'), in: Symbol('in') } }
+const Sequelize = { Op: { and: Symbol('and'), or: Symbol('or'), in: Symbol('in'), ne: Symbol('ne') } }
 const teacher = { id: 10, isActive: true, isAdmin: false }
 const admin = { id: 20, isActive: true, isAdmin: true }
 function fixture({ teacherRows = [{ id: 7 }], parent = true } = {}) {
@@ -39,7 +39,7 @@ test('unauthorized meeting parent or mismatched diary course never reads attachm
   assert.ok(!f.calls.some(c => c[0] === 'blob-query'))
   const g = fixture()
   assert.equal(await g.access.getAuthorizedRecordFile({ diaryId: '1', courseId: '4', fileId: '2' }, teacher), null)
-  assert.deepEqual(g.calls[1][1].where, { id: 1, CourseId: 4, TeacherId: 7, deletedAt:null })
+  assert.deepEqual(g.calls[1][1].where, { id: 1, CourseId: 4, TeacherId: 7, deletedAt:null, CalendarId:{[Sequelize.Op.ne]:null} })
   assert.ok(!g.calls.some(c => c[0] === 'blob-query'))
 })
 test('valid attachments require exact mutually exclusive parent ID and scoped author', async () => {
@@ -91,7 +91,7 @@ function loadService(relative, stubs) {
     delete require.cache[filename]
   }
 }
-test('meeting and diary services apply author filter to list, count, homepage and detail queries', async () => {
+test('meeting and diary services apply author filter to homepage and detail queries', async () => {
   const calls = []
   const table = type => ({
     async findAll(q) { calls.push([type, 'list', q]); return [] },
@@ -134,4 +134,57 @@ test('session diary creation uses exact ended session, rejects duplicates, admin
   legacy=false;wrongTeacher=true;assert.equal(await service.createDiary(input),false)
   wrongTeacher=false;assert.equal((await service.createDiary(input)).id,3);assert.equal(saved,1)
   standalone=true;assert.equal((await service.createDiary(input)).id,3);assert.equal(saved,2)
+})
+
+test('diary directory scopes courses before pagination and counts only visible formal records',async()=>{
+ const Op=Object.fromEntries(['and','or','in','ne','lte','lt','gt'].map(k=>[k,Symbol(k)]))
+ const scope={admin:false,teacherId:7},calls=[]
+ const models={sequelize:{fn:(...a)=>a,col:x=>x,where:(...a)=>a},
+  Diary:{findAll:async q=>{calls.push(['diary',q]);return q.attributes.length===1?[{CourseId:3},{CourseId:null}]:[{CourseId:3,diaryCount:'2'}]}},
+  Calendar:{findAll:async q=>{calls.push(['calendar',q]);return[{CourseId:4}]}},
+  Course:{findAndCountAll:async q=>{calls.push(['course',q]);return{count:25,rows:[{id:3,Teacher:{name:'王老師',UserId:10,User:{userNo:'T0000000001'}}},{id:4,Teacher:{name:'王老師',UserId:11,User:{userNo:'T0000000002'}}}]}}},Teacher:{}}
+ const service=loadService('../services/diaryService',{'../models':models,'../policies/recordAccess':{recordWhere,getRecordScope:async v=>v.isActive?scope:null},'./recordAttachmentService':{},'./teacherService':{getTeacherAccountInclude:()=>({})},sequelize:{Op}})
+ assert.deepEqual(await service.getDiaryCourseDirectory({offset:12,limit:12,viewer:{isActive:false}}),{rows:[],count:0});assert.equal(calls.length,0)
+ const result=await service.getDiaryCourseDirectory({offset:12,limit:12,viewer:teacher,q:'王',status:'active'})
+ const query=calls.find(c=>c[0]==='course')[1];assert.equal(query.offset,12);assert.equal(query.limit,12);assert.deepEqual(query.order,[['id','ASC']]);assert.equal(query.where.isActive,true)
+ assert.deepEqual(query.where[Op.and][0][Op.or],[{TeacherId:7},{id:{[Op.in]:[3]}},{isActive:true,id:{[Op.in]:[4]}}]);assert.equal(query.where[Op.and][1][Op.or].length,4)
+ const countQuery=calls.at(-1)[1];assert.equal(countQuery.where.TeacherId,7);assert.deepEqual(countQuery.where.CalendarId,{[Op.ne]:null});assert.deepEqual(countQuery.where.CourseId,{[Op.in]:[3,4]});assert.equal(result.count,25);assert.deepEqual(result.rows.map(r=>r.diaryCount),[2,0]);assert.notEqual(result.rows[0].teacherLabel,result.rows[1].teacherLabel)
+})
+
+test('directory controller computes actual continuous row numbers from query offset, not IDs',async()=>{
+ let args;const controller=loadService('../controllers/diaryController',{'../services/diaryService':{getDiaryCourseDirectory:async q=>{args=q;return {count:25,rows:[{id:900},{id:1200}]}}},'../services/recordAttachmentService':{}})
+ const req={query:{page:'2',q:'王',status:'closed'},user:teacher};let output
+ const res={locals:{},render:(view,data)=>{output={view,data}},redirect:()=>assert.fail('unexpected redirect')}
+ await controller.getDiaryListPage(req,res);assert.equal(args.offset,12);assert.equal(args.limit,12);assert.equal(args.status,'closed');assert.deepEqual(output.data.courses.map(r=>r.rowNumber),[13,14]);assert.equal(output.data.totalCount,25);assert.equal(output.data.firstRow,13);assert.equal(output.data.lastRow,14);assert.match(output.data.nextUrl,/page=3/);assert.match(output.data.nextUrl,/status=closed/)
+})
+
+test('diary selective attachment update and reasonless delete preserve original attachment audit and enforce version and teacher',async()=>{
+ const tx={LOCK:{UPDATE:'UPDATE'}},viewer={id:10,isActive:true,isAdmin:false,sessionVersion:2}, files=[{id:1,name:'notes.pdf',mime:'application/pdf'},{id:2,name:'image.png',mime:'image/png'}],audits=[]
+ const diary={id:8,version:0,CourseId:3,TeacherId:7,CalendarId:4,subject:'舊',content:'[[圖片2]]',richText:true,deletedAt:null}
+ diary.get=()=>Object.fromEntries(Object.entries(diary).filter(([,v])=>typeof v!=='function'))
+ diary.update=async(v,o)=>{assert.equal(o.transaction,tx);Object.assign(diary,v)}
+ const session={id:4,CourseId:3,TeacherId:7,status:'completed',startAt:new Date('2026-01-01T01:00Z'),endAt:new Date('2026-01-01T02:00Z')}
+ const course={id:3,isActive:true}; const models={sequelize:{transaction:fn=>fn(tx),query:async()=>[[{id:1}]]},User:{findByPk:async()=>viewer},Course:{findOne:async()=>course},Calendar:{findOne:async()=>session},Diary:{findByPk:async()=>diary},RecordAttachment:{findAll:async()=>files.filter(f=>!f.retiredAt),update:async(v,o)=>{assert.equal(o.transaction,tx);assert.equal(o.where.DiaryId,8);assert.equal(o.where.MeetingId,null);files.filter(f=>o.where.id.includes(f.id)).forEach(f=>Object.assign(f,v))},create:async(v,o)=>{assert.equal(o.transaction,tx);files.push({id:files.length+1,...v})}},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);audits.push(v)}}}
+ const service=loadService('../services/diaryService',{'../models':models,'../policies/recordAccess':{recordWhere,getRecordScope:async v=>v.isAdmin?{admin:true}:{admin:false,teacherId:v.id===10?7:9}},'./recordAttachmentService':{},'./teacherService':{},sequelize:{Op:{}}})
+ const edit={viewer,courseId:'3',diaryId:'8',version:'0',subject:'新',content:'[[圖片1]] [[圖片2]]',richText:true,removedAttachmentIds:'1',attachments:[{name:'new.png',mime:'image/png'}]}
+ for(const removedAttachmentIds of ['999','1,1',['1']])assert.equal(await service.updateDiary({...edit,removedAttachmentIds}),false)
+ assert.equal(await service.updateDiary({...edit,content:'[[圖片3]]'}),false)
+ assert.equal(await service.updateDiary({...edit,viewer:{...viewer,isAdmin:true}}),false)
+ assert.equal(audits.length,0)
+ assert.ok(await service.updateDiary(edit));assert.ok(files[0].retiredAt);assert.equal(files[1].retiredAt,undefined);assert.deepEqual(audits[0].before.attachments,[1,2]);assert.deepEqual(audits[0].after.attachments,[2,3]);assert.equal(audits[0].after.attachmentNames[1].name,'new.png');assert.equal(audits[0].reason,null)
+ assert.equal(await service.updateDiary(edit),false)
+ course.isActive=false;assert.equal(await service.deleteDiary({...edit,version:'1'}),false);course.isActive=true
+ assert.ok(await service.deleteDiary({...edit,version:'1'}));assert.ok(diary.deletedAt);assert.equal(audits[1].reason,null);assert.equal(files.length,3)
+})
+
+test('course diary list exposes write actions only for the actual ended session teacher and not for admin or closed courses',async()=>{
+ const Op=Object.fromEntries(['and','or','in','ne','lte','lt','gt'].map(k=>[k,Symbol(k)]))
+ const course={id:3,name:'班級',TeacherId:7,isActive:true},session={id:4,CourseId:3,TeacherId:7,status:'completed',startAt:new Date('2026-01-01T01:00Z'),endAt:new Date('2026-01-01T02:00Z')},diary={id:8,CalendarId:4,CourseId:3,TeacherId:7,version:0,date:'2026-01-01',Teacher:{name:'王老師',UserId:10,User:{userNo:'T0000000001'}}}
+ let query,readScope={admin:false,teacherId:7}
+ const models={Course:{findByPk:async()=>course},Calendar:{findOne:async()=>session,findAll:async()=>[session]},Diary:{findAndCountAll:async q=>{query=q;return{rows:[diary],count:1}},findAll:async()=>[diary]},sequelize:{where:(...a)=>a,col:x=>x},Teacher:{}}
+ const service=loadService('../services/diaryService',{'../models':models,'../policies/recordAccess':{recordWhere,getRecordScope:async()=>readScope},'./recordAttachmentService':{},'./teacherService':{getTeacherAccountInclude:()=>({})},sequelize:{Op}})
+ const args={courseId:3,offset:0,limit:10,viewer:teacher}
+ let result=await service.getCourseDiariesPage(args);assert.equal(query.where.TeacherId,7);assert.deepEqual(query.where.CalendarId,{[Op.ne]:null});assert.equal(result.canCreate,false);assert.equal(result.diaries.rows[0].canEdit,true);assert.equal(result.diaries.rows[0].canViewHistory,false);assert.match(result.diaries.rows[0].teacherLabel,/T0000000001/)
+ course.isActive=false;result=await service.getCourseDiariesPage(args);assert.equal(result.diaries.rows[0].canEdit,false)
+ course.isActive=true;readScope={admin:true};result=await service.getCourseDiariesPage({...args,viewer:admin});assert.equal(result.diaries.rows[0].canViewHistory,true);assert.equal(result.diaries.rows[0].canEdit,false);assert.equal(result.canCreate,false)
 })

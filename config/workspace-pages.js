@@ -30,7 +30,7 @@ const pages = {
   'attendance/course-sessions': { tab: 'attendance', icon: 'checklist', title: '課堂點名' },
   'attendance/roster': { tab: 'attendance', icon: 'checklist', title: '本堂學生名單' },
   'attendance/history': { tab: 'attendance', icon: 'checklist', title: '點名更正紀錄' },
-  'school/diaries/index': { tab: 'diaries', icon: 'journal', title: '教師日誌列表' },
+  'school/diaries/index': { tab: 'diaries', icon: 'journal', title: '教師日誌總覽' },
   'school/diaries/course-list': { tab: 'diaries', icon: 'journal', title: '課程教師日誌' },
   'school/diaries/create': { tab: 'diaries', icon: 'journal', title: '建立教師日誌' },
   'school/diaries/edit': { tab: 'diaries', icon: 'journal', title: '修改教師日誌' },

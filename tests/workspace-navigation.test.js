@@ -95,3 +95,15 @@ test('billing breadcrumbs retain the existing validated month and filters', () =
   assert.equal(bill.breadcrumbs[1].href, '/cramschool/tuition/students?billingMonth=2026-10')
   assert.ok(page('tuition/course-monthly-list', { ...ctx, user: { isAdmin: false } }).breadcrumbs.every(x => !x.href?.includes('/payment')))
 })
+
+test('diary directory filters and both list pages survive nested navigation', () => {
+  const root='/cramschool/diaries?page=2&q=%E7%8E%8B&status=closed'
+  const list=navigationUrl(navigationFor(root,false),'/cramschool/courses/5/diaries?page=3')
+  const edit=navigationUrl(navigationFor(list,false),'/cramschool/courses/5/diaries/7/edit')
+  assert.equal(query(edit).get('navFrom'),root)
+  assert.equal(query(edit).get('navParent'),'/cramschool/courses/5/diaries?page=3')
+  const back=navigationFor(edit,false)
+  assert.equal(returnUrl(back,'/cramschool/diaries'),root)
+  assert.equal(query(returnUrl(back,'/cramschool/courses/5/diaries')).get('page'),'3')
+  assert.equal(paginationUrl(navigationFor(root,false),'/cramschool/diaries?page=3&q=%E7%8E%8B&status=closed'),'/cramschool/diaries?page=3&q=%E7%8E%8B&status=closed')
+})

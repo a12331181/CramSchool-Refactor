@@ -6,7 +6,7 @@ const { accountLabel } = require('../utils/accountLabel')
 const modules = {
   SchoolAnnouncement:['校務公告',{title:'標題',content:'內容',publishedOn:'發布日期',deletedAt:'刪除時間'}],
   meeting:['會議紀錄',{subject:'主題',date:'開會日期',organizerId:'主持人',participants:'參與者',content:'內容',attachments:'附件編號',richText:'內文格式',deletedAt:'刪除時間'}],
-  diary:['教師日誌',{date:'日期',content:'內容',subject:'主題',deletedAt:'刪除時間',CalendarId:'課堂 ID',attachments:'附件編號',richText:'內文格式'}],
+  diary:['教師日誌',{date:'日期',content:'內容',subject:'主題',deletedAt:'刪除時間',CalendarId:'課堂 ID',attachments:'附件編號',attachmentNames:'附件名稱',richText:'內文格式'}],
   CourseInventory:['教材庫存',{name:'教材名稱',quantity:'庫存數量',unit:'單位',safetyStock:'安全庫存',isActive:'啟用狀態',transferId:'移轉編號'}],
   Course:['課程管理',{name:'名稱',status:'狀態',isActive:'啟用狀態',TeacherId:'教師 ID',price:'金額'}],
   Calendar:['課堂管理',{startAt:'開始時間',endAt:'結束時間',status:'狀態',TeacherId:'教師 ID',ClassroomId:'教室 ID'}],
@@ -41,6 +41,7 @@ function safeValue(key,value,people) {
   if(value===null||value===undefined) return '—'
   if(key==='organizerId'&&Number.isSafeInteger(value)) return people.get(value)||`帳號 #${value}`
   if(key==='participants'&&Array.isArray(value)) return value.filter(Number.isSafeInteger).map(id=>people.get(id)||`帳號 #${id}`).join('、')||'未指定'
+  if(key==='attachmentNames'&&Array.isArray(value)) return value.filter(f=>f && Number.isSafeInteger(f.id)&&typeof f.name==='string').map(f=>`${f.name.slice(0,180)} (#${f.id})`).join('、')||'無'
   if(key==='attachments'&&Array.isArray(value)) return value.filter(Number.isSafeInteger).join('、')||'無'
   if(typeof value==='boolean') return value?'是':'否'
   if(typeof value==='string'||typeof value==='number') return String(value)
@@ -86,7 +87,7 @@ function createAuditQueryService({AuditLog,User,Sequelize}) {
       const terms=[contains(col('requestId'))]
       if(matches.length)terms.push({actorId:{[Op.in]:matches}})
       if(Number.isSafeInteger(readPositiveId(filters.q)))terms.push({entityId:Number(filters.q)},{actorId:Number(filters.q)})
-      for(const [type,key] of [['meeting','subject'],['SchoolAnnouncement','title'],...Object.entries(modules).filter(([t,d])=>own(d[1],'name')).map(([t])=>[t,'name'])]) {
+      for(const [type,key] of [['meeting','subject'],['diary','subject'],['SchoolAnnouncement','title'],...Object.entries(modules).filter(([t,d])=>own(d[1],'name')).map(([t])=>[t,'name'])]) {
         terms.push({entityType:type,[Op.or]:['before','after'].map(field=>contains(fn('JSON_UNQUOTE',fn('JSON_EXTRACT',col(field),`$.${key}`))))})
       }
       where[Op.and]=[{[Op.or]:terms}]

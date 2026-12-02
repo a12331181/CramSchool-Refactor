@@ -44,7 +44,6 @@ router.post('/meetings', authenticated, meetingController.authorizeMeetingCreate
 router.get('/meetings/:meetingId/edit', authenticated, meetingController.getEditMeetingPage)
 router.post('/meetings/:meetingId/edit', authenticated, meetingController.authorizeMeetingEdit, recordUpload, verifyForm, meetingController.updateMeeting)
 router.delete('/meetings/:meetingId', authenticatedAdmin, meetingController.deleteMeeting)
-router.delete('/diaries/:diaryId', authenticated, diaryController.deleteDiary)
 router.get('/diaries', authenticated, diaryController.getDiaryListPage)
 router.get('/courses/:courseId/diaries', authenticated, diaryController.getCourseDiariesPage)
 router.get('/courses/:courseId/diaries/create', authenticated, diaryController.getCreateDiaryPage)
