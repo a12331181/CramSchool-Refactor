@@ -8,14 +8,14 @@ function fixture(){
 }
 test('announcement immediate Taipei publication, read for enabled accounts, admin-only versioned edits and soft deletes',async()=>{
  const {service,actor,rows,audits}=fixture(),viewer={...actor,isAdmin:false}
- assert.equal(await service.save({viewer,title:'公告',content:'文字'}),false)
- assert.equal(await service.save({viewer:{...actor,sessionVersion:2},title:'公告',content:'文字'}),false)
- const row=await service.save({viewer:actor,title:'公告',content:'<script>文字</script>'})
- assert.equal(row.publishedOn,'2026-12-02');assert.equal((await service.list(viewer)).count,1)
- assert.equal((await service.list({...viewer,isActive:false})).count,0)
- assert.equal(await service.save({viewer:actor,id:'1',version:'0',title:'更新',content:'內容'}),false)
- assert.ok(await service.save({viewer:actor,id:'1',version:'0',title:'更新',content:'內容',reason:'更正'}))
- assert.equal(await service.save({viewer:actor,id:'1',version:'0',remove:true}),false)
- assert.ok(await service.save({viewer:actor,id:'1',version:'1',remove:true}));assert.equal((await service.list(viewer)).count,0);assert.equal(rows.length,1);assert.equal(audits[2].reason,null)
+ assert.equal(await service.create({viewer,title:'公告',content:'文字'}),false)
+ assert.equal(await service.create({viewer:{...actor,sessionVersion:2},title:'公告',content:'文字'}),false)
+ const row=await service.create({viewer:actor,title:'公告',content:'<script>文字</script>'})
+ assert.equal(row.publishedOn,'2026-12-02');assert.equal((await service.listPublished(viewer)).count,1)
+ assert.equal((await service.listPublished({...viewer,isActive:false})).count,0)
+ assert.equal(await service.update({viewer:actor,id:'1',version:'0',title:'更新',content:'內容'}),false)
+ assert.ok(await service.update({viewer:actor,id:'1',version:'0',title:'更新',content:'內容',reason:'更正'}))
+ assert.equal(await service.remove({viewer:actor,id:'1',version:'0'}),false)
+ assert.ok(await service.remove({viewer:actor,id:'1',version:'1'}));assert.equal((await service.listPublished(viewer)).count,0);assert.equal(rows.length,1);assert.equal(audits[2].reason,null)
  assert.deepEqual(audits.map(a=>a.action),['create','update','delete']);assert.equal(audits[1].before.content,'<script>文字</script>');assert.equal(audits[2].before.publishedOn,'2026-12-02')
 })

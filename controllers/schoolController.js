@@ -22,7 +22,7 @@ const schoolController = {
       getIncompleteProfileFields(req.user.id),
       getTodaySessions(req.user),
       workforcePendingService().summary(req.user),
-      announcementService().list(req.user,{limit:5}),
+      announcementService().listPublished(req.user,{limit:5}),
       schoolPendingService().summary(req.user),
       homeAlerts(req.user),
       inventoryService().reminders(req.user),
