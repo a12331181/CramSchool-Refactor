@@ -36,3 +36,15 @@ test('draft discount recognition rejects duplicate or malformed adjustments with
   assert.deepEqual(readTuitionBillDiscount([discount]),{ok:true,item:discount})
   for(const items of [[discount,discount],[{...discount,amount:100}],[{...discount,CourseId:1}],[{...discount,reason:''}]]) assert.equal(readTuitionBillDiscount(items).code,'DISCOUNT_REQUIRES_REVIEW')
 })
+
+test('extracted leave service keeps Taipei prior-month boundaries including January rollover', () => {
+  const { previousMonthWindow, createTuitionLeaveService } = require('../services/tuitionLeaveService')
+  const result = previousMonthWindow('2027-01')
+  assert.equal(result.reviewMonth, '2026-12')
+  assert.equal(result.from.toISOString(), '2026-11-30T16:00:00.000Z')
+  assert.equal(result.until.toISOString(), '2026-12-31T16:00:00.000Z')
+  assert.equal(previousMonthWindow('2026-13'), null)
+  const service = createTuitionLeaveService({}, {})
+  assert.equal(typeof service.recordPreviousMonthLeaveReview, 'function')
+  assert.equal(typeof service.addLeaveCreditToDraft, 'function')
+})
