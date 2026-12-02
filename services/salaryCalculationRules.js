@@ -41,6 +41,6 @@ function calculateFixed({teacherId,month,agreements,sessions,attendance,lecturer
   }
  }
  const total=rows.reduce((n,r)=>n+r.amount,0);if(!validMoney(total))issue('TOTAL_OVERFLOW',teacherId)
- return {rows,issues,total:validMoney(total)?total:null,requiresAttendance}
+ return {rows,issues,total:validMoney(total)?total:null,requiresAttendance,attendanceBasis:attendance?{id:attendance.latest?.id??null,digest:attendance.sourceDigest??null,stale:Boolean(attendance.stale),status:attendance.reviewStatus??null}:null}
 }
 module.exports={calculateFixed,subtract,hoursAmount,interval,validMoney}

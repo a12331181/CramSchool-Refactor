@@ -21,6 +21,9 @@ router.get('/work-attendance/csv', authenticated, review.ownCsv)
 
 router.get('/work-shifts', authenticated, require('../controllers/workShiftController').ownList)
 
+const payroll = require('../controllers/payrollController')
+router.get('/payroll', authenticated, payroll.ownList)
+router.get('/payroll/:id', authenticated, payroll.ownDetail)
 router.get('/', authenticated, teacherController.getTeacherDirectoryPage)
 
 module.exports = router
