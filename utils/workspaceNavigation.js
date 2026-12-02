@@ -32,6 +32,7 @@ const lists = [
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
 ]
 const navRoots = { ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
+  'student-analysis': { path: '/cramschool/student-attendance-analysis', label: '學生出缺勤分析', admin: true },
   timetable: { path: '/cramschool/timetable', label: '校務課表' },
   fees: { path: '/cramschool/payment', label: '課程收費紀錄', admin: true },
   billing: { path: '/cramschool/tuition/students', label: '學生繳費紀錄', admin: true },

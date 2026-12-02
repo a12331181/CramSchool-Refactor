@@ -17,6 +17,8 @@ const router = Router()
 router.get('/makeups', authenticatedAdmin, makeup.list)
 router.post('/makeups/:id', authenticatedAdmin, makeup.update)
 
+router.get('/student-attendance-analysis', authenticatedAdmin, require('../controllers/studentAttendanceAnalysisController').report)
+
 router.get('/timetable', authenticated, timetable.timetable)
 router.post('/timetable/rooms', authenticatedAdmin, require('../controllers/adminClassroomController').create)
 

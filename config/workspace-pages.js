@@ -3,6 +3,7 @@ const { breadcrumbs } = require('../utils/workspaceNavigation')
 const pages = {
   'school/makeup-student-confirm': { tab: 'makeups', icon: 'calendar', title: '補課學生衝堂確認' },
   'school/makeups': { tab: 'makeups', icon: 'calendar', title: '請假與補課' },
+  'school/student-attendance-analysis': { tab: 'student-analysis', icon: 'checklist', title: '學生出缺勤分析' },
   'school/schedule/index': { tab: 'timetable', icon: 'calendar', title: '校務課表' },
   'school/schedule/conflicts': { tab: 'timetable', icon: 'calendar', title: '核對衝堂學生' },
   'school/announcements': { tab: 'announcements', icon: 'info', title: '校務公告' },
