@@ -406,7 +406,7 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
 
     let drafts=[]
     if(!isActive){
-      const check=await checkClosure({Calendar,Attend,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
+      const check=await checkClosure({Calendar,Attend,Enrollment,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
       if(!check.ok)return check
       if(check.drafts.length&&draftKey!==check.key)return {ok:false,code:'DRAFT_CONFIRMATION_REQUIRED',drafts:check.drafts,key:check.key}
       drafts=check.drafts

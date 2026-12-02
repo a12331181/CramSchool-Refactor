@@ -6,14 +6,14 @@ const {attemptData}=require('../services/makeupAttemptRules')
 const startAt=new Date('2026-11-20T08:00:00Z'),endAt=new Date('2026-11-20T09:00:00Z')
 const calendar={id:1,CourseId:3,status:'completed',TeacherId:2,startAt,endAt,version:0}
 const target={...calendar,id:2,CourseId:4}
-const source={id:3,CalendarId:1,StudentId:4,status:'excused',version:2}
+const source={id:3,CalendarId:1,StudentId:4,status:'excused',EnrollmentId:9,version:2}
 const lesson={id:5,AttendId:3,TargetCalendarId:2,state:'completed',version:4}
 const attempt={...attemptData({...lesson,version:3},source,target,'assignment'),state:'completed',activeMarker:1,attendanceStatus:'present',recordedBy:7,recordedAt:endAt}
-const Op={in:Symbol('in')}
-function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,review=null,evidence=null,drafts=[],billStatus='draft',actor={isActive:true,isAdmin:true,sessionVersion:3},active=true}={}){
+const Op=Object.fromEntries(['in','and','or','lte','gte'].map(k=>[k,Symbol(k)]))
+function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,review=null,evidence=null,drafts=[],enrollments=[{id:9,StudentId:4,status:'active',startsOn:'2020-01-01'}],billStatus='draft',actor={isActive:true,isAdmin:true,sessionVersion:3},active=true}={}){
   const tx={LOCK:{UPDATE:'UPDATE'}},calls=[]
   const course={id:3,isActive:active,update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['course',v]);Object.assign(course,v)}}
-  const models={Calendar:{findAll:async()=>sessions,findByPk:async()=>target},Attend:{findAll:async()=>records},MakeupLesson:{findOne:async()=>makeup},MakeupAttempt:{findOne:async()=>evidence},TuitionLeaveReview:{findOne:async()=>review},TuitionBillItem:{findOne:async()=>credit,findAll:async()=>drafts.map(b=>({TuitionBill:b}))},TuitionBill:{findByPk:async()=>({status:billStatus}),findAll:async()=>[]},User:{findByPk:async()=>actor},Course:{findByPk:async()=>course},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}},sequelize:{transaction:fn=>fn(tx),query:async()=>{calls.push(['lock']);return [[{id:1}]]}}}
+  const models={Calendar:{findAll:async()=>sessions,findByPk:async()=>target},Attend:{findAll:async()=>records},Enrollment:{findAll:async()=>enrollments},MakeupLesson:{findOne:async()=>makeup,findAll:async()=>[]},MakeupAttempt:{findOne:async()=>evidence},TuitionLeaveReview:{findOne:async()=>review},TuitionBillItem:{findOne:async()=>credit,findAll:async()=>drafts.map(b=>({TuitionBill:b}))},TuitionBill:{findByPk:async()=>({status:billStatus}),findAll:async()=>[]},User:{findByPk:async()=>actor},Course:{findByPk:async()=>course},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}},sequelize:{transaction:fn=>fn(tx),query:async()=>{calls.push(['lock']);return [[{id:1}]]}}}
   const file=require.resolve('../services/courseService');delete require.cache[file];const load=Module._load
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op};if(request==='../models')return models;if(['./referenceNumberService','./teacherService'].includes(request))return {}}return load.call(this,request,parent,...rest)}
   let service;try{service=require(file)}finally{Module._load=load;delete require.cache[file]}
@@ -53,4 +53,12 @@ test('standalone scheduled anchor session prevents closure and completed shared 
  assert.equal((await fixture({sessions:[calendar,{...standalone,status:'scheduled'}],makeup:lesson,evidence:attempt}).close()).code,'UNFINISHED_SESSIONS')
  assert.equal(completedMakeupEvidence(lesson,attempt,source,standalone),true)
  assert.equal((await fixture({sessions:[calendar,standalone],makeup:lesson,evidence:attempt}).close()).changed,true)
+})
+
+test('closure revalidates completed regular roster, including missing or contradictory attendance',async()=>{
+ for (const options of [{records:[]},{records:[{...source,EnrollmentId:99}]},{records:[{...source,status:'unmarked'}]},{enrollments:[]}]) {
+   const f=fixture({...options,makeup:{state:'closed'}})
+   assert.equal((await f.close()).code,'ATTEND_REQUIRES_REVIEW')
+   assert.deepEqual(f.calls,[['lock']])
+ }
 })

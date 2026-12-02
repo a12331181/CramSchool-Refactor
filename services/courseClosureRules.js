@@ -2,6 +2,9 @@ const { digestOrderedRequest } = require('../utils/writeRequest')
 const { readCompensation } = require('./absenceCompensationRules')
 const { isMakeupSource } = require('./makeupEligibility')
 const { outcome } = require('./makeupAttemptRules')
+const { isStandaloneMakeup } = require('../utils/sessionKind')
+const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
+const { getCandidateEnrollmentWhere } = require('./courseSessionEnrollmentRules')
 const { validSession } = require('../policies/sessionAccess')
 
 // 完全舊式行事曆不是正式場次；部分缺漏的正式資料須先核對。
@@ -23,6 +26,17 @@ async function checkClosure(models, Op, courseId, transaction) {
   const byId=new Map(calendars.map(row=>[row.id,row]))
   const ids=[...byId.keys()]
   const records=ids.length?await Attend.findAll({...locked,where:{CalendarId:ids}}):[]
+  // 重驗已完成正式課堂；缺卡、歷史選課歧義或重複資格均不可默認完成。
+  for (const calendar of calendars.filter(row => row.status === 'completed')) {
+    const attends = records.filter(row => row.CalendarId === calendar.id)
+    const enrollments = isStandaloneMakeup(calendar) ? [] : await models.Enrollment.findAll({ ...locked,
+      where: { CourseId: courseId, ...getCandidateEnrollmentWhere(calendar.startAt, Op) } })
+    const makeups = await loadSessionMakeups(models, calendar.id, Op, transaction)
+    const roster = resolveSessionRoster({ enrollments, attends, makeups, startAt: calendar.startAt })
+    if (roster.orphanCount || roster.entries.some(row => row.needsReview || (row.formalCandidate &&
+        (!row.canMarkFormal || !['present', 'excused', 'absent'].includes(row.attend?.status)))) ||
+        (isStandaloneMakeup(calendar) && attends.length)) return { ok: false, code: 'ATTEND_REQUIRES_REVIEW' }
+  }
   for(const source of records){
     const state=await readCompensation(models,source,transaction)
     if(byId.get(source.CalendarId)?.status!=='completed'||!['excused','absent'].includes(source.status)){

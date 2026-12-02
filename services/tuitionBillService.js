@@ -9,6 +9,7 @@ const { Op, Transaction, UniqueConstraintError, ValidationError } = require('seq
 const { Attend, Calendar, Course, Student, ExtraFee, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, Payment, AuditLog, User, sequelize } = require('../models')
 
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
+const { canReleaseLeaveCredits, hasDependentLeaveCredits } = require('./leaveCreditProtection')
 const { readCompensation, compensationState } = require('./absenceCompensationRules')
 const ATTEND_STATUS = require('../constants/attendStatus')
 const { COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
@@ -198,6 +199,7 @@ async function createScopedBillDraft({ studentId, billingMonth, courseId, actorI
     return await sequelize.transaction({
       isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
     }, async transaction => {
+      await lockScheduleWrites(sequelize, transaction)
       // All draft creation, issuance and voiding for one student serialize here.
       const locked = { transaction, lock: transaction.LOCK.UPDATE }
       const student = await Student.findByPk(studentId, {
@@ -276,6 +278,7 @@ async function refreshTuitionBillDraft({ billId, billVersion, actorId } = {}) {
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
   }, async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const owner = await TuitionBill.findByPk(billId, {
       attributes: ['StudentId'],
       raw: true,
@@ -478,6 +481,7 @@ async function removeTuitionBillDraftAdjustment({ billId, billItemId, billVersio
   }
 
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const bill = await TuitionBill.findByPk(billId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -523,6 +527,12 @@ async function removeTuitionBillDraftAdjustment({ billId, billItemId, billVersio
     }
     if (totalAmount < 0) {
       return { ok: false, code: 'DRAFT_CREDITS_EXCEED_UPDATED_TOTAL' }
+    }
+
+    if (item.kind === TUITION_BILL_ITEM_KIND.LEAVE_CREDIT || item.ActiveLeaveAttendId != null) {
+      if (!await canReleaseLeaveCredits({ Attend, Calendar, Course }, bill.StudentId, [item], transaction)) {
+        return { ok: false, code: 'LEAVE_CREDIT_REQUIRES_REVIEW' }
+      }
     }
 
     const before = { totalAmount: bill.totalAmount, version: bill.version, item }
@@ -586,6 +596,7 @@ async function voidUnpaidTuitionBill({ billId, billVersion, actorId, reason } = 
   return sequelize.transaction({
     isolationLevel: Transaction.ISOLATION_LEVELS.READ_COMMITTED
   }, async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const owner = await TuitionBill.findByPk(billId, { attributes: ['StudentId'], raw: true, transaction })
     if (!owner) return { ok: false, code: 'BILL_NOT_FOUND' }
     const locked = { transaction, lock: transaction.LOCK.UPDATE }
@@ -628,6 +639,11 @@ async function voidUnpaidTuitionBill({ billId, billVersion, actorId, reason } = 
       !isId(item.ActiveLeaveAttendId) ||
       item.sourceSnapshot?.attendId !== item.ActiveLeaveAttendId
     )) {
+      return { ok: false, code: 'LEAVE_CREDIT_REQUIRES_REVIEW' }
+    }
+
+    if (!await canReleaseLeaveCredits({ Attend, Calendar, Course }, bill.StudentId, activeCredits, transaction) ||
+        await hasDependentLeaveCredits({ TuitionBill, TuitionBillItem }, Op, bill, transaction)) {
       return { ok: false, code: 'LEAVE_CREDIT_REQUIRES_REVIEW' }
     }
 
@@ -1024,6 +1040,9 @@ async function recordPreviousMonthLeaveReview({
     ) {
       return { ok: true, changed: false }
     }
+
+    const course = await Course.findByPk(calendar.CourseId, locked)
+    if (Number(course?.isActive) !== 1) return { ok: false, code: 'LEAVE_UNAVAILABLE' }
 
     await TuitionLeaveReview.create({
       AttendId: attend.id,
