@@ -4,6 +4,7 @@
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
 <section class="ws-panel att-calendar-panel">
   <form method="get" class="att-calendar-filter att-body" aria-label="課堂篩選">
+    {{#if workspaceNav.root}}<input type="hidden" name="navFrom" value="{{workspaceNav.root.href}}">{{/if}}
     <div class="att-cal-month"><label for="course-calendar-month">月份</label><input class="form-control" id="course-calendar-month" type="month" name="month" value="{{month}}" aria-describedby="course-calendar-hint"><small id="course-calendar-hint" class="att-muted">未選擇則顯示全部</small></div>
     {{#if canViewHistory}}<div><label for="course-calendar-history">課堂類型</label><select class="form-select" id="course-calendar-history" name="history"><option value="0" {{#unless history}}selected{{/unless}}>正式課堂</option><option value="1" {{#if history}}selected{{/if}}>舊日期紀錄（唯讀）</option></select></div>{{/if}}
     <div>{{> workspace/action-button label="查詢" icon="filter" primary=true submit=true}}</div>

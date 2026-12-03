@@ -13,6 +13,7 @@ const { formatTaipeiDateTime, getTaipeiMonthRange } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
 const { sendPageError } = require('../utils/pageError')
 const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/pagination')
+const { paginationUrl } = require('../utils/workspaceNavigation')
 
 const courseController = {
   getCourseListPage: async (req, res) => {
@@ -56,7 +57,7 @@ const courseController = {
     const { course, sessions } = result
     const pagination = getPagination({page:position.page,pageSize,totalCount:result.count})
     const pageUrl = page => `/cramschool/courses/${courseId}/calendar?` + new URLSearchParams({page,...(month&&{month}),...(history&&{history:1})})
-    if (position.page > pagination.totalPages) return res.redirect(pageUrl(pagination.totalPages))
+    if (position.page > pagination.totalPages) return res.redirect(paginationUrl(res.locals?.workspaceNav, pageUrl(pagination.totalPages)))
 
     return res.render('courses/calendar', {
       course, month, history, canViewHistory:result.canViewHistory, ...getPaginationLinks(pagination,pageUrl),

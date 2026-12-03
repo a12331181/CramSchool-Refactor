@@ -33,17 +33,18 @@ function reportUrl(q, overrides={}) {
   const params={month:q.month,...q.filters,...q.settings,...(q.start&&{start:q.start,end:q.end}),tab:q.tab,...(q.riskOnly&&{risk:'1'}),...overrides}
   return base+'?'+new URLSearchParams(Object.entries(params).filter(([,v])=>v!==undefined&&v!==null&&v!==''))
 }
-async function report(req,res){
-  if(!isEffectiveAdmin(req.user))return sendPageError(res,404)
+function createReport({getModels=()=>require('../models'),getService=analysisService,pageError=sendPageError}={}) {
+return async function report(req,res){
+  if(!isEffectiveAdmin(req.user))return pageError(res,404)
   res.set('Cache-Control','no-store')
   const q=readQuery(req.query)
-  if(q.error)return sendPageError(res,400,q.error)
+  if(q.error)return pageError(res,400,q.error)
   // Compatibility only: old bookmarks resolve to the normal dashboard.
   if(q.format==='print')return res.redirect(reportUrl(q))
   const {month,start,end,settings,filters,tab,riskOnly}=q
-  const models=require('../models')
-  const [students,courses,data]=await Promise.all([models.Student.findAll({attributes:['id','name','studentNo'],raw:true,order:[['name','ASC'],['id','ASC']]}),models.Course.findAll({attributes:['id','name','courseNo'],raw:true,order:[['name','ASC'],['id','ASC']]}),analysisService().report(month,{...filters,start,end,settings})])
-  if((filters.studentId&&!students.some(s=>s.id===filters.studentId))||(filters.courseId&&!courses.some(c=>c.id===filters.courseId)))return sendPageError(res,404)
+  const models=getModels()
+  const [students,courses,data]=await Promise.all([models.Student.findAll({attributes:['id','name','studentNo'],raw:true,order:[['name','ASC'],['id','ASC']]}),models.Course.findAll({attributes:['id','name','courseNo'],raw:true,order:[['name','ASC'],['id','ASC']]}),getService().report(month,{...filters,start,end,settings})])
+  if((filters.studentId&&!students.some(s=>s.id===filters.studentId))||(filters.courseId&&!courses.some(c=>c.id===filters.courseId)))return pageError(res,404)
   if(q.format==='csv'){
     res.attachment(`student-attendance-${month}.csv`);res.set('Content-Type','text/csv; charset=utf-8')
     return res.send(attendanceCsv(data,{...filters,...settings,tab,riskOnly}))
@@ -61,4 +62,6 @@ async function report(req,res){
     studentTabUrl:reportUrl(q,{tab:'student'}),courseTabUrl:reportUrl(q,{tab:'course'}),riskToggleUrl:reportUrl(q,{risk:riskOnly?undefined:'1'})
   })
 }
-module.exports={report,display,readQuery,reportUrl}
+}
+const report=createReport()
+module.exports={report,display,readQuery,reportUrl,createReport}
