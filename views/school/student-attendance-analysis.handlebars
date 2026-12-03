@@ -1,3 +1,48 @@
 {{#> workspace/page-heading}}{{> workspace/action-link label="匯出 CSV" icon="receipt" href=csvUrl}}{{/workspace/page-heading}}
-<p>查詢區間：{{periodStart}} 至 {{periodEnd}}</p>
-<p>缺課率 {{totals.absenceRate}} · 需關注學生 {{riskCount}} 人 · 待核對 {{pending}} 堂</p>
+<div class="att-dashboard att-stack">
+  <section class="ws-panel"><div class="att-body">
+    <form action="/cramschool/student-attendance-analysis" method="get">
+      <input type="hidden" name="tab" value="{{tab}}">{{#if riskOnly}}<input type="hidden" name="risk" value="1">{{/if}}
+      <div class="att-filter">
+        <div><label for="att-month">月份</label><input class="form-control" id="att-month" type="month" name="month" value="{{month}}" required></div>
+        <div><label for="att-course">班級</label><select class="form-select" id="att-course" name="courseId"><option value="">全部班級</option>{{#each courses}}<option value="{{id}}" {{#ifCond id ../courseId}}selected{{/ifCond}}>{{referenceLabel courseNo name}}</option>{{/each}}</select></div>
+        <div><label for="att-student">學生</label><select class="form-select" id="att-student" name="studentId"><option value="">全部學生</option>{{#each students}}<option value="{{id}}" {{#ifCond id ../studentId}}selected{{/ifCond}}>{{referenceLabel studentNo name}}</option>{{/each}}</select></div>
+        <div class="att-actions">{{> workspace/action-button label="查詢" icon="filter" primary=true submit=true}}{{> workspace/action-link label="重設" href="/cramschool/student-attendance-analysis"}}</div>
+      </div>
+      <details class="att-advanced-wrap" {{#if advanced}}open{{/if}}><summary>進階篩選與提醒門檻</summary><div class="att-advanced">
+        <div><label for="att-start">起日</label><input class="form-control" id="att-start" type="date" name="start" value="{{start}}"></div>
+        <div><label for="att-end">迄日</label><input class="form-control" id="att-end" type="date" name="end" value="{{end}}"></div>
+        <div><label for="att-threshold">缺課率門檻 (%)</label><input class="form-control" id="att-threshold" type="number" min="1" max="100" name="threshold" value="{{settings.threshold}}" required></div>
+        <div><label for="att-minimum">最低有效堂數</label><input class="form-control" id="att-minimum" type="number" min="1" max="1000" name="minimum" value="{{settings.minimum}}" required></div>
+        <div><label for="att-streak">連續曠課堂數</label><input class="form-control" id="att-streak" type="number" min="1" max="1000" name="streak" value="{{settings.streak}}" required></div>
+      </div><p class="att-note mt-2">起迄日須同時填寫，最多 366 天；填寫日期時優先於月份。門檻只影響本次分析，首頁提醒維持原本設定。</p></details>
+    </form>
+  </div></section>
+  <div><strong>{{periodStart}} ～ {{periodEnd}} · 出缺勤概況</strong><p class="att-sub">依已結束的原正式課堂統計 · 補課不會消除原缺課 · 堂數以學生堂次計</p></div>
+  <div class="att-kpis">
+    <section class="att-kpi"><div class="att-title"><span>缺課率</span>{{> workspace/icon name="checklist"}}</div><div class="att-value">{{totals.absenceRate}}</div><p class="att-note">{{totals.absent}} 堂缺課 / {{totals.known}} 堂已確認</p></section>
+    <section class="att-kpi"><div class="att-title"><span>需關注學生</span>{{> workspace/icon name="users"}}</div><div class="att-value {{#if riskCount}}att-warn{{/if}}">{{riskCount}} <small>人</small></div><p class="att-note">{{alertCount}} 筆學生 × 班級提醒</p></section>
+    <section class="att-kpi"><div class="att-title"><span>待核對堂次</span>{{> workspace/icon name="info"}}</div><div class="att-value">{{pending}} <small>堂</small></div><p class="att-note">待確認點名 {{totals.review}} · 資格不明 {{totals.unknown}}</p></section>
+  </div>
+  <div class="att-layout">
+    <section class="ws-panel"><div class="ws-panel-head"><h2>出缺勤分布</h2></div><div class="att-body">
+      <p class="att-muted">已確認 {{totals.known}} 堂</p>
+      <div class="att-bar" aria-hidden="true">{{#each distribution}}<span class="att-color-{{tone}}" style="width:{{width}}%"></span>{{/each}}</div>
+      <div class="att-legend">{{#each distribution}}<div><span class="att-dot att-color-{{tone}}"></span>{{label}}<span class="att-num">{{count}} 堂 · {{rate}}</span></div>{{/each}}</div>
+      <p class="att-note att-hint">請假及曠課均計入缺課；待核對及資格不明的課堂不計入缺課率分母。</p>
+    </div></section>
+    <section class="ws-panel"><div class="ws-panel-head"><h2>需關注學生</h2><span class="att-muted">{{alertCount}} 筆提醒</span></div><div class="ws-scroll"><table class="ws-table att-risk-table"><thead><tr><th scope="col">學生／班級</th><th scope="col">提醒原因</th><th scope="col">操作</th></tr></thead><tbody>
+      {{#each alerts}}<tr><td><strong>{{studentName}}</strong><div class="att-muted">{{studentNo}} · {{courseName}}</div></td><td>{{#if high}}<div class="att-warn">缺課率 {{absenceRate}}</div>{{/if}}{{#if consecutive}}<div class="att-warn">連續曠課 {{maxStreak}} 堂</div><div class="att-muted">截至 {{lastDay}}</div>{{/if}}<div class="att-muted">區間內 {{absent}} / {{known}} 堂缺課</div></td><td><a class="ws-action" href="{{drillUrl}}">{{> workspace/icon name="filter"}}篩選</a></td></tr>{{else}}<tr><td colspan="3" class="ws-empty">無達提醒門檻的紀錄</td></tr>{{/each}}
+    </tbody></table></div></section>
+  </div>
+  {{#if crossMonth}}<section class="ws-panel"><div class="ws-panel-head"><h2>跨月缺課率趨勢</h2></div><div class="att-body att-trend">{{#each trend}}<div><span>{{name}}</span><div class="att-mini" aria-hidden="true"><span style="width:{{barWidth}}%"></span></div><strong>{{absenceRate}}</strong></div>{{else}}<p class="att-note">無資料</p>{{/each}}</div></section>{{/if}}
+  <section class="ws-panel"><div class="ws-panel-head"><h2>出缺勤統計</h2></div>
+    <nav class="att-tabs" aria-label="統計範圍"><a href="{{studentTabUrl}}" {{#unless courseTab}}aria-current="page"{{/unless}}>依學生</a><a href="{{courseTabUrl}}" {{#if courseTab}}aria-current="page"{{/if}}>依班級</a></nav>
+    <div class="att-body att-panelhead"><span class="att-muted">{{groupCount}} 筆 · 需關注優先，缺課率由高至低</span><a class="ws-btn ws-control" href="{{riskToggleUrl}}" aria-label="{{#if riskOnly}}取消僅顯示需關注{{else}}僅顯示需關注{{/if}}">{{> workspace/icon name="filter"}}{{#if riskOnly}}顯示全部{{else}}僅顯示需關注{{/if}}</a></div>
+    <div class="ws-scroll"><table class="ws-table att-table"><thead><tr><th scope="col">序號</th><th scope="col">{{#if courseTab}}班級{{else}}學生{{/if}}</th><th scope="col">有效堂數</th><th scope="col">缺課堂數</th><th scope="col">缺課率</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead><tbody>
+    {{#each groups}}<tr><td>{{serial}}</td><td><strong>{{name}}</strong><div class="att-muted">{{referenceNo}}</div></td><td>{{known}}</td><td>{{absent}}</td><td><strong class="att-pct">{{absenceRate}}</strong><div class="att-mini {{#if risk}}high{{/if}}" aria-hidden="true"><span style="width:{{barWidth}}%"></span></div></td><td>{{#if risk}}<span class="att-warn">需關注</span>{{else if emptySample}}—{{else if sampleInsufficient}}樣本不足{{else}}<span class="att-muted">未達提醒門檻</span>{{/if}}</td><td><a class="ws-action" href="{{drillUrl}}">{{> workspace/icon name="filter"}}篩選</a></td></tr>{{else}}<tr><td colspan="7" class="ws-empty">無符合條件的資料</td></tr>{{/each}}
+    </tbody></table></div>
+    <div class="att-body"><details><summary class="att-muted">補課與資料品質（次要統計）</summary><div class="att-legend mt-3"><div>學習完成率<span class="att-num">{{totals.learningRate}}</span></div><div>補償結案率<span class="att-num">{{totals.compensationRate}}</span></div><div>統計完整率<span class="att-num">{{totals.completenessRate}}</span></div></div><p class="att-note mt-3">學習完成包含有效出席及已完成補課；補償結案包含符合規則的補課或其他結案。沒有有效分母時顯示 —。</p></details></div>
+  </section>
+  <p class="att-note">提醒條件：缺課率 ≥ {{settings.threshold}}% 且至少 {{settings.minimum}} 堂有效課，或截至區間末日連續曠課 ≥ {{settings.streak}} 堂。提醒依學生與班級判斷，同一學生可能有多筆。</p>
+</div>
