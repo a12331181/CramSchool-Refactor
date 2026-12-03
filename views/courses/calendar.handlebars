@@ -2,9 +2,15 @@
 
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel course.courseNo course.name}}</p>
-<form method="get" class="ws-schedule-filters"><label>月份（空白為全部）<input type="month" name="month" value="{{month}}"></label>{{#if canViewHistory}}<label>課堂類型<select name="history"><option value="0" {{#unless history}}selected{{/unless}}>正式課堂</option><option value="1" {{#if history}}selected{{/if}}>舊日期紀錄（唯讀）</option></select></label>{{/if}}<button class="btn btn-primary">查詢</button></form>
-{{#if history}}<p>歷史紀錄唯讀。</p>{{/if}}<div class="table-responsive">
-  <table class="table table-bordered">
+<section class="ws-panel att-calendar-panel">
+  <form method="get" class="att-calendar-filter att-body" aria-label="課堂篩選">
+    <div class="att-cal-month"><label for="course-calendar-month">月份</label><input class="form-control" id="course-calendar-month" type="month" name="month" value="{{month}}" aria-describedby="course-calendar-hint"><small id="course-calendar-hint" class="att-muted">未選擇則顯示全部</small></div>
+    {{#if canViewHistory}}<div><label for="course-calendar-history">課堂類型</label><select class="form-select" id="course-calendar-history" name="history"><option value="0" {{#unless history}}selected{{/unless}}>正式課堂</option><option value="1" {{#if history}}selected{{/if}}>舊日期紀錄（唯讀）</option></select></div>{{/if}}
+    <div>{{> workspace/action-button label="查詢" icon="filter" primary=true submit=true}}</div>
+  </form>
+</section>
+{{#if history}}<p>歷史紀錄唯讀。</p>{{/if}}<section class="ws-panel"><div class="ws-panel-head"><h2>課堂列表</h2></div><div class="ws-scroll">
+  <table class="ws-table">
     <thead>
       <tr>
         <th scope="col">開始時間</th>
@@ -26,8 +32,8 @@
       {{/each}}
     </tbody>
   </table>
-</div>
+</div></section>
 
 {{> pagination ariaLabel="課程行事曆分頁"}}
-<a href="{{navBack @root "/cramschool/courses"}}">回課程列表</a>
+
 </div>
