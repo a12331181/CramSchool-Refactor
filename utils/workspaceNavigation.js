@@ -172,6 +172,16 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
       ? `${root.path}?billingMonth=${billingMonth}` : root.path
     trail.push({ href: existing?.path === root.path ? existing.href : returnUrl(nav, fallback), label: root.label })
   }
+  // 庫存明細與移轉從直接網址進入時也能回到正確的班級／教材。
+  // 路徑識別碼僅用於導覽；各頁面仍由 inventoryService 驗證存取權限。
+  if (page.tab === 'inventory') {
+    const match = /^\/cramschool\/inventory\/([1-9]\d*)\/([1-9]\d*)(\/transfer)?$/.exec(nav?.path || '')
+    if (match && id(match[1]) && id(match[2])) {
+      const coursePath = `/cramschool/inventory/${match[1]}`
+      trail.push({ href: coursePath, label: '班級教材庫存' })
+      if (match[3]) trail.push({ href: `${coursePath}/${match[2]}`, label: '教材異動紀錄' })
+    }
+  }
   const scope = nav?.path && targetScope(nav.path, admin)
   const parentPath = scope?.entity && ({
     'admin-courses': `/admin/courses/${scope.entity}/calendar`,

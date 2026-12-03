@@ -134,3 +134,22 @@ test('diary breadcrumb follows the actual entry and retains both pages through e
  assert.equal(page('school/diaries/detail',context(listPath+'/7')).breadcrumbs[1].href,'/cramschool/diaries')
  assert.equal(query(navigationUrl(navigationFor(courseRoot,false),'/cramschool/meetings/7')).get('navFrom'),null)
 })
+
+test('inventory breadcrumbs preserve hierarchy for direct and list-origin detail URLs', () => {
+  const base='/cramschool/inventory'
+  for(const admin of [true,false]) {
+    const user={isAdmin:admin}
+    for(const [view,suffix,labels] of [
+      ['courses','',['校務總覽','教材庫存']],
+      ['course','/16',['校務總覽','教材庫存','班級教材庫存']],
+      ['item','/16/2?page=2',['校務總覽','教材庫存','班級教材庫存','教材異動紀錄']],
+      ['transfer','/16/2/transfer',['校務總覽','教材庫存','班級教材庫存','教材異動紀錄','跨班教材移轉']]
+    ]) {
+      const url=base+suffix
+      const result=page('inventory/'+view,{user,workspaceNav:navigationFor(url,admin)})
+      assert.deepEqual(result.breadcrumbs.map(b=>b.label),labels)
+      if(labels.length>3) assert.equal(result.breadcrumbs[2].href,base+'/16')
+      if(labels.length>4) assert.equal(result.breadcrumbs[3].href,base+'/16/2')
+    }
+  }
+})
