@@ -8,7 +8,7 @@ const extraFeeService = require('../services/extraFeeService')
 const adminExtraFeeController = {
   getExtraFeeListPage: async (_req, res) => {
     const extrafees = await extraFeeService.getExtraFees()
-    return res.render('admin/extra-fees/index', { extrafees })
+    return res.render('admin/extra-fees/index', { extrafees: extrafees.map((fee, index) => ({ ...fee, rowNumber: index + 1 })) })
   },
 
   getCreateExtraFeePage: (_req, res) => {

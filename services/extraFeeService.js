@@ -5,7 +5,7 @@ const { ExtraFee } = require('../models')
 const { parseExtraFeePrice } = require('../utils/extraFeePrice')
 
 function getExtraFees() {
-  return ExtraFee.findAll({ raw: true })
+  return ExtraFee.findAll({ order: [['id', 'ASC']], raw: true })
 }
 
 function getExtraFeeDetails(extraFeeId) {
