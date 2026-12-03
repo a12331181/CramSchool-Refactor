@@ -63,3 +63,36 @@ test('optional safety stock treats zero as a real threshold, ignores disabled it
 test('low-stock reminders use current active classes/items, include equality and are admin-only',async()=>{
  const f=fixture(),calls=[];f.db.sequelize.query=async(sql,q)=>{calls.push(sql);assert.ok(q.transaction);return [sql.startsWith('SELECT COUNT')?[{total:1}]:[{id:1,CourseId:1,safetyStock:0,quantity:0}]]};const s=createInventoryService(f.db);assert.equal(await s.reminders(teacher),null);assert.equal(await s.reminders({...admin,sessionVersion:2}),null);assert.equal(calls.length,0);assert.equal((await s.reminders(admin)).total,1);assert.equal(calls.length,2);for(const sql of calls){assert.match(sql,/c\.isActive=1 AND i\.isActive=1/);assert.match(sql,/i\.safetyStock IS NOT NULL AND i\.quantity<=i\.safetyStock/)}assert.match(calls[1],/LIMIT 20/)
 })
+
+test('inventory scope matches overview and direct details for admin, owner and unrelated teacher',async()=>{
+ const f=fixture(),s=f.service
+ await s.create(admin,1,newItem());await s.create(admin,2,newItem())
+ assert.deepEqual((await s.courses(admin)).map(c=>c.id),[1,2,3])
+ assert.deepEqual((await s.courses(teacher)).map(c=>c.id),[1,3])
+ for(const actor of [admin,teacher]){
+  const visible=new Set((await s.courses(actor)).map(c=>c.id))
+  for(const id of [1,2,3])assert.equal(Boolean(await s.read(actor,id)),visible.has(id))
+ }
+ assert.equal((await s.read(admin,2,2)).canManage,true)
+ const own=await s.read(teacher,1,1)
+ assert.equal(own.canManage,false);assert.equal(own.movements.length,1);assert.equal(own.movements[0].canCorrect,false)
+ assert.equal(await s.read(teacher,2,2),null)
+ assert.equal(await s.read(admin,1,2),null)
+ assert.equal((await s.read(admin,3)).canManage,false)
+ assert.equal((await s.create(teacher,1,newItem())).code,'FORBIDDEN')
+ assert.equal(await s.transferOptions(teacher,1,1),null)
+})
+test('inventory authorization uses current database role, assignment and enabled session',async()=>{
+ const f=fixture(),s=f.service
+ // Role claimed in request never expands current database read scope.
+ assert.deepEqual((await s.courses({...teacher,isAdmin:true})).map(c=>c.id),[1,3])
+ assert.deepEqual(await s.courses({...teacher,sessionVersion:0}),[])
+ assert.equal(await s.read({...teacher,sessionVersion:2},1),null)
+ f.state.courses[0].TeacherId=3
+ assert.deepEqual((await s.courses(teacher)).map(c=>c.id),[3]);assert.equal(await s.read(teacher,1),null)
+ f.state.teachers.push({id:4,UserId:2})
+ assert.deepEqual(await s.courses(teacher),[]);assert.equal(await s.read(teacher,3),null)
+ f.state.teachers.pop()
+ f.state.users=f.state.users.map(u=>u.id===teacher.id?{...u,isActive:false}:u)
+ assert.deepEqual(await s.courses(teacher),[]);assert.equal(await s.read(teacher,3),null)
+})

@@ -1,4 +1,4 @@
-const {isEnabled,isEffectiveAdmin}=require('../utils/accountLifecycle')
+const {isEffectiveAdmin,sessionIdentity,matchesSessionIdentity}=require('../utils/accountLifecycle')
 const {lockScheduleWrites}=require('../utils/scheduleWriteLock')
 const {runWriteTransaction}=require('../utils/writeTransaction')
 const {isRequestKey,digestOrderedRequest}=require('../utils/writeRequest')
@@ -6,9 +6,11 @@ const {MAX,metadata,movement,correction,destination,transferBalances,safetyStock
 function createInventoryService(db,now=()=>new Date()){
  const {sequelize,User,Teacher,Course,CourseInventory,InventoryMovement,InventoryTransfer,AuditLog}=db
  async function scope(viewer,transaction){
-  if(!isEnabled(viewer))return null
-  const user=await User.findByPk(viewer.id,{transaction,raw:true})
-  if(!isEnabled(user)||!Number.isInteger(viewer.sessionVersion)||user.sessionVersion!==viewer.sessionVersion)return null
+  // 單一讀取授權：總覽、班級、異動明細、移轉選項均使用目前資料庫身分。
+  const identity=sessionIdentity(viewer)
+  if(!identity)return null
+  const user=await User.findByPk(identity.id,{transaction,raw:true})
+  if(!matchesSessionIdentity(user,identity))return null
   if(isEffectiveAdmin(user))return {admin:true,where:{}}
   const teachers=await Teacher.findAll({where:{UserId:user.id},attributes:['id'],limit:2,raw:true,transaction})
   return teachers.length===1?{admin:false,where:{TeacherId:teachers[0].id}}:null
