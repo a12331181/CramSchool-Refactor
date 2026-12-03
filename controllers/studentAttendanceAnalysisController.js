@@ -2,7 +2,7 @@ const { getTaipeiDate,getTaipeiMonthRange }=require('../utils/date')
 const { readPositiveId }=require('../utils/formNumbers')
 const { sendPageError }=require('../utils/pageError')
 const { analysisService, periodRange }=require('../services/studentAttendanceAnalysisService')
-const { groupSummary, DEFAULT_ALERTS }=require('../services/studentAttendanceAnalysisRules')
+const { DEFAULT_ALERTS }=require('../services/studentAttendanceAnalysisRules')
 const { attendanceCsv }=require('../utils/attendanceCsv')
 const rateKeys=['absenceRate','learningRate','compensationRate','completenessRate','presentRate','excusedRate','unexcusedRate']
 const display=s=>({...s,...Object.fromEntries(rateKeys.map(k=>[k,s[k]==null?'—':s[k].toFixed(1)+'%']))})
@@ -21,6 +21,6 @@ async function report(req,res){
   if((filters.studentId&&!students.some(s=>s.id===filters.studentId))||(filters.courseId&&!courses.some(c=>c.id===filters.courseId)))return sendPageError(res,404)
   if(format==='csv'){res.set('Content-Type','text/csv; charset=utf-8');res.attachment(`student-attendance-${month}.csv`);res.set('Content-Type','text/csv; charset=utf-8');return res.send(attendanceCsv(data,{...filters,...settings}))}
   const exportLink=f=>'/cramschool/student-attendance-analysis?'+new URLSearchParams({month,...filters,...settings,...(start&&{start,end}),format:f})
-  return res.render('school/student-attendance-analysis',{workspaceTitle:'學生出缺勤分析',activeNav:'student-analysis',csvUrl:exportLink('csv'),printUrl:exportLink('print'),htmlUrl:exportLink('html'),printView:format==='print',month,...filters,students,courses,...data,totals:display(data.totals),alerts:data.alerts.map(display),trend:data.trend.map(display),settings,start,end,courseTotals:groupSummary(data.rows,'courseId','courseName').map(display),studentTotals:groupSummary(data.rows,'studentId','studentName').map(display)})
+  return res.render('school/student-attendance-analysis',{workspaceTitle:'學生出缺勤分析',activeNav:'student-analysis',csvUrl:exportLink('csv'),printUrl:exportLink('print'),htmlUrl:exportLink('html'),printView:format==='print',month,...filters,students,courses,...data,totals:display(data.totals),alerts:data.alerts.map(display),trend:data.trend.map(display),settings,start,end,courseTotals:data.courseTotals.map(display),studentTotals:data.studentTotals.map(display)})
 }
 module.exports={report,display}

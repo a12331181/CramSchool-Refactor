@@ -1,5 +1,6 @@
 const { getTaipeiMonthRange, getTaipeiDate, isTaipeiDateKey, parseTaipeiDateTime } = require('../utils/date')
-const { buildRows, summarize, attendanceAlerts, groupSummary, key, DEFAULT_ALERTS } = require('./studentAttendanceAnalysisRules')
+const { buildRows, attendanceAlerts, key, DEFAULT_ALERTS } = require('./studentAttendanceAnalysisRules')
+const { buildDashboard } = require('./attendanceDashboard')
 const { loadSessionGrantRows } = require('./sessionEnrollmentGrantRules')
 function periodRange(month, start, end) {
   const r = getTaipeiMonthRange(month)
@@ -54,8 +55,7 @@ function createAnalysisService(models, Op, now = () => new Date()) {
       history = history.map(r => ({ ...r, studentName: names.get(r.studentId) || `#${r.studentId}`, courseName: courseNames.get(r.courseId) || `#${r.courseId}` }))
       const rows = history.filter(r => r.day >= period.start && r.day < period.end)
       const alerts = attendanceAlerts(rows, { history, settings })
-      const trend = groupSummary(rows.map(r => ({ ...r, monthKey: r.day.slice(0, 7) })), 'monthKey', 'monthKey').sort((a,b) => a.name.localeCompare(b.name))
-      return { month, periodStart: period.start, periodEnd: getTaipeiDate(new Date(period.endAt.getTime() - 86400000)), rows, totals: summarize(rows), alerts, trend }
+      return buildDashboard(rows, alerts, {month, periodStart: period.start, periodEnd: getTaipeiDate(new Date(period.endAt.getTime() - 86400000))})
     })
   }
   return { report }
