@@ -1,4 +1,33 @@
-{{> workspace/page-heading}}
-<div class="ws-content"><p><a href="/cramschool/inventory">返回班級清單</a> · {{referenceLabel course.courseNo course.name}}</p>
-{{#if canManage}}<form class="ws-form mb-4" method="POST" action="/cramschool/inventory/{{course.id}}"><h2>新增教材</h2><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>名稱<input class="form-control" name="name" maxlength="120" required></label><label>單位<input class="form-control" name="unit" maxlength="40" required></label><label>初始庫存（整數）<input class="form-control" type="number" name="quantity" min="0" max="2147483647" step="1" value="0" required></label><label>安全庫存（選填；空白不提醒）<input class="form-control" type="number" name="safetyStock" min="0" max="2147483647" step="1"></label><label>原因<input class="form-control" name="reason" maxlength="255" required></label><button class="btn btn-primary">新增教材</button></form>{{else}}<p>唯讀模式。</p>{{/if}}
-<div class="table-responsive"><table class="table ws-mobile-cards"><thead><tr><th>教材</th><th>單位</th><th>餘額</th><th>安全庫存</th><th>狀態</th><th>操作</th></tr></thead><tbody>{{#each items}}<tr><th scope="row" data-label="教材">{{name}}</th><td data-label="單位">{{unit}}</td><td data-label="餘額">{{quantity}}{{#if low}} <span class="text-danger">低庫存</span>{{/if}}</td><td data-label="安全庫存">{{#if thresholdSet}}{{safetyStock}}{{else}}未設定{{/if}}</td><td data-label="狀態">{{#if isActive}}啟用{{else}}停用{{/if}}</td><td data-label="操作"><a href="/cramschool/inventory/{{CourseId}}/{{id}}">明細與異動紀錄</a></td></tr>{{else}}<tr><td colspan="6">尚無教材。</td></tr>{{/each}}</tbody></table></div></div>
+{{#> workspace/page-heading}}
+  {{#if canManage}}<button type="button" class="ws-btn ws-control ws-primary" data-inventory-create-toggle aria-expanded="false" aria-controls="inventory-create-panel">{{> workspace/icon name="plus"}}<span>新增教材</span></button>{{/if}}
+{{/workspace/page-heading}}
+<div class="ws-content inv-page">
+  <div class="inv-context"><strong>{{referenceLabel course.courseNo course.name}}</strong>{{#if course.isActive}}<span class="ws-status">開課中</span>{{else}}<span>已關閉</span>{{/if}}{{#unless canManage}}<span>唯讀模式</span>{{/unless}}</div>
+  {{#if canManage}}
+  <section class="ws-panel inv-panel" id="inventory-create-panel" hidden>
+    <header class="ws-panel-head"><h2>新增教材</h2></header>
+    <form class="ws-form" method="POST" action="/cramschool/inventory/{{course.id}}">
+      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+      <div class="inv-fields">
+        <div><label for="inventory-name">名稱</label><input id="inventory-name" class="form-control" name="name" maxlength="120" required></div>
+        <div><label for="inventory-unit">單位</label><input id="inventory-unit" class="form-control" name="unit" maxlength="40" required></div>
+        <div><label for="inventory-quantity">初始庫存（整數）</label><input id="inventory-quantity" class="form-control" type="number" name="quantity" min="0" max="2147483647" step="1" value="0" required></div>
+        <div><label for="inventory-safety">安全庫存（選填）</label><input id="inventory-safety" class="form-control" type="number" name="safetyStock" min="0" max="2147483647" step="1"></div>
+        <p class="inv-note full">安全庫存空白表示不提醒；0 為零庫存提醒。</p>
+        <div class="full"><label for="inventory-reason">原因</label><input id="inventory-reason" class="form-control" name="reason" maxlength="255" required></div>
+      </div>
+      <div class="ws-form-actions"><button type="button" class="ws-btn ws-control" data-inventory-create-cancel>取消</button>{{> workspace/action-button label="新增教材" icon="plus" primary=true submit=true}}</div>
+    </form>
+  </section>
+  {{/if}}
+  <section class="ws-panel">
+    <header class="ws-panel-head"><h2>教材清單</h2><span class="inv-note">共 {{items.length}} 項教材</span></header>
+    <div class="table-responsive"><table class="table ws-mobile-cards inv-table">
+      <thead><tr><th scope="col">教材</th><th scope="col">單位</th><th scope="col">目前庫存</th><th scope="col">安全庫存</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
+      <tbody>{{#each items}}
+        <tr><th scope="row" data-label="教材">{{name}}</th><td data-label="單位">{{unit}}</td><td data-label="目前庫存">{{quantity}}{{#if low}} <span class="ws-status inv-warn">低庫存</span>{{/if}}</td><td data-label="安全庫存">{{#if thresholdSet}}{{safetyStock}}{{else}}未設定{{/if}}</td><td data-label="狀態">{{#if isActive}}<span class="ws-status">啟用</span>{{else}}停用{{/if}}</td><td class="ws-cell-actions" data-label="操作"><a class="ws-action" href="{{navHref @root "/cramschool/inventory/" CourseId "/" id}}">{{> workspace/icon name="journal"}}明細與異動紀錄</a></td></tr>
+        {{else}}<tr><td colspan="6">尚無教材。</td></tr>{{/each}}</tbody>
+    </table></div>
+  </section>
+</div>
+<script defer src="/assets/workspace/inventory.js"></script>
