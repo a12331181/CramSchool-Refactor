@@ -13,9 +13,9 @@ test('missing, out of order, duplicate and cross-midnight never infer work or ab
     const r=analyzeEvents(events,day); assert.equal(r.complete,false); assert.equal(r.durationMs,null); assert.deepEqual(r.intervals,[])
   }
 })
-function fixture({ enabled=true, version=1, status=1, prior=null, events=[], owner=2, shift=null }={}) {
+function fixture({ enabled=true, version=1, status=1, prior=null, events=[], owner=2, shift=null, policies=[{effectiveOn:day,mode:'fixed'}] }={}) {
   const writes=[], tx={LOCK:{UPDATE:'UPDATE'},commit:async()=>writes.push('commit'),rollback:async()=>writes.push('rollback')}
-  const service=createTeacherClockService({now:()=>new Date('2026-12-01T06:10:00Z'),sequelize:{transaction:async()=>tx,query:async()=>[[{id:1}]]},User:{findByPk:async()=>({isActive:enabled,sessionVersion:version})},Teacher:{findOne:async()=>({id:3,status}),findByPk:async()=>({id:3,UserId:owner})},TeacherClockEvent:{findOne:async()=>prior,findAll:async()=>events,create:async(v,o)=>{assert.equal(o.transaction,tx);writes.push(v);return{id:9}}},TeacherShift:{findOne:async()=>shift}})
+  const service=createTeacherClockService({now:()=>new Date('2026-12-01T06:10:00Z'),sequelize:{transaction:async()=>tx,query:async()=>[[{id:1}]]},User:{findByPk:async()=>({isActive:enabled,sessionVersion:version})},Teacher:{findOne:async()=>({id:3,status}),findByPk:async()=>({id:3,UserId:owner,status})},TeacherClockEvent:{findOne:async()=>prior,findAll:async()=>events,create:async(v,o)=>{assert.equal(o.transaction,tx);writes.push(v);return{id:9}}},TeacherShift:{findOne:async()=>shift},TeacherWorkPolicy:{findAll:async()=>policies}})
   return {writes,service,run:overrides=>service.clock({actor:{id:2,sessionVersion:1},kind:'clock_in',requestKey:'01234567-1234-4123-8123-0123456789ab',...overrides})}
 }
 test('server timestamp, no shift flag, invalid sequence still saved', async()=>{
@@ -30,4 +30,12 @@ test('disabled, stale, nonactive and malformed key fail closed',async()=>{
 })
 test('only own or active admin may read; outside planned shift retained',async()=>{
   const f=fixture({owner:4,shift:{segments:[{start:900,end:1000,breaks:[]}]}});assert.equal(await f.service.list(3,day,{id:2,isActive:true}),null);assert.ok(await f.service.list(3,day,{id:2,isActive:true,isAdmin:true}));assert.ok((await f.run()).flags.includes('OUTSIDE_SHIFT'))
+})
+
+test('both clock URLs share the same policy gate; historical records remain readable',async()=>{
+  for(const policies of [[],[{effectiveOn:'2026-12-02',mode:'fixed'}],[{effectiveOn:day,mode:'teaching_only'}]]) {
+    const f=fixture({owner:2,policies});assert.equal((await f.run()).code,'CLOCK_POLICY_REQUIRED');assert.deepEqual(f.writes,['rollback']);assert.equal((await f.service.list(3,day,{id:2,isActive:true})).canClock,false)
+  }
+  const f=fixture({owner:2,policies:[{effectiveOn:day,mode:'flexible'},{effectiveOn:'2026-12-02',mode:'teaching_only'}]});assert.equal((await f.service.list(3,day,{id:2,isActive:true})).canClock,true);assert.equal((await f.run()).ok,true)
+  const replay=fixture({policies:[],prior:{id:5,kind:'clock_in',workDate:day}});assert.equal((await replay.run()).replay,true)
 })

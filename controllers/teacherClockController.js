@@ -20,7 +20,7 @@ async function show(req, res, id, admin) {
   const pending = corrected.corrections.some(c => c.status === 'pending')
   const page=admin?requestPage(req.query.requestPage):null
   return res.render('teachers/work-clock', {requestPage:page,requestReturn:requestReturn('correction',String(page))??'/admin/hr/requests?kind=correction',employeeTab:'clock', ...data, base, day, today, admin, corrected, canAdminReview:admin&&!corrected.isOwner&&day<today,reviewNextDay:admin&&!corrected.isOwner&&day===today&&pending, selfReviewBlocked:admin&&corrected.isOwner, canCorrect: day < today && !pending && (!admin||!corrected.isOwner), basis: corrected.basis, proposal: proposalText(corrected.events),
-    correctionRows: corrected.corrections.map(c => ({ ...c, proposalText: proposalText(c.proposedEvents), pending: c.status === 'pending' })), effectiveMinutes: corrected.analysis.complete ? Math.floor(corrected.analysis.durationMs / 60000) : null, workspaceTitle: '教師打卡紀錄', activeNav: admin ? 'admin-teachers' : 'work-clock', canClock: !admin && day === today && data.teacher.status === 1,
+    correctionRows: corrected.corrections.map(c => ({ ...c, proposalText: proposalText(c.proposedEvents), pending: c.status === 'pending' })), effectiveMinutes: corrected.analysis.complete ? Math.floor(corrected.analysis.durationMs / 60000) : null, workspaceTitle: '教師打卡紀錄', activeNav: admin ? 'admin-teachers' : 'work-clock', canClock: !admin && data.canClock, clockPolicyBlocked: !admin && day === today && data.teacher.status === 1 && !data.canClock,
     actions: TYPES.map(kind => ({ kind, label: LABELS[kind], key: randomUUID() })), events: data.events.map(e => ({ ...e, label: LABELS[e.kind], time: preciseTime(e.occurredAt), flagText: (e.flags ?? []).map(f => ({ INVALID_SEQUENCE:'事件順序異常', NO_PLANNED_SHIFT:'無預定班次', OUTSIDE_SHIFT:'超出預定班次' })[f] ?? f).join('、') })),
     minutes: data.analysis.complete ? Math.floor(data.analysis.durationMs / 60000) : null })
 }
@@ -30,8 +30,9 @@ async function ownList(req, res) {
   return show(req, res, teacher.id, false)
 }
 async function adminList(req, res) { return show(req, res, readPositiveId(req.params.teacherId), true) }
-async function clock(req, res, quick = false) {
-  const result = await service.clock({ actor: { id: req.user.id, sessionVersion: req.user.sessionVersion }, kind: req.body?.kind, requestKey: req.body?.requestKey, quick })
+async function clock(req, res) {
+  const result = await service.clock({ actor: { id: req.user.id, sessionVersion: req.user.sessionVersion }, kind: req.body?.kind, requestKey: req.body?.requestKey })
+  if (result.code === 'CLOCK_POLICY_REQUIRED') return sendPageError(res, 403, '目前工作制度不允許打卡；僅授課教師請使用實際工作時間確認，未設定工作制度者請聯絡管理員。')
   if (!result.ok) return sendPageError(res, result.code === 'FORBIDDEN' ? 403 : 409, '無法打卡，請重新整理後核對。')
   req.flash('success_messages', result.replay ? '此打卡已保存。' : '已保存伺服器時間；異常事件仍保留待核對。')
   return res.redirect(303, `/cramschool/teachers/work-clock?day=${result.day}`)
@@ -45,4 +46,4 @@ async function correct(req,res,admin,review=false) {
   req.flash('success_messages','已保存更正及稽核紀錄。')
   return res.redirect(303,(admin&&review&&requestReturn('correction',body.requestPage))||`${admin?`/admin/teachers/${teacher.id}/work-clock`:'/cramschool/teachers/work-clock'}?day=${input.day}`)
 }
-module.exports = { ownList, adminList, clock: (req,res) => clock(req,res), quickClock: (req,res) => clock(req,res,true), ownCorrection:(req,res)=>correct(req,res,false), adminCorrection:(req,res)=>correct(req,res,true), reviewCorrection:(req,res)=>correct(req,res,true,true) }
+module.exports = { ownList, adminList, clock, quickClock: clock, ownCorrection:(req,res)=>correct(req,res,false), adminCorrection:(req,res)=>correct(req,res,true), reviewCorrection:(req,res)=>correct(req,res,true,true) }

@@ -8,6 +8,7 @@ function effectivePolicy(policies, day) {
   if (!validDate(day)) return null
   return policies.reduce((current, policy) => validDate(policy.effectiveOn) && policy.effectiveOn <= day && (!current || policy.effectiveOn > current.effectiveOn) ? policy : current, null)
 }
+const permitsClock = (policies, day) => [MODES.FIXED, MODES.FLEXIBLE].includes(effectivePolicy(policies, day)?.mode)
 function validatePolicy(input, today, latest) {
   if (!validDate(today) || !validDate(input?.effectiveOn) || !Object.values(MODES).includes(input.mode) ||
       !validTolerance(input.lateTolerance) || !validTolerance(input.earlyTolerance)) return 'INVALID_POLICY'
@@ -15,4 +16,4 @@ function validatePolicy(input, today, latest) {
   if (input.effectiveOn < today || (latest && (input.effectiveOn <= today || input.effectiveOn <= latest.effectiveOn))) return 'POLICY_DATE_CONFLICT'
   return null
 }
-module.exports = { validId, validDate, validTolerance, effectivePolicy, validatePolicy }
+module.exports = { validId, validDate, validTolerance, effectivePolicy, permitsClock, validatePolicy }

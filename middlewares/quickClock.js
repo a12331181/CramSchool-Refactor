@@ -1,8 +1,7 @@
 const { randomUUID } = require('node:crypto')
 const { isEnabled } = require('../utils/accountLifecycle')
-const { effectivePolicy } = require('../utils/workPolicy')
+const { permitsClock } = require('../utils/workPolicy')
 const { getTaipeiDate } = require('../utils/date')
-const { MODES } = require('../constants/workPolicy')
 const { TYPES, LABELS } = require('../utils/teacherClock')
 const { wantsHtmlPage } = require('../utils/pageError')
 const STATUS = require('../constants/teacherStatus')
@@ -12,7 +11,7 @@ function createQuickClock({ Teacher, TeacherWorkPolicy, today = getTaipeiDate, k
     const teacher = await Teacher.findOne({ where: { UserId: req.user.id }, attributes: ['id','status'], raw: true })
     if (teacher?.status === STATUS.ACTIVE) {
       const policies = await TeacherWorkPolicy.findAll({ where: { TeacherId: teacher.id }, attributes: ['mode','effectiveOn'], raw: true })
-      if ([MODES.FIXED, MODES.FLEXIBLE].includes(effectivePolicy(policies, today())?.mode)) {
+      if (permitsClock(policies, today())) {
         res.locals.quickClock = TYPES.map(kind => ({ kind, label: LABELS[kind], key: key() }))
       }
     }

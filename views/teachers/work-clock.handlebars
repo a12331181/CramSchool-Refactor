@@ -5,6 +5,7 @@
   <p>伺服器記錄實際時間，不限制地點。缺卡、跨日或順序異常需核對，不直接判定缺勤或扣薪。</p>
   <form method="get" action="{{base}}" class="ws-form">{{#if requestPage}}<input type="hidden" name="requestPage" value="{{requestPage}}">{{/if}}<label for="clock-day">日期</label><input id="clock-day" class="form-control" type="date" name="day" value="{{day}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
   {{#if canClock}}<div class="d-flex flex-wrap gap-2">{{#each actions}}<form method="post" action="{{@root.base}}"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="requestKey" value="{{key}}">{{> workspace/action-button label=label primary=true submit=true}}</form>{{/each}}</div>{{/if}}
+  {{#if clockPolicyBlocked}}<p class="alert alert-info">目前工作制度不允許打卡。僅授課教師請使用 <a href="/employee/actual-work?day={{day}}">實際工作時間確認</a>；尚未設定工作制度者請聯絡管理員。</p>{{/if}}
   <p class="mt-3">{{#if analysis.complete}}當日完整配對時間：{{minutes}} 分鐘（非薪資核定）{{else}}尚無完整配對，待核對。{{/if}}</p>
   <div class="table-responsive"><table class="table"><thead><tr><th>實際時間（台北）</th><th>事件</th><th>提示</th></tr></thead><tbody>{{#each events}}<tr><td>{{time}}</td><td>{{label}}</td><td>{{flagText}}</td></tr>{{else}}<tr><td colspan="3">沒有打卡紀錄；不代表缺勤。</td></tr>{{/each}}</tbody></table></div>
   <h2 class="h5 mt-4">補登及更正</h2>

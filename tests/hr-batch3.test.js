@@ -15,14 +15,14 @@ test('header clock actions are owner-scoped and effective-policy gated',async()=
  }
  const c=createQuickClock({Teacher:{findOne:()=>assert.fail('disabled user read')}});await c(req({id:4,isActive:false}),res(),()=>{})
 })
-test('quick clock POST rechecks current policy inside transaction and preserves legacy clock semantics',async()=>{
+test('both clock endpoints recheck current policy inside transaction',async()=>{
  const writes=[],tx={LOCK:{UPDATE:'UPDATE'},commit:async()=>writes.push('commit'),rollback:async()=>writes.push('rollback')}
  let mode='teaching_only'
  const s=createTeacherClockService({now:()=>new Date('2026-12-04T06:00:00Z'),sequelize:{transaction:async()=>tx,query:async()=>[[{id:1}]]},User:{findByPk:async()=>({isActive:true,sessionVersion:1})},Teacher:{findOne:async()=>({id:3,status:1})},TeacherClockEvent:{findOne:async()=>null,findAll:async()=>[],create:async row=>(writes.push(row),{id:1})},TeacherShift:{findOne:async()=>null},TeacherWorkPolicy:{findAll:async q=>(assert.equal(q.transaction,tx),assert.deepEqual(q.where,{TeacherId:3}),[{effectiveOn:'2026-12-01',mode}])}})
  const input={actor:{id:4,sessionVersion:1},kind:'clock_in',requestKey:'01234567-1234-4123-8123-0123456789ab'}
- assert.equal((await s.clock({...input,quick:true})).code,'FORBIDDEN');assert.deepEqual(writes,['rollback'])
+ assert.equal((await s.clock({...input,quick:true})).code,'CLOCK_POLICY_REQUIRED');assert.deepEqual(writes,['rollback'])
  mode='flexible';assert.equal((await s.clock({...input,quick:true})).ok,true);assert.equal(writes[1].TeacherId,3)
- mode='teaching_only';assert.equal((await s.clock(input)).ok,true)
+ mode='teaching_only';assert.equal((await s.clock(input)).code,'CLOCK_POLICY_REQUIRED')
 })
 function scheduleFixture(){
  const seen=[],Op={between:Symbol(),lte:Symbol(),lt:Symbol(),gt:Symbol()}
