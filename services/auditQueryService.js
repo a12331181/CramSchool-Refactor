@@ -16,11 +16,11 @@ const modules = {
   User:['帳號管理',{isActive:'啟用狀態',isAdmin:'管理員權限',sessionVersion:'工作階段版本'}], Teacher:['教師管理',{status:'狀態',UserId:'帳號 ID',isActive:'啟用狀態',sessionVersion:'工作階段版本'}],
   ExpenseTemplate:['固定支出',{name:'名稱',amount:'金額',isActive:'啟用狀態',effectiveMonth:'生效月份'}], ExpenseObligation:['營運支出',{name:'名稱',amount:'金額',billingMonth:'支出月份',status:'狀態',dueOn:'到期日'}],
   TuitionBill:['學費帳單',{status:'狀態',amount:'金額',totalAmount:'總金額',billingMonth:'帳單月份',paidAmount:'已付款',remainingAmount:'未付餘額',receivedAmount:'收款金額',paymentId:'收款 ID',paidOn:'付款日期',refundAmount:'退款金額'}], TuitionPaymentGroup:['合併收款',{amount:'金額',status:'狀態'}],
-  PayrollStatement:['教師薪資',{amount:'金額',status:'狀態',salaryMonth:'薪資月份',version:'版本'}],
+  PayrollStatement:['教師薪資',{amount:'金額',status:'狀態',salaryMonth:'薪資月份',version:'版本',publicationStatus:'公布狀態'}],
   TeacherClockCorrection:['打卡更正',{status:'狀態'}], ShiftTemplate:['排班設定',{status:'狀態',isActive:'啟用狀態'}],TeacherShift:['教師排班',{status:'狀態',startAt:'開始時間',endAt:'結束時間'}],
   TeacherAttendanceReview:['出勤核對',{status:'狀態',month:'月份'}], TeacherLeaveRequest:['教師請假',{status:'狀態',startAt:'開始時間',endAt:'結束時間'}], TeacherLeaveType:['假別設定',{name:'名稱',isActive:'啟用狀態'}], TeacherWorkPolicy:['教師工作制度',{status:'狀態',effectiveMonth:'生效月份'}], SessionEnrollmentGrant:['課堂資格',{status:'狀態',CalendarId:'課堂 ID'}]
 }
-const actions = {create:'新增',update:'修改',delete:'刪除',configure:'設定',verify:'核對',revoke:'撤銷',transfer_out:'移轉出庫',transfer_in:'移轉入庫',role_change:'角色異動',activation_change:'啟停異動',employment_change:'人事異動',password_reset:'密碼重設',password_reset_issue:'建立密碼重設',password_reset_revoke:'撤銷密碼重設'}
+const actions = {create:'新增',update:'修改',delete:'刪除',configure:'設定',verify:'核對',publish:'公布',revoke:'撤銷',transfer_out:'移轉出庫',transfer_in:'移轉入庫',role_change:'角色異動',activation_change:'啟停異動',employment_change:'人事異動',password_reset:'密碼重設',password_reset_issue:'建立密碼重設',password_reset_revoke:'撤銷密碼重設'}
 const own = (obj,key) => Object.hasOwn(obj,key)
 const definition = type => own(modules,type) ? modules[type] : [type,{}]
 const actionLabel = value => own(actions,value) ? actions[value] : value
@@ -39,6 +39,7 @@ function parseFilters(query={}) {
 }
 function safeValue(key,value,people) {
   if(value===null||value===undefined) return '—'
+  if(key==='publicationStatus'){const states={legacy:'舊版沿用',pending:'待公布',published:'已公布'};return typeof value==='string'&&own(states,value)?states[value]:'狀態待核對'}
   if(key==='organizerId'&&Number.isSafeInteger(value)) return people.get(value)||`帳號 #${value}`
   if(key==='participants'&&Array.isArray(value)) return value.filter(Number.isSafeInteger).map(id=>people.get(id)||`帳號 #${id}`).join('、')||'未指定'
   if(key==='attachmentNames'&&Array.isArray(value)) return value.filter(f=>f && Number.isSafeInteger(f.id)&&typeof f.name==='string').map(f=>`${f.name.slice(0,180)} (#${f.id})`).join('、')||'無'
