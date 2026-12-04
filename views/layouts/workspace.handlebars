@@ -8,7 +8,8 @@
   <a class="ws-skip" href="#workspace-main">跳到主要內容</a>
   <div class="ws-frame">
     <aside class="ws-sidebar">
-      <a class="ws-brand" href="/cramschool"><span class="ws-mark">{{> workspace/icon name="abacus"}}</span>補習班管理系統</a>
+      <a class="ws-brand" href="/cramschool"><span class="ws-mark">{{> workspace/icon name="abacus"}}</span><span class="ws-brand-name">補習班管理系統</span></a>
+      <div class="ws-nav-toolbar"><span>功能導覽</span><button type="button" class="ws-collapse-toggle" data-nav-collapse aria-expanded="true" aria-label="收合側邊欄" title="收合側邊欄">{{> workspace/icon name="menu"}}</button></div>
       {{> workspace/navigation @root activeNav=page.tab}}
     </aside>
     <div class="ws-canvas">
@@ -18,7 +19,7 @@
           <div class="ws-mobile-panel">{{> workspace/navigation @root activeNav=page.tab}}</div>
         </details>
         {{> workspace/breadcrumbs items=page.breadcrumbs}}
-        <a class="ws-user" href="/users/{{@root.user.id}}" aria-label="{{@root.user.name}}的個人資料"><span class="ws-user-dot">{{initial @root.user.name}}</span><span>{{@root.user.name}}</span></a>
+        <details class="ws-user-menu"><summary class="ws-user" aria-label="個人選單"><span class="ws-user-dot">{{initial @root.user.name}}</span><span class="ws-user-name">{{@root.user.name}}</span>{{> workspace/icon name="chevron"}}</summary><div class="ws-user-menu-panel"><a href="/users/{{@root.user.id}}">{{> workspace/icon name="id"}}個人資料</a><a href="/users/{{@root.user.id}}/edit">{{> workspace/icon name="edit"}}編輯個人資料</a><form action="/logout" method="post"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit">{{> workspace/icon name="logout"}}登出</button></form></div></details>
       </header>
       <main id="workspace-main" class="ws-main" tabindex="-1">
         {{> workspace/messages @root}}
