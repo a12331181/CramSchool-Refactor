@@ -29,10 +29,10 @@ const lists = [
   ['/cramschool/attend', 'attendance', '課程點名', ['page']],
   ['/admin/announcements', 'admin-announcements', '公告管理', ['page']],
   ['/cramschool/meetings', 'meetings', '會議紀錄', ['page']],
-  ['/cramschool/diaries', 'diaries', '教師日誌總覽', ['page','q','status']],
+  ['/cramschool/diaries', 'diaries', '教師日誌總覽入口', ['page','q','status']],
   [/^\/admin\/courses\/([1-9]\d*)\/calendar$/, 'admin-courses', '課程行事曆', ['page', 'month', 'history']],
   [/^\/cramschool\/attend\/courses\/([1-9]\d*)\/sessions$/, 'attendance', '課堂點名', ['page', 'month', 'status']],
-  [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '課程教師日誌', ['page']]
+  [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '教師日誌列表', ['page']]
 ]
 const navRoots = {
   'admin-audit': { path: '/admin/audit-logs', label: '操作紀錄', admin: true }, ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),

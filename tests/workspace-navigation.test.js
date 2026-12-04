@@ -115,13 +115,13 @@ test('diary breadcrumb follows the actual entry and retains both pages through e
  assert.equal(query(list).get('navFrom'),courseRoot)
  const context=url=>({user:{isAdmin:false},workspaceNav:navigationFor(url,false)})
  const listCrumbs=page('school/diaries/course-list',context(list)).breadcrumbs
- assert.deepEqual(listCrumbs.map(x=>x.label),['校務總覽','課程列表','課程教師日誌'])
+ assert.deepEqual(listCrumbs.map(x=>x.label),['校務總覽','課程列表','教師日誌列表'])
  assert.equal(listCrumbs[1].href,courseRoot)
  const next=paginationUrl(navigationFor(list,false),listPath+'?page=3')
  assert.equal(query(next).get('navFrom'),courseRoot)
  const edit=navigationUrl(navigationFor(list,false),listPath+'/7/edit')
  const crumbs=page('school/diaries/edit',context(edit)).breadcrumbs
- assert.deepEqual(crumbs.map(x=>x.label),['校務總覽','課程列表','課程教師日誌','修改教師日誌'])
+ assert.deepEqual(crumbs.map(x=>x.label),['校務總覽','課程列表','教師日誌列表','修改教師日誌'])
  assert.equal(crumbs[1].href,courseRoot)
  assert.equal(query(crumbs[2].href).get('page'),'2')
  assert.equal(query(crumbs[2].href).get('navFrom'),courseRoot)
@@ -129,7 +129,7 @@ test('diary breadcrumb follows the actual entry and retains both pages through e
  assert.equal(returnUrl(navigationFor(form,false,'POST'),listPath),crumbs[2].href)
  const overview='/cramschool/diaries?page=2&q=Lee&status=active'
  const fromOverview=navigationUrl(navigationFor(overview,false),listPath)
- assert.deepEqual(page('school/diaries/course-list',context(fromOverview)).breadcrumbs.map(x=>x.label),['校務總覽','教師日誌總覽','課程教師日誌'])
+ assert.deepEqual(page('school/diaries/course-list',context(fromOverview)).breadcrumbs.map(x=>x.label),['校務總覽','教師日誌總覽入口','教師日誌列表'])
  assert.equal(page('school/diaries/course-list',context(fromOverview)).breadcrumbs[1].href,overview)
  assert.equal(page('school/diaries/detail',context(listPath+'/7')).breadcrumbs[1].href,'/cramschool/diaries')
  assert.equal(query(navigationUrl(navigationFor(courseRoot,false),'/cramschool/meetings/7')).get('navFrom'),null)
@@ -151,5 +151,27 @@ test('inventory breadcrumbs preserve hierarchy for direct and list-origin detail
       if(labels.length>3) assert.equal(result.breadcrumbs[2].href,base+'/16')
       if(labels.length>4) assert.equal(result.breadcrumbs[3].href,base+'/16/2')
     }
+  }
+})
+
+test('profile cancellation returns to the viewed profile and preserves teacher directory context', () => {
+  const root = '/cramschool/teachers?page=3'
+  const edit = '/users/28/edit?navFrom=' + encodeURIComponent(root)
+  const target = helpers.navHref({ workspaceNav: navigationFor(edit, false) }, '/users/', 28, {})
+  assert.equal(new URL(target, 'https://example.invalid').pathname, '/users/28')
+  assert.equal(query(target).get('navFrom'), root)
+  const fs = require('node:fs')
+  const template = fs.readFileSync(require('node:path').join(__dirname, '../views/account/edit-profile.handlebars'), 'utf8')
+  assert.match(template, /<div class="ws-form-actions">\s*\{\{> workspace\/action-button label="更新個人資料" primary=true submit=true\}\}\s*\{\{> workspace\/action-link href=\(navHref @root "\/users\/" profile.id\) label="取消"\}\}\s*<\/div>\s*<\/form>/)
+  assert.doesNotMatch(template, /回個人資料/)
+})
+
+test('diary directory and per-course listing share the approved names including pagination', () => {
+  const ctx = url => ({ user: { isAdmin: false }, workspaceNav: navigationFor(url, false) })
+  assert.equal(page('school/diaries/index', ctx('/cramschool/diaries')).title, '教師日誌總覽入口')
+  assert.equal(page('school/diaries/course-list', ctx('/cramschool/courses/1/diaries')).title, '教師日誌列表')
+  const fs = require('node:fs'), path = require('node:path')
+  for (const [view, label] of [['index', '教師日誌總覽入口'], ['course-list', '教師日誌列表']]) {
+    assert.ok(fs.readFileSync(path.join(__dirname, '../views/school/diaries', view+'.handlebars'), 'utf8').includes(`ariaLabel="${label}分頁"`))
   }
 })

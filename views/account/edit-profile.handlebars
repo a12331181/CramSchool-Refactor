@@ -56,7 +56,9 @@
     <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}">
   </div>
 
-  <button type="submit" class="btn btn-primary">更新個人資料</button>
+  <div class="ws-form-actions">
+    {{> workspace/action-button label="更新個人資料" primary=true submit=true}}
+    {{> workspace/action-link href=(navHref @root "/users/" profile.id) label="取消"}}
+  </div>
 </form>
-<a href="{{navHref @root "/users/" profile.id}}">回個人資料</a>
 </div>
