@@ -1,6 +1,6 @@
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
-  {{#if user.isAdmin}}{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{/if}}
+  {{#if user.isAdmin}}<div class="ws-tools">{{#if manageStudents}}{{> workspace/action-link href="/cramschool/students" label="教學學生名單" icon="users"}}{{else}}{{> workspace/action-link href="/admin/students" label="學生管理" icon="settings"}}{{/if}}{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}</div>{{/if}}
 </div>
 
 <section class="ws-panel" aria-labelledby="students-title">

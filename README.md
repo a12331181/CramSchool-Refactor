@@ -40,7 +40,7 @@ npm.cmd run db:dev:migrate
 
 私有設定檔不執行 shell 命令，使用 Node 原生 `util.parseEnv` 解析。含 # 或空白的密碼請正確加引號。系統無法證明不同 DB 名稱或帳號沒有指向同一實體資源，請人工核對；不自動建立 DB、不轉換歷史時區。開發預設仍使用原 upload/ 和 temp/，自訂目錄應為專用且非 symlink；其他環境須明確指定獨立絕對路徑。
 
-現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，管理員總覽 `/admin/cramschool`。`npm start` 為一般啟動；`npm run dev` 讀取 `.env.development` 後使用 nodemon。已有管理員可直接進行登入驗收；空白 DB 完成 Migration 後，可使用下方 `admin:init`。禁止正式 DB 執行 Seeder。
+現況服務固定在 `http://localhost:3000`，登入 `/signin`，校務總覽 `/cramschool`，舊管理員總覽 `/admin/cramschool`（導向校務總覽）。`npm start` 為一般啟動；`npm run dev` 讀取 `.env.development` 後使用 nodemon。已有管理員可直接進行登入驗收；空白 DB 完成 Migration 後，可使用下方 `admin:init`。禁止正式 DB 執行 Seeder。
 
 `SESSION_SECRET` 正式及測試環境須至少 32 bytes；開發環境缺少時可產生隨機值，重啟會影響 Session。正式 cookie 為 secure，`TRUST_PROXY_HOPS=1` 僅在確定單層可信反向代理時使用。不要將開發服務暴露至公網。
 

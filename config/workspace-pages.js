@@ -45,7 +45,6 @@ const pages = {
   'school/meetings/edit': { tab: 'meetings', icon: 'meeting', title: '修改會議' },
   'school/meetings/detail': { tab: 'meetings', icon: 'meeting', title: '會議內容' },
   'school/introduction': { tab: 'about', icon: 'info', title: '關於系統' },
-  'admin/dashboard': { tab: 'admin-home', icon: 'settings', title: '後台總覽' },
   'admin/courses/index': { tab: 'admin-courses', icon: 'book', title: '課程管理' },
   'admin/courses/form': { tab: 'admin-courses', icon: 'book', title: ctx => ctx.course ? '編輯課程' : '建立課程' },
   'admin/calendars/index': { tab: 'admin-courses', icon: 'book', title: '課程行事曆' },

@@ -1,4 +1,4 @@
-{{> workspace/page-heading}}
+{{#> workspace/page-heading}}{{#if isAdmin}}{{> workspace/action-link href="/admin/courses" label="課程管理" icon="settings"}}{{/if}}{{/workspace/page-heading}}
 
 <div class="ws-content">
 {{#if totalCount}}<p class="text-muted">共 {{totalCount}} 門課程</p>{{/if}}
