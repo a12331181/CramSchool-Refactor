@@ -8,6 +8,6 @@
 <input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="attendVersion" value="{{attendVersion}}"><input type="hidden" name="version" value="{{version}}"><input type="hidden" name="state" value="scheduled"><input type="hidden" name="createStandalone" value="1"><input type="hidden" name="date" value="{{date}}"><input type="hidden" name="conflictKey" value="{{key}}">
 <input type="hidden" name="teacherId" value="{{standalone.teacherId}}"><input type="hidden" name="classroomId" value="{{standalone.classroomId}}"><input type="hidden" name="startAt" value="{{standalone.startAt}}"><input type="hidden" name="endAt" value="{{standalone.endAt}}"><input type="hidden" name="content" value="{{standalone.content}}">{{#if approveUnexcused}}<input type="hidden" name="approveUnexcused" value="1">{{/if}}
 <label>確認例外及安排原因<input name="reason" class="form-control" maxlength="255" required></label>
-<button class="btn btn-primary" type="submit">確認提醒並建立補課</button> <a href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a>
+<div class="ws-form-actions"><button class="btn btn-primary" type="submit">確認提醒並建立補課</button> <a class="btn btn-secondary" href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a></div>
 </form>
 </section>

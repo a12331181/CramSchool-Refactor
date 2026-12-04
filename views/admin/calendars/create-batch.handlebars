@@ -50,8 +50,10 @@
 
   {{> admin/calendar/batch-date-picker}}
 
+  <div class="ws-form-actions">
   <button type="submit" id="batch-submit" class="btn btn-primary" disabled>建立所選日期的課堂</button>
-  <a href="{{navBack @root "/admin/courses/" course.id "/calendar"}}" class="btn btn-secondary">返回課堂列表</a>
+  <a href="{{navBack @root "/admin/courses/" course.id "/calendar"}}" class="btn btn-secondary">取消</a>
+  </div>
 </form>
 <noscript>
   <p class="mt-3">多選月曆需要 JavaScript。你仍可以<a href="{{navHref @root "/admin/courses/" course.id "/sessions/create"}}">新增單堂課</a>。</p>

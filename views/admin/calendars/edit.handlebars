@@ -17,7 +17,9 @@
     <small id="contentHelp" class="form-text text-muted">字數不能超過40個！</small>
   </div>
 
-  <button type="submit" class="btn btn-primary">送出資料</button>
+  <div class="ws-form-actions">
+    <button type="submit" class="btn btn-primary">儲存</button>
+    <a class="btn btn-secondary" href="{{navBack @root "/admin/courses/" calendar.Course.id "/calendar"}}">取消</a>
+  </div>
 </form>
-<a href="{{navBack @root "/admin/courses/" calendar.Course.id "/calendar"}}">返回列表</a>
 </div>

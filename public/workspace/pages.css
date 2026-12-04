@@ -399,3 +399,15 @@
 
 .hr-schedule-weekday { background:var(--soft); padding:8px; text-align:center; font-size:.85rem; font-weight:600; }
 @media(max-width:900px){.hr-schedule-weekday{display:none}}
+
+/* Explicit wide tables in finance and confirmation views: scroll locally, not the page. */
+.ws-audit-scroll { max-width: 100%; min-width: 0; margin-bottom: 1rem; }
+.ws-audit-scroll:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media screen {
+  .ws-audit-scroll > .table { margin-bottom: 0; }
+  .ws-content .ws-audit-scroll th { white-space: nowrap; }
+}
+@media print {
+  .ws-audit-scroll { overflow: visible !important; margin-bottom: 0; }
+  .ws-audit-scroll > .table { width: 100%; }
+}

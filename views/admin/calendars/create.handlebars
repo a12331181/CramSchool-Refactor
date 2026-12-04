@@ -44,9 +44,11 @@
     <textarea class="form-control" id="content" name="content" rows="3" maxlength="40">{{values.content}}</textarea>
   </div>
 
+  <div class="ws-form-actions">
   <button type="submit" class="btn btn-primary" {{#unless canSubmit}}disabled{{/unless}}>
     {{#if editId}}儲存調課{{else}}儲存課堂{{/if}}
   </button>
-  <a href="{{navBack @root "/admin/courses/" course.id "/calendar"}}" class="btn btn-secondary">返回課堂列表</a>
+  <a href="{{navBack @root "/admin/courses/" course.id "/calendar"}}" class="btn btn-secondary">取消</a>
+  </div>
 </form>
 </div>

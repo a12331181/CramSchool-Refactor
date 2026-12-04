@@ -23,7 +23,7 @@
     {{else}}<input type="hidden" name="targetId" value="{{targetId}}">{{/if}}
     <label>原安排原因<input name="reason" value="{{reason}}" class="form-control" maxlength="255" required></label>
     <label>學生衝堂例外原因<input name="studentConflictReason" class="form-control" maxlength="255" required></label>
-    <button class="btn btn-primary">確認學生衝堂並安排</button>
-    <a href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a>
+    <div class="ws-form-actions"><button class="btn btn-primary">確認學生衝堂並安排</button>
+    <a class="btn btn-secondary" href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a></div>
   </form>
 </section>

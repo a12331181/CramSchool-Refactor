@@ -10,7 +10,7 @@
 <form class="ws-form" method="post" action="/employee/actual-work"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="day" value="{{day}}"><input type="hidden" name="basis" value="{{basis}}">
 <label for="actual-intervals">當日完整實際工作區間（台北時間）</label><textarea class="form-control" id="actual-intervals" name="intervals" rows="5" maxlength="1500" placeholder="14:00 - 15:30&#10;16:00 - 17:00" required>{{intervals}}</textarea><p class="ws-muted">每行一段，依時間排序；相鄰連續區間請合併，不可重疊或跨日。既有精確時間可以保留秒及毫秒。</p>
 <label for="actual-reason">工作內容與申報原因</label><input class="form-control" id="actual-reason" name="reason" maxlength="255" required>
-<div class="ws-tools">{{> workspace/action-button label="送出工時確認" primary=true submit=true icon="checklist"}}{{> workspace/action-link href="/employee" label="取消"}}</div></form>
+<div class="ws-form-actions">{{> workspace/action-button label="送出工時確認" primary=true submit=true icon="checklist"}}{{> workspace/action-link href="/employee" label="取消"}}</div></form>
 {{/if}}{{else}}<p>此日期不適用僅授課工時確認，請使用原有出勤紀錄及補登。</p>{{/if}}
 {{> workspace/action-link href=historyUrl label="查看原始紀錄與審核歷史" icon="journal"}}
 </div></section></div>
