@@ -1,13 +1,14 @@
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { validDate, validId, effectivePolicy } = require('../utils/workPolicy')
-const { monthWindow, displayDay, validIntervals } = require('../utils/shiftPlan')
-const { formatTaipeiDateTime, parseTaipeiDateTime } = require('../utils/date')
+const { displayDay, validIntervals } = require('../utils/shiftPlan')
+const { formatTaipeiDateTime, parseTaipeiDateTime, getTaipeiMonthRange } = require('../utils/date')
 const { SCHEDULED, COMPLETED } = require('../constants/courseSessionStatus')
 const { LABELS } = require('../constants/workPolicy')
 const addCalendarDays=(day,n)=>new Date(Date.parse(`${day}T00:00:00Z`)+n*86400000).toISOString().slice(0,10)
 function createHrScheduleService({ Teacher, TeacherShift, TeacherWorkPolicy, Calendar, Course, Op }) {
   async function list(viewer, { month, view = 'week', day, teacherId = null }) {
-    const window = monthWindow(month)
+    const range = typeof month === 'string' && /^(?:20\d\d|21\d\d)-(0[1-9]|1[0-2])$/.test(month) && getTaipeiMonthRange(month)
+    const window = range && {start:range.monthStart,end:addCalendarDays(range.nextMonthStart,-1)}
     if (!isEffectiveAdmin(viewer) || !window || !['week','month','list'].includes(view) || !validDate(day) || !day.startsWith(`${month}-`) || (teacherId !== null && !validId(teacherId))) return null
     // Week includes adjacent-month days; month/list only include the selected month.
     const start = view === 'week' ? addCalendarDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay()+6)%7)) : window.start

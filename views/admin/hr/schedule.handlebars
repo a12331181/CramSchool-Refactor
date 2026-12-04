@@ -6,7 +6,7 @@
  <div><label for="hr-schedule-day">週班表基準日（選填）</label><input class="form-control" id="hr-schedule-day" type="date" name="day" aria-describedby="hr-schedule-day-help"><small id="hr-schedule-day-help" class="text-muted">目前：{{day}}</small></div>
  <div><label for="hr-schedule-teacher">員工</label><select id="hr-schedule-teacher" name="teacherId" class="form-select"><option value="">全部員工</option>{{#each teachers}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}} #{{id}}</option>{{/each}}</select></div>
  <div><label for="hr-schedule-view">檢視</label><select id="hr-schedule-view" name="view" class="form-select"><option value="week"{{#if week}} selected{{/if}}>週班表</option><option value="month"{{#if monthView}} selected{{/if}}>月班表</option><option value="list"{{#if listView}} selected{{/if}}>列表</option></select></div>
- {{> workspace/action-button label="查詢" icon="search" primary=true submit=true}}
+ {{> workspace/action-button label="查詢" icon="filter" primary=true submit=true}}
 </form>
 <p class="text-muted mb-0 mt-2">工作班次與授課安排分別顯示；預定時間不是實際出勤或薪資認列。週班表可能包含相鄰月份。</p></div></section>
 <section class="ws-panel"><header class="ws-panel-head"><h2>{{start}} ～ {{end}}</h2></header><div class="p-3">
