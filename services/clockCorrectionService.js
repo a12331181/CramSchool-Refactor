@@ -1,17 +1,17 @@
 const { runWriteTransaction } = require('../utils/writeTransaction')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { isEnabled, isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
-const { validId, validDate } = require('../utils/workPolicy')
+const { validId, validDate, effectivePolicy } = require('../utils/workPolicy')
 const { getTaipeiDate } = require('../utils/date')
 const { parseProposal, effectiveDay } = require('../utils/clockCorrection')
-function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEvent, TeacherClockCorrection, AuditLog, now = () => new Date() }) {
+function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEvent, TeacherClockCorrection, TeacherWorkPolicy, AuditLog, now = () => new Date() }) {
   async function readDay(teacherId, day, opts = {}) {
     const where = { TeacherId: teacherId, workDate: day }
     const raw = await TeacherClockEvent.findAll({ ...opts, where, order: [['occurredAt','ASC'],['id','ASC']], raw:true })
     const corrections = await TeacherClockCorrection.findAll({ ...opts, where, order: [['id','ASC']], raw:true })
     return { raw, corrections, ...effectiveDay(raw, corrections, day) }
   }
-  async function withWrite({ teacherId, day, actor }, adminOnly, fn) {
+  async function withWrite({ teacherId, day, actor }, adminOnly, fn, actualWork = false) {
     if (!actor || ![teacherId,actor.id,actor.sessionVersion].every(validId) || !validDate(day) || day >= getTaipeiDate(now())) return { ok:false, code:'INVALID_CORRECTION' }
     return runWriteTransaction(sequelize, {}, async transaction => {
       await lockScheduleWrites(sequelize,transaction)
@@ -20,12 +20,17 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
       if (!isEnabled(user) || user.sessionVersion !== actor.sessionVersion || (adminOnly && !isEffectiveAdmin(user))) return { ok:false, code:'FORBIDDEN' }
       const teacher = await Teacher.findByPk(teacherId,opts)
       if (!teacher || (!isEffectiveAdmin(user) && teacher.UserId !== actor.id)) return { ok:false, code:'FORBIDDEN' }
+      if (actualWork) {
+        if (teacher.UserId !== actor.id) return {ok:false,code:'FORBIDDEN'}
+        const policies = await TeacherWorkPolicy.findAll({...opts,where:{TeacherId:teacherId},raw:true})
+        if (effectivePolicy(policies,day)?.mode !== 'teaching_only') return {ok:false,code:'INVALID_POLICY'}
+      }
       const data = await readDay(teacherId,day,opts)
       return fn(data,transaction,opts)
     })
   }
-  async function submit(input) {
-    const { teacherId, day, actor, direct = false } = input
+  async function submit(input, actualWork = false) {
+    const { teacherId, day, actor } = input, direct = actualWork ? false : input.direct === true
     const reason = readReason(input.reason), proposedEvents = parseProposal(input.proposal,day)
     if (!reason || !proposedEvents || !/^[a-f0-9]{64}$/.test(input.basis ?? '')) return { ok:false, code:'INVALID_CORRECTION' }
     return withWrite(input,direct,async (data,transaction) => {
@@ -36,7 +41,7 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
         status:direct?'approved':'pending', reviewedBy:direct?actor.id:null, reviewReason:direct?reason:null, reviewedAt:direct?stamp:null, createdAt:stamp },{ transaction })
       await AuditLog.create({ actorId:actor.id, entityType:'TeacherClockCorrection', entityId:row.id, action:direct?'admin_record':'request', before:{ basis:data.basis, correctionId:data.correctionId }, after:{ proposedEvents, status:direct?'approved':'pending' }, reason },{ transaction })
       return { ok:true,id:row.id }
-    })
+    },actualWork)
   }
   async function review(input) {
     const { actor, correctionId, decision } = input, reason = readReason(input.reason)
@@ -57,7 +62,7 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
     if (!teacher||(!isEffectiveAdmin(viewer)&&teacher.UserId!==viewer.id)) return null
     return readDay(teacherId,day)
   }
-  return { submit,review,list,readDay }
+  return { submit,submitActualWork: input=>submit(input,true),review,list,readDay }
 }
 function clockCorrectionService() {
   const models = require('../models')

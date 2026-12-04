@@ -1,6 +1,7 @@
 const { breadcrumbs, hasAdminRole } = require('../utils/workspaceNavigation')
 
 const pages = {
+  'employee/actual-work': { tab: 'work-attendance', icon: 'checklist', title: '實際工作時間確認' },
   'employee/index': { tab: 'employee', icon: 'wallet', title: '我的出勤與薪資' },
   'admin/hr/index': { tab: 'hr', icon: 'users', title: '人事管理' },
   'admin/audit/index': { tab: 'admin-audit', icon: 'journal', title: '操作紀錄' },

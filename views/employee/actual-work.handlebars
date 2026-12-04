@@ -1,0 +1,15 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+<section class="ws-panel"><header class="ws-panel-head"><h2>實際工作時間 · {{teacher.name}}</h2></header><div class="p-3">
+<form method="get" action="/employee/actual-work" class="ws-schedule-filters"><label>日期<input type="date" name="day" max="{{last}}" value="{{day}}" class="form-control" required></label>{{> workspace/action-button label="查詢" icon="filter" submit=true}}</form>
+<p>本頁供當日制度為僅授課的教師，在工作日結束後申報實際工作區間。授課、備課、課後整理及行政工作均應依真實時間填寫；休息時間不列入。預定課表不會自動轉成工時。</p>
+{{#if complete}}<p>目前有效配對：{{minutes}} 分鐘（非正式核薪）。</p>{{else}}<p>目前尚無完整有效工作區間。</p>{{/if}}
+{{#if pending}}<p class="alert alert-warning">已有待審核紀錄，請先確認審核結果。</p>{{/if}}
+{{#if teachingOnly}}{{#if canSubmit}}
+<form class="ws-form" method="post" action="/employee/actual-work"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="day" value="{{day}}"><input type="hidden" name="basis" value="{{basis}}">
+<label for="actual-intervals">當日完整實際工作區間（台北時間）</label><textarea class="form-control" id="actual-intervals" name="intervals" rows="5" maxlength="1500" placeholder="14:00 - 15:30&#10;16:00 - 17:00" required>{{intervals}}</textarea><p class="ws-muted">每行一段，依時間排序；相鄰連續區間請合併，不可重疊或跨日。既有精確時間可以保留秒及毫秒。</p>
+<label for="actual-reason">工作內容與申報原因</label><input class="form-control" id="actual-reason" name="reason" maxlength="255" required>
+<div class="ws-tools">{{> workspace/action-button label="送出工時確認" primary=true submit=true icon="checklist"}}{{> workspace/action-link href="/employee" label="取消"}}</div></form>
+{{/if}}{{else}}<p>此日期不適用僅授課工時確認，請使用原有出勤紀錄及補登。</p>{{/if}}
+{{> workspace/action-link href=historyUrl label="查看原始紀錄與審核歷史" icon="journal"}}
+</div></section></div>
