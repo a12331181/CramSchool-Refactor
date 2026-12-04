@@ -1,10 +1,11 @@
 {{#> workspace/page-heading}}
   <a class="ws-btn" href="/cramschool/timetable?studentId={{student.id}}">{{> workspace/icon name="calendar"}}學生課表</a>
+<a class="ws-btn" href="{{navBack @root "/cramschool/students"}}#student-{{student.id}}">學生名單</a>
 {{/workspace/page-heading}}
 
 <div class="ws-content">
 {{> workspace/student-profile}}
 
 {{> workspace/student-courses}}
-<a href="{{navBack @root "/cramschool/students"}}#student-{{student.id}}">回學生名單</a>
+
 </div>

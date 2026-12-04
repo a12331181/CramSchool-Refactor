@@ -1,10 +1,11 @@
 {{#> workspace/page-heading}}
 {{#if active}}{{> workspace/action-link href=(navHref @root "/cramschool/timetable?studentId=" student.id) label="學生課表" icon="calendar"}}{{/if}}
 {{> workspace/action-link href=(navHref @root "/admin/students/" student.id "/edit") label="編輯學生資料" icon="edit" primary=true}}
+<a class="ws-btn" href="{{navBack @root "/admin/students"}}#student-{{student.id}}">學生管理</a>
 {{/workspace/page-heading}}
 
 <div class="ws-content">
 {{> workspace/student-profile}}
 {{#if active}}{{> workspace/student-courses}}{{/if}}
-<a href="{{navBack @root "/admin/students"}}#student-{{student.id}}">回學生管理</a>
+
 </div>

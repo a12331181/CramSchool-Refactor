@@ -1,5 +1,5 @@
 {{> workspace/page-heading}}
-<section class="ws-sheet">
+<div class="ws-content"><section class="ws-sheet">
   <h2>補課學生衝堂確認</h2>
   <p>尚未安排補課。以下已確認的學生出席資格有時段重疊；教師、教室、班級硬性衝突與資格不明的資料不可略過。</p>
   <ul>{{#each conflicts}}<li>課程 #{{courseId}} · 場次 #{{calendarId}} · {{start}} ～ {{end}}（台北時間）</li>{{/each}}</ul>
@@ -26,4 +26,4 @@
     <div class="ws-form-actions"><button class="btn btn-primary">確認學生衝堂並安排</button>
     <a class="btn btn-secondary" href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a></div>
   </form>
-</section>
+</section></div>

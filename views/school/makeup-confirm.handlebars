@@ -1,5 +1,5 @@
 {{> workspace/page-heading}}
-<section class="ws-sheet">
+<div class="ws-content"><section class="ws-sheet">
 <h2>獨立免費補課：教師工作安排提醒</h2>
 <p>尚未建立課堂或補課。請核對以下提醒；核准請假及硬性衝堂不能略過。</p>
 <ul>{{#each warnings}}<li>{{date}} · {{label}}</li>{{/each}}</ul>
@@ -10,4 +10,4 @@
 <label>確認例外及安排原因<input name="reason" class="form-control" maxlength="255" required></label>
 <div class="ws-form-actions"><button class="btn btn-primary" type="submit">確認提醒並建立補課</button> <a class="btn btn-secondary" href="/cramschool/makeups?attendId={{attendId}}&amp;date={{date}}">取消</a></div>
 </form>
-</section>
+</section></div>
