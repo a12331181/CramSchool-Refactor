@@ -8,7 +8,7 @@ function createHrScheduleController({service,today=getTaipeiDate}){
   const month=req.query.month??today().slice(0,7),view=req.query.view??'week'
   const day=req.query.day||(month===today().slice(0,7)?today():`${month}-01`)
   const teacherId=req.query.teacherId===undefined||req.query.teacherId===''?null:readPositiveId(req.query.teacherId)
-  if(teacherId===null&&req.query.teacherId!==undefined&&req.query.teacherId!=='')return sendPageError(res,400,'教師編號不正確。')
+  if(teacherId!==null&&!Number.isInteger(teacherId))return sendPageError(res,400,'教師編號不正確。')
   const data=await service.list(req.user,{month,view,day,teacherId})
   if(!data)return sendPageError(res,400,'請確認月份、日期、教師及檢視方式。')
   res.set('Cache-Control','no-store')

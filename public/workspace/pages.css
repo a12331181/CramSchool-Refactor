@@ -396,3 +396,6 @@
 .hr-schedule-event:hover { outline:1px solid currentColor; }
 @media(max-width:900px){.hr-schedule-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.hr-schedule-blank{display:none}}
 @media(max-width:500px){.hr-schedule-grid{grid-template-columns:1fr}.hr-schedule-filter .ws-btn{margin-top:0}}
+
+.hr-schedule-weekday { background:var(--soft); padding:8px; text-align:center; font-size:.85rem; font-weight:600; }
+@media(max-width:900px){.hr-schedule-weekday{display:none}}

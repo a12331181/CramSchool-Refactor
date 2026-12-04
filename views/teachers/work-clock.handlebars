@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}{{#unless admin}}{{> workspace/action-link href="/cramschool/teachers/work-attendance" label="每月出勤紀錄" icon="checklist"}}{{/unless}}{{/workspace/page-heading}}
-{{#if admin}}{{> workspace/employee-detail-tabs}}{{/if}}
+{{#if admin}}{{> workspace/employee-detail-tabs}}<p>{{> workspace/action-link href="/admin/hr/requests?kind=correction" label="申請審核" icon="checklist"}}</p>{{/if}}
 <section class="ws-sheet">
   <h2 class="h5">{{teacher.name}} · 原始打卡</h2>
   <p>伺服器記錄實際時間，不限制地點。缺卡、跨日或順序異常需核對，不直接判定缺勤或扣薪。</p>
@@ -15,7 +15,7 @@
     <label for="correction-reason">實際情形與原因</label><input id="correction-reason" name="reason" class="form-control" required maxlength="255">
     {{#if admin}}{{> workspace/action-button label="管理員代登並核准" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出補登申請" primary=true submit=true}}{{/if}}
   </form>{{else}}{{#if selfReviewBlocked}}<p>不可自行核准本人出勤，請由另一位管理員審核。</p>{{else}}<p>今日或未來不可補登；有待審核申請時請先完成審核。</p>{{/if}}{{/if}}
-  {{#each correctionRows}}<details class="mt-3"><summary>更正 #{{id}} · {{status}}</summary><p>原因：{{reason}}</p><pre>{{proposalText}}</pre>{{#if reviewReason}}<p>審核原因：{{reviewReason}}</p>{{/if}}
+  {{#each correctionRows}}<details id="correction-{{id}}" class="mt-3"{{#if pending}}{{#if @root.admin}} open{{/if}}{{/if}}><summary>更正 #{{id}} · {{status}}</summary><p>原因：{{reason}}</p><pre>{{proposalText}}</pre>{{#if reviewReason}}<p>審核原因：{{reviewReason}}</p>{{/if}}
   {{#if @root.canAdminReview}}{{#if pending}}<form method="post" action="{{@root.base}}/review" class="ws-form"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="day" value="{{@root.day}}"><input type="hidden" name="correctionId" value="{{id}}"><label for="review-{{id}}">審核原因</label><input id="review-{{id}}" name="reason" class="form-control" required maxlength="255"><button class="btn btn-primary" name="decision" value="approved">核准</button> <button class="btn btn-outline-danger" name="decision" value="rejected">退回</button></form>{{/if}}{{/if}}
   </details>{{/each}}
 </section>

@@ -1,7 +1,7 @@
 const { isEnabled, isEffectiveAdmin } = require('../utils/accountLifecycle')
 function createWorkforcePendingService({ sequelize, Teacher, TeacherClockCorrection, TeacherLeaveRequest }) {
-  async function summary(viewer, { details = false } = {}) {
-    if (!isEnabled(viewer)) return null
+  async function summary(viewer, { details = false, kind = null, offset = 0, limit = 100 } = {}) {
+    if (!isEnabled(viewer) || ![null,'leave','correction','conflict'].includes(kind) || !Number.isSafeInteger(offset) || offset<0 || !Number.isSafeInteger(limit) || limit<1 || limit>100) return null
     const admin = isEffectiveAdmin(viewer)
     const teacher = admin ? null : await Teacher.findOne({ where: { UserId: viewer.id }, attributes: ['id'], raw: true })
     if (!admin && !teacher) return null
@@ -16,10 +16,12 @@ function createWorkforcePendingService({ sequelize, Teacher, TeacherClockCorrect
     const conflicts = Number(countRows[0].total)
     const result = { corrections, leaves, conflicts, hasPending: Boolean(corrections || leaves || conflicts), admin }
     if (details && admin) {
-      result.correctionRows = await TeacherClockCorrection.findAll({ where, attributes: ['id','TeacherId','workDate'], order: [['workDate','ASC'],['id','ASC']], limit: 100, raw: true })
-      result.leaveRows = await TeacherLeaveRequest.findAll({ where, attributes: ['id','TeacherId','startAt'], order: [['startAt','ASC'],['id','ASC']], limit: 100, raw: true })
-      const [rows] = await sequelize.query(`SELECT DISTINCT c.id,c.TeacherId,c.CourseId,c.startAt ${from} ORDER BY c.startAt,c.id LIMIT 100`, { replacements })
-      result.conflictRows = rows
+      if (!kind || kind === 'correction') result.correctionRows = await TeacherClockCorrection.findAll({ where, attributes: ['id','TeacherId','workDate'], order: [['workDate','ASC'],['id','ASC']], limit, offset, raw: true })
+      if (!kind || kind === 'leave') result.leaveRows = await TeacherLeaveRequest.findAll({ where, attributes: ['id','TeacherId','startAt'], order: [['startAt','ASC'],['id','ASC']], limit, offset, raw: true })
+      if (!kind || kind === 'conflict') {
+        const [rows] = await sequelize.query(`SELECT DISTINCT c.id,c.TeacherId,c.CourseId,c.startAt ${from} ORDER BY c.startAt,c.id LIMIT :limit OFFSET :offset`, { replacements: {...replacements,limit,offset} })
+        result.conflictRows = rows
+      }
     }
     return result
   }

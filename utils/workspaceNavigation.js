@@ -45,6 +45,7 @@ const navRoots = {
   'admin-payroll': { path: '/admin/salary/statements', label: '薪資管理', admin: true },
   'admin-salary': { path: '/admin/salary', label: '薪資設定', admin: true },
   'admin-audit': { path: '/admin/audit-logs', label: '操作紀錄', admin: true }, ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
+  'admin-attendance-review': { path: '/admin/hr/attendance', label: '出勤管理', admin: true },
   'student-analysis': { path: '/cramschool/student-attendance-analysis', label: '學生出缺勤分析', admin: true },
   timetable: { path: '/cramschool/timetable', label: '校務課表' },
   fees: { path: '/cramschool/payment', label: '課程收費紀錄', admin: true },
@@ -172,7 +173,7 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
     else trail.push({ href: home.path, label: home.label })
   }
   if (['work-shifts','work-clock','work-attendance','work-leaves','own-payroll'].includes(page.tab)) trail.push({href:'/employee',label:'我的出勤與薪資'})
-  if (admin && ['admin-teachers','admin-hr-schedule','admin-attendance-review','admin-payroll','admin-salary'].includes(page.tab)) trail.push({href:'/admin/hr',label:'人事管理'})
+  if (admin && ['admin-teachers','admin-hr-schedule','admin-hr-requests','admin-attendance-review','admin-payroll','admin-salary'].includes(page.tab)) trail.push({href:'/admin/hr',label:'人事管理'})
   const root = page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses'
     ? navRoots.courses : navRoots[page.tab]
   if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {

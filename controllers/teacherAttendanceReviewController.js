@@ -6,7 +6,6 @@ const {sendPageError}=require('../utils/pageError')
 const {displayDay,validIntervals}=require('../utils/shiftPlan')
 const {STATE_LABELS,ISSUE_LABELS}=require('../utils/monthlyTeacherAttendance')
 const service=teacherAttendanceReviewService()
-const { workforcePendingService } = require('../services/workforcePendingService')
 const monthOf=req=>req.query.month??getTaipeiDate().slice(0,7)
 const statusLabels={unreviewed:'尚未核對',stale:'資料異動，待重新核對',reviewed:'已核對',reviewed_with_issues:'已留核對紀錄，仍有待處理異常'}
 const minutes=ms=>ms===null?'—':String(Math.floor(ms/60000))
@@ -25,16 +24,17 @@ async function list(req,res,admin,csv=false){
     res.set('Content-Disposition',`attachment; filename="teacher-attendance-${month}.csv"`)
     return res.type('text/csv').send('\uFEFF'+body)
   }
-  return res.render('teachers/work-attendance',{employeeTab:'attendance',...data,rows,admin,month,base:base(id,admin),workspaceTitle:'每月出勤核對',activeNav:admin?'admin-teachers':'work-attendance',reviewLabel:statusLabels[data.reviewStatus],totalMinutes:minutes(data.snapshot.pairedDurationMs),canReview:admin&&data.closed&&(!data.latest||data.stale),expectedId:data.latest?.id??0,
+  return res.render('teachers/work-attendance',{employeeTab:'attendance',overviewUrl:`/admin/hr/attendance?month=${month}`,...data,rows,admin,month,base:base(id,admin),workspaceTitle:'每月出勤核對',activeNav:admin?'admin-teachers':'work-attendance',reviewLabel:statusLabels[data.reviewStatus],totalMinutes:minutes(data.snapshot.pairedDurationMs),canReview:admin&&data.closed&&(!data.latest||data.stale),expectedId:data.latest?.id??0,
     historyRows:data.history.map(r=>({id:r.id,revision:r.revision,label:statusLabels[r.status],reason:r.reason,reviewedAt:time(r.reviewedAt),issueDays:r.snapshot.issueDays,minutes:minutes(r.snapshot.pairedDurationMs)}))})
 }
 async function overview(req,res){
+  const filter=req.query.filter??'all'
+  if(!['all','review'].includes(filter))return sendPageError(res,400,'核對狀態不正確。')
   const month=monthOf(req),rows=await service.overview(month,req.user)
   if(!rows)return sendPageError(res,400,'月份或權限不正確。')
-  const pending=await workforcePendingService().summary(req.user,{details:true})
-  const names=new Map(rows.map(r=>[r.id,r.name]))
-  const withTeacher=r=>({...r,teacherName:names.get(r.TeacherId)??'教師待核對'})
-  return res.render('teachers/work-attendance-overview',{month,pending,correctionRows:pending.correctionRows.map(withTeacher),leaveRows:pending.leaveRows.map(r=>({...withTeacher(r),startText:time(r.startAt)})),conflictRows:pending.conflictRows.map(r=>({...withTeacher(r),startText:time(r.startAt)})),rows:rows.map(r=>({...r,label:statusLabels[r.reviewStatus],minutes:minutes(r.pairedDurationMs)})),workspaceTitle:'全校教師出勤核對',activeNav:'admin-attendance-review'})
+  res.set('Cache-Control','no-store')
+  const filtered=rows.filter(r=>filter==='all'||r.reviewStatus!=='reviewed')
+  return res.render('teachers/work-attendance-overview',{month,reviewOnly:filter==='review',rows:filtered.map((r,i)=>({...r,sequence:i+1,label:statusLabels[r.reviewStatus],minutes:minutes(r.pairedDurationMs)})),workspaceTitle:'出勤管理',activeNav:'admin-attendance-review'})
 }
 async function review(req,res){
   const b=req.body??{},id=readPositiveId(req.params.teacherId),result=await service.review({teacherId:id,month:b.month,actor:{id:req.user.id,sessionVersion:req.user.sessionVersion},basis:b.basis,expectedId:readNonNegativeInt32(b.expectedId),reason:b.reason})

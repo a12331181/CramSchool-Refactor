@@ -1,0 +1,9 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+<section class="ws-panel"><header class="ws-panel-head"><h2>跨日期待處理申請</h2></header><div class="p-3">
+<dl class="ws-stats"><div><dt>請假待審</dt><dd>{{result.leaves}} 件</dd></div><div><dt>補登待審</dt><dd>{{result.corrections}} 件</dd></div><div><dt>核准請假仍有課堂衝突</dt><dd>{{result.conflicts}} 堂</dd></div></dl>
+<nav class="ws-section-tabs" aria-label="申請類型">{{#each filters}}<a href="/admin/hr/requests?kind={{value}}"{{#if active}} aria-current="page"{{/if}}>{{label}}</a>{{/each}}</nav>
+<p class="text-muted">所有日期的待辦，不受出勤月份限制。審核須查閱原始內容及原因；禁止自行核准或駁回本人申請。</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>序號</th><th>員工</th><th>{{#if conflict}}課堂時間{{else}}申請日期／開始時間{{/if}}</th><th>紀錄</th><th>操作</th></tr></thead><tbody>{{#each rows}}<tr><td>{{sequence}}</td><td>{{teacherName}}</td><td>{{date}}</td><td>#{{id}}</td><td>{{#if selfBlocked}}<span class="text-muted">本人申請，須他人審核</span> {{> workspace/action-link href=href label="查看" icon="checklist"}}{{else}}{{> workspace/action-link href=href label="查看與處理" icon="checklist"}}{{/if}}</td></tr>{{else}}<tr><td colspan="5">目前無此類待辦</td></tr>{{/each}}</tbody></table></div>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3"><span class="text-muted">共 {{total}} 筆 · 第 {{page}} / {{maxPage}} 頁</span><div class="d-flex gap-2">{{#if prev}}{{> workspace/action-link href=prev label="上一頁"}}{{/if}}{{#if next}}{{> workspace/action-link href=next label="下一頁"}}{{/if}}</div></div>
+</div></section></div>

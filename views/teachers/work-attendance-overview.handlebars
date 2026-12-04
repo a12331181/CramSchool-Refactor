@@ -1,11 +1,6 @@
-{{> workspace/page-heading}}
-<section class="ws-sheet"><h2 class="h5">全校教師出勤核對</h2>
-<form method="get" action="/admin/teachers/work-attendance" class="ws-form"><label for="overview-month">月份</label><input id="overview-month" class="form-control" name="month" type="month" value="{{month}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
-<p>包含歷史教師；尚未核對、異動或仍有異常均不是自動缺勤或扣薪結果。</p>
-<div class="table-responsive"><table class="table"><thead><tr><th>教師</th><th>已配對分鐘</th><th>待處理日數</th><th>核對狀態</th></tr></thead><tbody>{{#each rows}}<tr><td><a href="/admin/teachers/{{id}}/work-attendance?month={{@root.month}}">{{name}}</a></td><td>{{minutes}}</td><td>{{issueDays}}</td><td>{{label}}</td></tr>{{else}}<tr><td colspan="4">無教師資料</td></tr>{{/each}}</tbody></table></div>
-<h2 class="h5 mt-4">跨日期待辦（每類最多顯示 100 筆）</h2>
-<p>補登待審 {{pending.corrections}} 件 · 請假待審 {{pending.leaves}} 件 · 核准請假衝突 {{pending.conflicts}} 堂。</p>
-{{#each correctionRows}}<p><a href="/admin/teachers/{{TeacherId}}/work-clock?day={{workDate}}">{{teacherName}} · {{workDate}} · 補登待審 #{{id}}</a></p>{{/each}}
-{{#each leaveRows}}<p><a href="/admin/teachers/{{TeacherId}}/work-leaves">{{teacherName}} · {{startText}} · 請假待審 #{{id}}</a></p>{{/each}}
-{{#each conflictRows}}<p><a href="/admin/courses/{{CourseId}}/calendar">{{teacherName}} · {{startText}} · 課堂待調整 #{{id}}</a></p>{{/each}}
-</section>
+{{#> workspace/page-heading}}{{> workspace/action-link href="/admin/hr/requests" label="申請審核" icon="checklist"}}{{/workspace/page-heading}}
+<div class="ws-content"><section class="ws-panel"><header class="ws-panel-head"><h2>每月出勤核對</h2></header><div class="p-3">
+<form method="get" action="/admin/hr/attendance" class="ws-filter hr-schedule-filter"><div><label for="overview-month">月份</label><input id="overview-month" class="form-control" name="month" type="month" value="{{month}}" required></div><div><label for="overview-filter">核對狀態</label><select id="overview-filter" name="filter" class="form-select"><option value="all">全部</option><option value="review"{{#if reviewOnly}} selected{{/if}}>尚待核對或仍有異常</option></select></div>{{> workspace/action-button label="查詢" primary=true submit=true}}</form>
+<p class="text-muted mt-2">包含歷史教師；尚未核對或仍有異常均不等於缺勤或扣薪。請假及補登統一從申請審核進入。</p>
+<div class="table-responsive"><table class="table"><thead><tr><th>序號</th><th>員工</th><th>已配對分鐘</th><th>待處理日數</th><th>核對狀態</th><th>操作</th></tr></thead><tbody>{{#each rows}}<tr><td>{{sequence}}</td><td>{{name}} <small class="text-muted">#{{id}}</small></td><td>{{minutes}}</td><td>{{issueDays}}</td><td>{{label}}</td><td><a class="ws-action" href="/admin/teachers/{{id}}/work-attendance?month={{@root.month}}">{{> workspace/icon name="checklist"}} 查看出勤</a></td></tr>{{else}}<tr><td colspan="6">無符合條件的員工資料</td></tr>{{/each}}</tbody></table></div>
+</div></section></div>

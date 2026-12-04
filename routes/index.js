@@ -26,6 +26,8 @@ module.exports = (app, passport) => {
   app.post('/employee/actual-work', authenticated, actualWork.submit)
   app.get('/admin/hr', authenticatedAdmin, people.hr)
   app.get('/admin/hr/schedule', authenticatedAdmin, require('../controllers/hrScheduleController').schedule)
+  app.get('/admin/hr/requests', authenticatedAdmin, require('../controllers/hrRequestsController').requests)
+  app.get('/admin/hr/attendance', authenticatedAdmin, require('../controllers/teacherAttendanceReviewController').overview)
   app.use('/cramschool', schoolRoutes)
   app.use('/cramschool/courses', courseRoutes)
   app.use('/cramschool/attend', attendanceRoutes)

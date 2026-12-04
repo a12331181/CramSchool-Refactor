@@ -3,6 +3,8 @@ const { breadcrumbs, hasAdminRole } = require('../utils/workspaceNavigation')
 const pages = {
   'employee/actual-work': { tab: 'work-attendance', icon: 'checklist', title: '實際工作時間確認' },
   'employee/index': { tab: 'employee', icon: 'wallet', title: '我的出勤與薪資' },
+  'admin/hr/requests': { tab: 'admin-hr-requests', icon: 'checklist', title: '申請審核' },
+  'teachers/work-attendance-overview': { tab: 'admin-attendance-review', icon: 'checklist', title: '出勤管理' },
   'admin/hr/schedule': { tab: 'admin-hr-schedule', icon: 'calendar', title: '排班管理' },
   'admin/hr/index': { tab: 'hr', icon: 'users', title: '人事管理' },
   'admin/audit/index': { tab: 'admin-audit', icon: 'journal', title: '操作紀錄' },
