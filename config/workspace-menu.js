@@ -36,3 +36,19 @@ function workspaceMenu(user, activeTab) {
   }), about: mark(entry('about','/cramschool/introduction','關於系統','info')) }
 }
 module.exports = workspaceMenu
+
+// Local tabs preserve the existing endpoints, forms, and domain authorization.
+function workspaceSection(user, tab, context) {
+  const own = ['employee','work-shifts','work-clock','work-attendance','work-leaves','own-payroll']
+  const admin = ['hr','admin-teachers','admin-attendance-review','admin-payroll','admin-salary']
+  let items
+  if (own.includes(tab)) {
+    // A non-teacher can open the landing page but has no personal workforce records.
+    items = [entry('employee','/employee','總覽','grid')]
+    if (tab !== 'employee' || context.teacher) items.push(entry('work-shifts','/cramschool/teachers/work-shifts','工作班表','calendar'),entry('work-attendance','/cramschool/teachers/work-attendance','出勤紀錄','checklist',['work-clock']),entry('work-leaves','/cramschool/teachers/work-leaves','請假與補登','calendar'),entry('own-payroll','/cramschool/teachers/payroll','薪資單','wallet'))
+  } else if (admin.includes(tab) && hasAdminRole(user)) {
+    items = [entry('hr','/admin/hr','總覽','grid'),entry('admin-teachers','/admin/teachers','員工管理','teacher'),entry('admin-attendance-review','/admin/teachers/work-attendance','出勤與申請審核','checklist'),entry('admin-payroll','/admin/salary/statements','薪資管理','wallet'),entry('admin-salary','/admin/salary','薪資設定','settings')]
+  } else return []
+  return items.map(item => ({ ...item, active: item.tab === tab || item.aliases.includes(tab) }))
+}
+module.exports.workspaceSection = workspaceSection

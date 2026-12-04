@@ -1,4 +1,4 @@
-{{> workspace/page-heading}}
+{{#> workspace/page-heading}}{{#unless admin}}{{> workspace/action-link href="/cramschool/teachers/work-clock" label="打卡紀錄與補登" icon="checklist"}}{{/unless}}{{/workspace/page-heading}}
 <section class="ws-sheet"><h2 class="h5">{{teacher.name}} · {{month}}</h2>
 <p>預定班表、實際打卡、核准更正及請假分開保存。缺卡不是缺勤；未配對不當成零工時。分鐘為顯示用整分鐘，原時間保留毫秒，未決定薪資計算及加班規則。</p>
 <form method="get" action="{{base}}" class="ws-form"><label for="attendance-month">月份</label><input id="attendance-month" type="month" name="month" value="{{month}}" class="form-control" required>{{> workspace/action-button label="查詢" submit=true}}</form>

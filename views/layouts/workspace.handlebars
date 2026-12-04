@@ -23,6 +23,7 @@
       </header>
       <main id="workspace-main" class="ws-main" tabindex="-1">
         {{> workspace/messages @root}}
+        {{#with (workspaceSection @root.user page.tab @root)}}{{#if this.length}}<nav class="ws-section-tabs" aria-label="人事功能">{{#each this}}<a href="{{href}}"{{#if active}} aria-current="page"{{/if}}>{{label}}</a>{{/each}}</nav>{{/if}}{{/with}}
         {{{@root.body}}}
       </main>
     </div>

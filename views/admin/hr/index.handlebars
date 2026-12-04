@@ -1,0 +1,11 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+<section class="ws-panel"><header class="ws-panel-head"><h2>待處理事項</h2></header><div class="p-3">
+{{#if workforce}}<dl class="ws-stats"><div><dt>請假待審</dt><dd>{{workforce.leaves}} 件</dd></div><div><dt>補登待審</dt><dd>{{workforce.corrections}} 件</dd></div><div><dt>核准請假仍衝突課堂</dt><dd>{{workforce.conflicts}} 堂</dd></div></dl>{{> workspace/action-link href="/admin/teachers/work-attendance" label="出勤核對與申請審核" icon="checklist"}}{{else}}<p>待辦資料無法取得，請重新核對。</p>{{/if}}
+</div></section>
+{{#if payroll}}<section class="ws-panel"><header class="ws-panel-head"><h2>薪資提醒</h2></header><div class="p-3"><p>到期提醒 {{payroll.total}} 筆 · 待核對 {{payroll.reviewCount}} 筆</p>{{> workspace/action-link href="/admin/salary/statements" label="薪資管理" icon="wallet"}}</div></section>{{/if}}
+<div class="ws-cards">
+  <section class="ws-panel"><header class="ws-panel-head"><h2>員工及工作制度</h2></header><div class="p-3"><p>由個別教師資料進入工作制度、班表及出勤。</p>{{> workspace/action-link href="/admin/teachers" label="員工管理" icon="teacher"}}</div></section>
+  <section class="ws-panel"><header class="ws-panel-head"><h2>薪資費率</h2></header><div class="p-3"><p>管理有效費率及歷史版本。</p>{{> workspace/action-link href="/admin/salary" label="薪資設定" icon="settings"}}</div></section>
+</div>
+</div>

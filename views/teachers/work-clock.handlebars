@@ -1,4 +1,4 @@
-{{> workspace/page-heading}}
+{{#> workspace/page-heading}}{{#unless admin}}{{> workspace/action-link href="/cramschool/teachers/work-attendance" label="每月出勤紀錄" icon="checklist"}}{{/unless}}{{/workspace/page-heading}}
 <section class="ws-sheet">
   <h2 class="h5">{{teacher.name}} · 原始打卡</h2>
   <p>伺服器記錄實際時間，不限制地點。缺卡、跨日或順序異常需核對，不直接判定缺勤或扣薪。</p>

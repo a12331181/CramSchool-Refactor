@@ -54,7 +54,7 @@ const pages = {
   'admin/students/detail': { tab: 'admin-students', icon: 'id', title: '學生基本資料' },
   'admin/students/form': { tab: 'admin-students', icon: 'id', title: ctx => ctx.student ? '編輯學生資料' : '新增學生' },
   'admin/students/enrollment': { tab: 'admin-students', icon: 'id', title: '學生選課' },
-  'admin/teachers/index': { tab: 'admin-teachers', icon: 'teacher', title: '教師管理' },
+  'admin/teachers/index': { tab: 'admin-teachers', icon: 'teacher', title: '員工管理' },
   'admin/teachers/detail': { tab: 'admin-teachers', icon: 'teacher', title: '教師基本資料' },
   'admin/teachers/work-policies': { tab: 'admin-teachers', icon: 'teacher', title: '教師工作制度' },
   'admin/teachers/edit': { tab: 'admin-teachers', icon: 'teacher', title: '編輯教師資料' },

@@ -14,7 +14,7 @@ const lists = [
   ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
   ['/admin/courses', 'admin-courses', '課程管理', ['page']],
   ['/admin/teachers/work-attendance', 'admin-attendance-review', '全校出勤核對', ['month']],
-  ['/admin/teachers', 'admin-teachers', '教師管理', ['page', 'status']],
+  ['/admin/teachers', 'admin-teachers', '員工管理', ['page', 'status']],
   ['/admin/extrafees', 'extra-fees', '額外費用設定', []],
   ['/admin/users', 'accounts', '帳號管理', ['page']],
   ['/cramschool/payment', 'fees', '課程收費紀錄', ['billingMonth', 'page', 'filter', 'totals']],
@@ -169,6 +169,8 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
     if (adminPage && admin && page.breadcrumbGroup) trail.push({ label: page.breadcrumbGroup })
     else trail.push({ href: home.path, label: home.label })
   }
+  if (['work-shifts','work-clock','work-attendance','work-leaves','own-payroll'].includes(page.tab)) trail.push({href:'/employee',label:'我的出勤與薪資'})
+  if (admin && ['admin-teachers','admin-attendance-review','admin-payroll','admin-salary'].includes(page.tab)) trail.push({href:'/admin/hr',label:'人事管理'})
   const root = page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses'
     ? navRoots.courses : navRoots[page.tab]
   if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {

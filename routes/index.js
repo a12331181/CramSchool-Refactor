@@ -18,8 +18,9 @@ const tuitionRoutes = require('./tuitionRoutes')
 module.exports = (app, passport) => {
   app.get('/', authenticated, (req, res) => res.redirect('/cramschool'))
 
-  app.get('/employee', authenticated, (req, res) => res.redirect('/cramschool/teachers/work-shifts'))
-  app.get('/admin/hr', authenticatedAdmin, (req, res) => res.redirect('/admin/teachers'))
+  const people = require('../controllers/workspacePeopleController')
+  app.get('/employee', authenticated, people.employee)
+  app.get('/admin/hr', authenticatedAdmin, people.hr)
   app.use('/cramschool', schoolRoutes)
   app.use('/cramschool/courses', courseRoutes)
   app.use('/cramschool/attend', attendanceRoutes)

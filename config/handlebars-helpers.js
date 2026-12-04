@@ -12,6 +12,7 @@ module.exports = {
   navBack: (context, ...segments) => returnUrl(context.workspaceNav, route(segments)),
   workspacePage: require('./workspace-pages'),
   workspaceMenu: require('./workspace-menu'),
+  workspaceSection: require('./workspace-menu').workspaceSection,
   referenceLabel: formatReferenceLabel,
   initial: value => Array.from(String(value ?? '').trim())[0] ?? '・',
   ifCond: function (a, b, options) {

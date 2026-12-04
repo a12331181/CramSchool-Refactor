@@ -3,5 +3,10 @@
 <div class="ws-content">
 {{> workspace/teacher-profile}}
 <a class="btn btn-outline-primary" href="/admin/teachers/{{teacher.id}}/work-policies">工作制度</a>
-<a href="{{navBack @root "/admin/teachers"}}">回教師管理</a>
+<div class="ws-tools mt-3">
+{{> workspace/action-link href=(navHref @root "/admin/teachers/" teacher.id "/work-shifts") label="工作班表" icon="calendar"}}
+{{> workspace/action-link href=(navHref @root "/admin/teachers/" teacher.id "/work-attendance") label="出勤紀錄" icon="checklist"}}
+{{> workspace/action-link href=(navHref @root "/admin/teachers/" teacher.id "/work-leaves") label="請假紀錄" icon="calendar"}}
+{{> workspace/action-link href=(navHref @root "/admin/teachers/" teacher.id "/work-clock") label="打卡與補登" icon="checklist"}}
+</div>
 </div>
