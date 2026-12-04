@@ -1,0 +1,17 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+<section class="ws-panel"><header class="ws-panel-head"><h2>排班查詢</h2></header><div class="p-3">
+<form method="get" action="/admin/hr/schedule" class="ws-filter hr-schedule-filter">
+ <div><label for="hr-schedule-month">月份</label><input class="form-control" id="hr-schedule-month" type="month" name="month" value="{{month}}" required></div>
+ <div><label for="hr-schedule-day">週班表基準日（選填）</label><input class="form-control" id="hr-schedule-day" type="date" name="day" aria-describedby="hr-schedule-day-help"><small id="hr-schedule-day-help" class="text-muted">目前：{{day}}</small></div>
+ <div><label for="hr-schedule-teacher">員工</label><select id="hr-schedule-teacher" name="teacherId" class="form-select"><option value="">全部員工</option>{{#each teachers}}<option value="{{id}}"{{#if selected}} selected{{/if}}>{{name}} #{{id}}</option>{{/each}}</select></div>
+ <div><label for="hr-schedule-view">檢視</label><select id="hr-schedule-view" name="view" class="form-select"><option value="week"{{#if week}} selected{{/if}}>週班表</option><option value="month"{{#if monthView}} selected{{/if}}>月班表</option><option value="list"{{#if listView}} selected{{/if}}>列表</option></select></div>
+ {{> workspace/action-button label="查詢" icon="search" primary=true submit=true}}
+</form>
+<p class="text-muted mb-0 mt-2">工作班次與授課安排分別顯示；預定時間不是實際出勤或薪資認列。週班表可能包含相鄰月份。</p></div></section>
+<section class="ws-panel"><header class="ws-panel-head"><h2>{{start}} ～ {{end}}</h2></header><div class="p-3">
+<div class="d-flex flex-wrap gap-2 mb-3"><span class="hr-schedule-key work">工作班次</span><span class="hr-schedule-key teaching">授課安排</span></div>
+{{#if calendar}}<div class="hr-schedule-grid" aria-label="班表日曆">{{#each grid}}{{#if blank}}<div class="hr-schedule-blank" aria-hidden="true"></div>{{else}}<section class="hr-schedule-cell"><h3>{{day}}</h3>{{#each entries}}<a class="hr-schedule-event {{#if shift}}work{{else}}teaching{{/if}}" href="{{href}}"><strong>{{name}}</strong><span>{{time}}</span><small>{{kind}} · {{detail}}</small></a>{{else}}<p class="small text-muted">無安排</p>{{/each}}</section>{{/if}}{{/each}}</div>
+{{else}}<div class="table-responsive"><table class="table"><thead><tr><th>日期</th><th>員工</th><th>時間</th><th>類型／安排</th><th>操作</th></tr></thead><tbody>{{#each rows}}{{#each entries}}<tr><td>{{../day}}</td><td>{{name}}</td><td>{{time}}</td><td>{{kind}} · {{detail}}</td><td>{{> workspace/action-link href=href label="查看" icon="calendar"}}</td></tr>{{else}}<tr><td>{{day}}</td><td colspan="4">無安排</td></tr>{{/each}}{{/each}}</tbody></table></div>{{/if}}
+</div></section>
+</div>

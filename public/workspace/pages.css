@@ -381,3 +381,18 @@
 
 .ws-pay-tags { display:flex; flex-wrap:wrap; gap:5px; }
 .ws-pay-tag { display:inline-block; padding:3px 8px; border:1px solid var(--control-border); background:var(--soft); color:var(--ink); border-radius:6px; font-size:.82rem; font-weight:600; }
+
+/* HR planning calendar: neutral graphite palette with distinct event sources. */
+.hr-schedule-filter { align-items: flex-start !important; }
+.hr-schedule-filter > div { flex:1 1 145px; min-width:0; }
+.hr-schedule-filter .ws-btn { margin-top:1.55rem; }
+.hr-schedule-key,.hr-schedule-event { border-radius:6px; padding:6px 8px; }
+.hr-schedule-key.work,.hr-schedule-event.work { background:#e7eaed; color:#343f4a; border-left:3px solid #748394; }
+.hr-schedule-key.teaching,.hr-schedule-event.teaching { background:#f1ebe0; color:#665438; border-left:3px solid #a68d60; }
+.hr-schedule-grid { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:1px; border:1px solid var(--line); border-radius:9px; overflow:hidden; background:var(--line); }
+.hr-schedule-cell,.hr-schedule-blank { min-width:0; min-height:110px; background:var(--surface); padding:8px; }
+.hr-schedule-cell h3 { font-size:.8rem; color:var(--muted); margin:0 0 8px; }
+.hr-schedule-event { display:grid; gap:3px; margin:6px 0; font-size:.78rem; text-decoration:none!important; font-weight:400!important; overflow-wrap:anywhere; }
+.hr-schedule-event:hover { outline:1px solid currentColor; }
+@media(max-width:900px){.hr-schedule-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.hr-schedule-blank{display:none}}
+@media(max-width:500px){.hr-schedule-grid{grid-template-columns:1fr}.hr-schedule-filter .ws-btn{margin-top:0}}
