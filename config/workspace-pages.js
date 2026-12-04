@@ -1,6 +1,17 @@
 const { breadcrumbs, hasAdminRole } = require('../utils/workspaceNavigation')
 
 const pages = {
+  'errors/status': { tab: '', icon: 'info', title: '操作提示' },
+  'admin/classrooms/index': { tab: 'admin-classrooms', icon: 'calendar', title: '教室管理' },
+  'admin/course-prefixes/index': { tab: 'admin-course-prefixes', icon: 'book', title: '課程編號設定' },
+  'admin/courses/close-confirm': { tab: 'admin-courses', icon: 'book', title: '關課草稿確認' },
+  'school/makeup-confirm': { tab: 'makeups', icon: 'calendar', title: '補課工作安排確認' },
+  'admin/salary/agreements': { tab: 'admin-salary', icon: 'wallet', title: '薪資設定' },
+  'admin/salary/preview': { tab: 'admin-salary', icon: 'wallet', title: '薪資試算' },
+  'admin/salary/payday': { tab: 'admin-payroll', icon: 'calendar', title: '發薪日設定' },
+  'teachers/work-attendance': { tab: 'work-attendance', icon: 'checklist', title: '每月出勤紀錄' },
+  'teachers/work-clock': { tab: 'work-clock', icon: 'checklist', title: '打卡與補登' },
+  'teachers/work-leaves': { tab: 'work-leaves', icon: 'calendar', title: '請假與補登' },
   'employee/actual-work': { tab: 'work-attendance', icon: 'checklist', title: '實際工作時間確認' },
   'employee/index': { tab: 'employee', icon: 'wallet', title: '我的出勤與薪資' },
   'admin/hr/requests': { tab: 'admin-hr-requests', icon: 'checklist', title: '申請審核' },

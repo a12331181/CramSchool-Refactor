@@ -32,6 +32,6 @@ async function employeeHistory(req,res){
  const data=await payrollStatementService().employeeHistory(req.user,teacherId);if(!data)return sendPageError(res,404)
  res.set('Cache-Control','no-store');return res.render('admin/teachers/payroll',{...data,statements:data.statements.map(dates),layout:'workspace',employeeTab:'payroll'})
 }
-async function policies(req,res){const data=await payrollFinanceService().policies(req.user);if(!data)return sendPageError(res,403);res.set('Cache-Control','no-store');return res.render('admin/salary/payday',{...layout,...data})}
+async function policies(req,res){const data=await payrollFinanceService().policies(req.user);if(!data)return sendPageError(res,403);res.set('Cache-Control','no-store');return res.render('admin/salary/payday',{...layout,...data,workspaceTitle:'發薪日設定'})}
 async function configurePolicy(req,res){const r=await payrollFinanceService().configure(req.user,req.body??{});return r.ok?res.redirect(303,'/admin/salary/payday'):sendPageError(res,r.code==='FORBIDDEN'?403:409,'發薪日設定未完成，請核對有效月份。')}
 module.exports={list,refresh,verify,publish,revoke,record,employeeHistory,policies,configurePolicy,detail:(req,res)=>renderDetail(req,res,false),ownDetail:(req,res)=>renderDetail(req,res,true),ownList}

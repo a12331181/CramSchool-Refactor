@@ -54,8 +54,8 @@ function roomId(body) {
 function showWarnings(req, res, result) {
   const allowed = ['dates','startTime','endTime','startAt','endAt','teacherId','classroomId','content','batchToken','version']
   const fields = allowed.flatMap(name => [req.body[name]].flat().filter(value => typeof value === 'string').map(value => ({ name, value })))
-  return res.status(409).render('school/schedule/conflicts', { workspaceTitle: '排課衝突提醒',
-    fields, ...result, action: req.originalUrl, back: '/admin/courses/' + req.params.courseId + '/calendar' })
+  return res.status(409).render('school/schedule/conflicts', { workspaceTitle: '排課衝突提醒', activeNav: 'admin-courses',
+    fields, ...result, action: req.originalUrl, back: returnUrl(res.locals.workspaceNav, '/admin/courses/' + req.params.courseId + '/calendar') })
 }
 
 const adminCalendarController = {
