@@ -212,3 +212,17 @@
 }
 
 .ws-logout { width: 100%; border: 0; background: transparent; text-align: start; cursor: pointer; }
+
+/* Published announcements are the first content section for both roles. */
+.ws-home-announcements { margin-bottom: 1.25rem; }
+.ws-home-announcements .ws-panel-head { background: var(--header-warm); }
+.ws-home-announcements .ws-panel-head h2 .ws-icon { color: #655640; }
+.ws-announcement-list { padding: .75rem 1rem; display: grid; gap: .6rem; }
+.ws-announcement-list > .ws-empty { padding: 1rem; }
+.ws-announcement-entry { min-width: 0; padding: .8rem 1rem; background: #f7f4ee; border: 1px solid #e6dfd3; border-radius: 8px; }
+.ws-announcement-entry header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .4rem 1rem; margin-bottom: .35rem; }
+.ws-announcement-entry h3 { font-size: 1rem; font-weight: 670; margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ws-announcement-entry time { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ws-announcement-content { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.7; }
+@media (max-width: 700px) { .ws-announcement-list { padding: .6rem .75rem; } .ws-announcement-entry { padding: .7rem .8rem; } }
+@media print { .ws-home-announcements .ws-panel-head, .ws-announcement-entry { background: white; } }

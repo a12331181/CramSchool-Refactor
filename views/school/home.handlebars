@@ -3,6 +3,16 @@
   {{> workspace/action-link href="/cramschool/attend" label="開啟點名" icon="checklist" primary=true}}
 </div>
 
+<section class="ws-panel ws-home-announcements" aria-labelledby="announcement-title">
+  <header class="ws-panel-head"><h2 id="announcement-title">{{> workspace/icon name="info"}}最新公告</h2>{{#if isAdmin}}{{> workspace/action-link href="/admin/announcements" label="公告管理" icon="info"}}{{/if}}</header>
+  <div class="ws-announcement-list">
+    {{#each announcements}}<article class="ws-announcement-entry">
+      <header><h3>{{title}}</h3><time datetime="{{publishedOn}}">{{publishedOn}}</time></header>
+      <p class="ws-announcement-content">{{content}}</p>
+    </article>{{else}}<p class="ws-empty">目前沒有公告。</p>{{/each}}
+  </div>
+</section>
+
 <div class="ws-shortcuts">
   <a class="ws-shortcut" href="/cramschool/courses"><span class="ws-tile-icon">{{> workspace/icon name="book"}}</span><div><h2>課程列表</h2><p>查看課程與行事曆</p></div>{{> workspace/icon name="chevron"}}</a>
   <a class="ws-shortcut" href="/cramschool/students"><span class="ws-tile-icon ws-mint">{{> workspace/icon name="users"}}</span><div><h2>學生名單</h2><p>依課程查找學生</p></div>{{> workspace/icon name="chevron"}}</a>
@@ -18,10 +28,7 @@
   <ul class="ws-today">{{#each sessions}}<li><time>{{time}}</time><span><strong>{{courseName}}</strong><small>{{roomName}} · {{teacherName}}</small></span><span>{{attendanceText}}</span>{{#unless cancelled}}<a href="{{roster}}">開啟名單</a>{{/unless}}</li>{{else}}<li>今天沒有排定課堂。</li>{{/each}}</ul>
 </section>
 
-<section class="ws-panel mb-3">
-<header class="ws-panel-head"><h2>校務公告</h2>{{#if isAdmin}}<a href="/admin/announcements">公告管理</a>{{/if}}</header>
-{{#each announcements}}<article class="p-3"><h3>{{title}}</h3><small>{{publishedOn}}</small><p style="white-space: pre-wrap; overflow-wrap: anywhere">{{content}}</p></article>{{else}}<p class="ws-empty">目前沒有公告。</p>{{/each}}
-</section>
+
 <div class="ws-records">
   <section class="ws-panel" aria-labelledby="journal-title">
     <header class="ws-panel-head"><h2 id="journal-title">{{> workspace/icon name="journal"}}近期教師日誌</h2><a class="ws-link" href="/cramschool/diaries">全部日誌{{> workspace/icon name="arrow"}}</a></header>
