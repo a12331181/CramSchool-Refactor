@@ -53,6 +53,7 @@ function commandArgs(name, action) {
     return [resolveBin('sequelize-cli', 'sequelize-cli'), action === 'status' ? 'db:migrate:status' : 'db:migrate', '--env', name]
   }
   if (action === 'worker' || action === 'worker-once') return [path.join(root, 'scripts', 'worker.js'), ...(action === 'worker-once' ? ['--once'] : [])]
+  if (action === 'check-v3' && name === 'test') return [path.join(root, 'scripts', 'check-v3.js')]
   if (action === 'check-core') return [path.join(root, 'scripts', 'check-core-relationships.js')]
   throw Error('Unsupported local command.')
 }
