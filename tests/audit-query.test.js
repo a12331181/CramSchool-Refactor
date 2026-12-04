@@ -36,3 +36,46 @@ test('diary audit exposes title and named attachment differences but excludes un
  assert.ok(result.changes.some(c=>c.label==='附件名稱'&&c.before==='原始.pdf (#1)'&&c.after==='更新.png (#2)'))
  assert.doesNotMatch(JSON.stringify(result),/hidden/)
 })
+
+test('history preview accepts diary only with administrator and an exact entity, preserving the limited JSON response', async () => {
+  const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm')
+  const source = fs.readFileSync(path.join(__dirname, '../controllers/auditController.js'), 'utf8')
+  const module = { exports: {} }
+  const fakeModels = {}
+  const calls = []
+  const lookup = {
+    ...require('../services/auditQueryService'),
+    createAuditQueryService(models) {
+      assert.equal(models, fakeModels)
+      return { async list(viewer, filters, pagination) {
+        calls.push({viewer, filters, pagination})
+        return {count: 1, rows: [{id: 7, title: '日誌', time: '2026-12-03 00:03', actor: '王老師', action: '修改', changes: [], reason: null, hidden: 'not exposed'}]}
+      } }
+    }
+  }
+  const realRequire = require('node:module').createRequire(path.join(__dirname, '../controllers/auditController.js'))
+  vm.runInNewContext(source, {module, require(name) {return name === '../models' ? fakeModels : name === '../services/auditQueryService' ? lookup : realRequire(name)}})
+  async function invoke(user, query) {
+    const req = {user, query, get: () => 'application/json', accepts: () => 'json'}
+    const res = {req, code: 200, data: null, set() {}, vary() {}, status(n) {this.code=n;return this}, sendStatus(n) {this.code=n;return this}, send(v) {this.data=v;return this}, json(v) {this.data=v;return this}}
+    await module.exports.list(req,res)
+    return res
+  }
+  for (const [viewer, query, code] of [
+    [{...admin,isAdmin:false}, {format:'history',type:'diary',entity:'5'},403],
+    [{...admin,isActive:false}, {format:'history',type:'diary',entity:'5'},403],
+    [admin,{format:'history',type:'diary'},400],
+    [admin,{format:'history',type:'User',entity:'5'},400]
+  ]) assert.equal((await invoke(viewer,query)).code,code)
+  assert.equal(calls.length,0)
+  for (const type of ['meeting','diary','SchoolAnnouncement']) {
+    const response = await invoke(admin,{format:'history',type,entity:'5'})
+    assert.equal(response.code,200)
+    assert.equal(calls.at(-1).filters.type,type)
+    assert.equal(calls.at(-1).filters.entity,'5')
+    assert.equal(calls.at(-1).pagination.limit,20)
+    assert.equal(response.data.count,1)
+    assert.equal(response.data.rows[0].title,'日誌')
+    assert.equal(Object.hasOwn(response.data.rows[0],'hidden'),false)
+  }
+})

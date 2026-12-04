@@ -8,7 +8,7 @@ async function list(req,res) {
   res.set('Cache-Control','no-store')
   const filters=parseFilters(req.query),page=getPageOffset(req.query.page,pageSize)
   const historyPreview=req.query.format==='history'
-  if(historyPreview&&(!filters||!['meeting','SchoolAnnouncement'].includes(filters.type)||!filters.entity))return sendPageError(res,400)
+  if(historyPreview&&(!filters||!['meeting','diary','SchoolAnnouncement'].includes(filters.type)||!filters.entity))return sendPageError(res,400)
   if(!filters||!page)return sendPageError(res,400,'操作紀錄篩選條件不合法。')
   const result=await createAuditQueryService(require('../models')).list(req.user,filters,{offset:page.offset,limit:pageSize})
   if(!result)return sendPageError(res,403)
