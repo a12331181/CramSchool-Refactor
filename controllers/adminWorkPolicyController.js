@@ -11,7 +11,7 @@ async function list(req, res) {
   if (!data) return sendPageError(res, 404, '找不到教師。')
   const today = getTaipeiDate()
   const current = effectivePolicy(data.policies, today)
-  return res.render('admin/teachers/work-policies', { teacher: data.teacher, today,
+  return res.render('admin/teachers/work-policies', {employeeTab:'policy', teacher: data.teacher, today,
     canAppend: [STATUS.ACTIVE, STATUS.ON_LEAVE].includes(data.teacher.status), latestId: data.policies[0]?.id ?? 0,
     currentLabel: current ? LABELS[current.mode] : '尚未設定', policies: data.policies.map((p, i) => ({ ...p, label: LABELS[p.mode], until: data.policies[i - 1]?.effectiveOn ?? null })) })
 }

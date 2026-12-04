@@ -1,4 +1,5 @@
 {{> workspace/page-heading}}
+{{> workspace/employee-detail-tabs}}
 <section class="ws-sheet">
   <h2 class="h5">{{teacher.name}} · 目前制度：{{currentLabel}}</h2>
   <p>工作制度與人事狀態、薪資獨立。新增制度不修改既有歷史；容許分鐘只供提醒，不會扣薪或改寫打卡。</p>
@@ -18,6 +19,5 @@
   <div class="table-responsive"><table class="table"><thead><tr><th>起始日</th><th>截止日</th><th>制度</th><th>遲到 / 早退容許分鐘</th></tr></thead><tbody>
   {{#each policies}}<tr><td>{{effectiveOn}}</td><td>{{#if until}}{{until}}{{else}}未設定{{/if}}</td><td>{{label}}</td><td>{{lateTolerance}} / {{earlyTolerance}}</td></tr>{{else}}<tr><td colspan="4">尚未建立，不推定工作制度。</td></tr>{{/each}}
   </tbody></table></div>
-  <a class="btn btn-outline-primary" href="/admin/teachers/{{teacher.id}}/work-shifts">工作班表與每週範本</a>
-  <a href="/admin/teachers/{{teacher.id}}">返回教師資料</a>
+  
 </section>

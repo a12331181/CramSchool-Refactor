@@ -84,8 +84,9 @@ const adminTeacherController = {
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/teachers'))
     }
 
+    res.set('Cache-Control','no-store')
     return res.render('admin/teachers/detail', {
-      teacher
+      employeeTab:'profile', teacher
     })
   },
 

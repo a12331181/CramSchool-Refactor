@@ -37,6 +37,10 @@ router.get('/:teacherId/work-attendance', review.adminList)
 router.get('/:teacherId/work-attendance/csv', review.adminCsv)
 router.post('/:teacherId/work-attendance/review', review.review)
 
+const employeeSalary = require('../controllers/employeeSalaryController')
+router.get('/:teacherId/salary', employeeSalary.list)
+router.post('/:teacherId/salary', employeeSalary.configure)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)

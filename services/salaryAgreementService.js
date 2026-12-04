@@ -15,7 +15,17 @@ function createSalaryAgreementService(db,now=()=>new Date()){
   return ok({id:row.id})
  })}
  async function list(viewer){return sequelize.transaction(async transaction=>{if(!await s.admin(viewer,transaction))return null;const opts={raw:true,transaction};const [teachers,courses,agreements]=await Promise.all([Teacher.findAll({...opts,attributes:['id','name']}),Course.findAll({...opts,attributes:['id','name']}),SalaryAgreement.findAll({...opts,order:[['TeacherId','ASC'],['scope','ASC'],['effectiveOn','DESC']]})]);return {teachers,courses,agreements}})}
- return {configure,list}
+ async function forTeacher(viewer,teacherId){
+  if(!Number.isSafeInteger(teacherId)||teacherId<1||teacherId>2147483647)return null
+  return sequelize.transaction(async transaction=>{
+   if(!await s.admin(viewer,transaction))return null
+   const opts={raw:true,transaction},teacher=await Teacher.findByPk(teacherId,{...opts,attributes:['id','name','status']})
+   if(!teacher)return null
+   const [courses,agreements]=await Promise.all([Course.findAll({...opts,attributes:['id','name'],order:[['id','ASC']]}),SalaryAgreement.findAll({...opts,where:{TeacherId:teacherId},order:[['scope','ASC'],['effectiveOn','DESC']]})])
+   return {teacher,courses,agreements,today:getTaipeiDate(now())}
+  })
+ }
+ return {configure,list,forTeacher}
 }
 function salaryAgreementService(){return createSalaryAgreementService(require('../models'))}
 module.exports={createSalaryAgreementService,salaryAgreementService}

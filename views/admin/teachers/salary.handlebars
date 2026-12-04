@@ -1,0 +1,17 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+{{> workspace/employee-detail-tabs}}
+<section class="ws-panel"><header class="ws-panel-head"><h2>目前生效的薪資設定</h2><span>{{today}}</span></header>
+<div class="table-responsive"><table class="table"><thead><tr><th scope="col">計薪類型</th><th scope="col">適用範圍</th><th scope="col">費率</th><th scope="col">生效日</th></tr></thead><tbody>{{#each current}}<tr><td>{{kindLabel}}</td><td>{{scopeLabel}}</td><td>{{rateLabel}}</td><td>{{effectiveOn}}</td></tr>{{else}}<tr><td colspan="4">尚無生效的設定。</td></tr>{{/each}}</tbody></table></div><div class="p-3 ws-muted">班級費率優先於通用授課費率；相同範圍只取一個有效版本，並非任意疊加。</div></section>
+<section class="ws-panel"><header class="ws-panel-head"><h2>新增費率版本</h2></header><div class="p-3"><form method="post" action="{{navHref @root '/admin/teachers/' teacher.id '/salary'}}" class="ws-form">
+<input type="hidden" name="_csrf" value="{{csrfToken}}">
+<div class="ws-schedule-filters"><label for="salary-course">適用範圍</label><select id="salary-course" name="CourseId" class="form-select"><option value="">通用</option>{{#each courses}}<option value="{{id}}">{{name}}（#{{id}}）</option>{{/each}}</select></div>
+<label for="salary-kind">計薪類型</label><select id="salary-kind" name="kind" class="form-select"><option value="monthly">固定月薪／班級涵蓋</option><option value="lesson">固定堂薪</option><option value="teaching_hour">授課鐘點</option><option value="revenue_share">學費分潤</option><option value="lecturer">講師費（須另核准）</option><option value="work_hour">工作時薪</option></select>
+<label for="salary-rate">金額（元）／分潤基點</label><input id="salary-rate" name="rate" type="number" min="0" max="10000000" class="form-control" required><p class="ws-muted">分潤 1000 基點＝10%；班級月薪涵蓋輸入 0。工作時薪僅通用。</p>
+<label for="salary-date">生效日期</label><input id="salary-date" name="effectiveOn" type="date" class="form-control" required><p class="ws-muted">已有範圍設定時，只能新增晚於今日及最新版本的日期。</p>
+<label for="salary-active">狀態</label><select id="salary-active" name="isActive" class="form-select"><option value="1">啟用</option><option value="0">停用（新增終止版本）</option></select>
+<label for="salary-reason">合法約定及原因</label><input id="salary-reason" name="reason" class="form-control" maxlength="255" required>
+<div class="ws-tools mt-3">{{> workspace/action-button label="新增版本" icon="checklist" primary=true submit=true}}{{> workspace/action-link href=(navHref @root "/admin/teachers/" teacher.id) label="取消"}}</div>
+</form></div></section>
+<section class="ws-panel"><header class="ws-panel-head"><h2>費率異動歷史</h2></header><div class="table-responsive"><table class="table"><thead><tr><th scope="col">適用範圍</th><th scope="col">計薪類型</th><th scope="col">費率</th><th scope="col">生效日</th><th scope="col">狀態</th><th scope="col">原因</th></tr></thead><tbody>{{#each history}}<tr><td>{{scopeLabel}}</td><td>{{kindLabel}}</td><td>{{rateLabel}}</td><td>{{effectiveOn}}</td><td>{{effectiveLabel}}</td><td>{{reason}}</td></tr>{{else}}<tr><td colspan="6">尚無版本紀錄。</td></tr>{{/each}}</tbody></table></div></section>
+</div>

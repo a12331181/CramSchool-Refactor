@@ -183,6 +183,10 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
       ? `${root.path}?billingMonth=${billingMonth}` : root.path
     trail.push({ href: existing?.path === root.path ? existing.href : returnUrl(nav, fallback), label: root.label })
   }
+  if (admin && page.tab === 'admin-teachers') {
+    const person = /^\/admin\/teachers\/([1-9]\d*)\/.+$/.exec(nav?.path || '')
+    if (person && id(person[1])) trail.push({ href:navigationUrl(nav,`/admin/teachers/${person[1]}`), label:'員工基本資料' })
+  }
   // 庫存明細與移轉從直接網址進入時也能回到正確的班級／教材。
   // 路徑識別碼僅用於導覽；各頁面仍由 inventoryService 驗證存取權限。
   if (page.tab === 'inventory') {

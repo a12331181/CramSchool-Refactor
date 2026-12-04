@@ -1,0 +1,9 @@
+<section class="ws-panel"><header class="ws-panel-head"><h2>{{teacher.name}} · 員工管理</h2>{{> workspace/action-link href=(navBack @root "/admin/teachers") label="員工列表" icon="users"}}</header><nav class="ws-section-tabs px-3" aria-label="個別員工功能">
+<a href="{{navHref @root '/admin/teachers/' teacher.id}}" {{#ifCond employeeTab 'profile'}}aria-current="page"{{/ifCond}}>基本資料</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/work-policies'}}" {{#ifCond employeeTab 'policy'}}aria-current="page"{{/ifCond}}>工作制度</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/salary'}}" {{#ifCond employeeTab 'salary'}}aria-current="page"{{/ifCond}}>薪資設定</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/work-shifts'}}" {{#ifCond employeeTab 'schedule'}}aria-current="page"{{/ifCond}}>工作班表</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/work-attendance'}}" {{#ifCond employeeTab 'attendance'}}aria-current="page"{{/ifCond}}>出勤紀錄</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/work-leaves'}}" {{#ifCond employeeTab 'leave'}}aria-current="page"{{/ifCond}}>請假紀錄</a>
+<a href="{{navHref @root '/admin/teachers/' teacher.id '/work-clock'}}" {{#ifCond employeeTab 'clock'}}aria-current="page"{{/ifCond}}>打卡與補登</a>
+</nav></section>

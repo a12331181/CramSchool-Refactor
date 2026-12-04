@@ -11,7 +11,7 @@ async function list(req,res,admin){
   const id=await teacherId(req,admin),data=await service.list(id,req.user)
   if(!data)return sendPageError(res,404,'找不到可查閱的教師請假資料。')
   const time=d=>formatTaipeiDateTime(new Date(d))
-  return res.render('teachers/work-leaves',{...data,admin,base:base(id,admin),workspaceTitle:'教師請假',activeNav:admin?'admin-teachers':'work-leaves',
+  return res.render('teachers/work-leaves',{employeeTab:'leave',...data,admin,base:base(id,admin),workspaceTitle:'教師請假',activeNav:admin?'admin-teachers':'work-leaves',
     activeTypes:data.types.filter(t=>t.isActive),requests:data.requests.map(r=>({...r,startText:time(r.startAt),endText:time(r.endAt),pending:r.status==='pending',approved:r.status==='approved'})),conflicts:data.conflicts.map(r=>({...r,startText:time(r.startAt),endText:time(r.endAt)}))})
 }
 async function change(req,res,admin,operation){

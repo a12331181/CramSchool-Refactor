@@ -1,4 +1,5 @@
 {{#> workspace/page-heading}}{{#unless admin}}{{> workspace/action-link href="/cramschool/teachers/work-clock" label="打卡補登申請" icon="checklist"}}{{/unless}}{{/workspace/page-heading}}
+{{#if admin}}{{> workspace/employee-detail-tabs}}{{/if}}
 <section class="ws-sheet"><h2 class="h5">{{teacher.name}} · 請假</h2><p>全天以當日 00:00 至次日 00:00 表示；部分日或多日請假填實際區間（台北時間）。核准不等於扣薪。</p>
 {{#if admin}}<details><summary>管理全校假別</summary>
 <form method="post" action="{{base}}/types" class="ws-form"><input type="hidden" name="_csrf" value="{{csrfToken}}"><label for="type-name">新假別名稱</label><input id="type-name" name="name" class="form-control" required maxlength="80"><label for="type-reason">原因</label><input id="type-reason" name="reason" class="form-control" required maxlength="255">{{> workspace/action-button label="新增假別" submit=true}}</form>

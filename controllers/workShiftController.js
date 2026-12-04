@@ -19,7 +19,7 @@ async function show(req, res, id, admin) {
     const template = data.templates.find(t => t.TeacherWorkPolicyId === p.id)
     return { ...p, label: LABELS[p.mode], template, canConfigure: !template && p.mode !== 'teaching_only' && data.teacher.status !== 3 && (!data.policies[i + 1] || data.policies[i + 1].effectiveOn > today), days: days.map((label, index) => ({ label, index, value: template ? displayDay(template.week[index]) : '' })) }
   })
-  return res.render('teachers/work-shifts', { workspaceTitle: admin ? '教師工作班表' : '我的工作班表', activeNav: admin ? 'admin-teachers' : 'work-shifts', teacher: data.teacher, month, today, admin, canAdjust: admin && data.teacher.status === 1, policies, plans: data.plans.map(p => ({ ...p, editable: admin && data.teacher.status === 1 && p.workDate >= today, segmentsText: displayDay(p.segments), text: displayDay(p.segments) || '無預定班次' })) })
+  return res.render('teachers/work-shifts', {employeeTab:'schedule', workspaceTitle: admin ? '教師工作班表' : '我的工作班表', activeNav: admin ? 'admin-teachers' : 'work-shifts', teacher: data.teacher, month, today, admin, canAdjust: admin && data.teacher.status === 1, policies, plans: data.plans.map(p => ({ ...p, editable: admin && data.teacher.status === 1 && p.workDate >= today, segmentsText: displayDay(p.segments), text: displayDay(p.segments) || '無預定班次' })) })
 }
 async function adminList(req, res) { return show(req, res, readPositiveId(req.params.teacherId), true) }
 async function ownList(req, res) {

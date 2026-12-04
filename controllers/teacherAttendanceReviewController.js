@@ -25,7 +25,7 @@ async function list(req,res,admin,csv=false){
     res.set('Content-Disposition',`attachment; filename="teacher-attendance-${month}.csv"`)
     return res.type('text/csv').send('\uFEFF'+body)
   }
-  return res.render('teachers/work-attendance',{...data,rows,admin,month,base:base(id,admin),workspaceTitle:'每月出勤核對',activeNav:admin?'admin-teachers':'work-attendance',reviewLabel:statusLabels[data.reviewStatus],totalMinutes:minutes(data.snapshot.pairedDurationMs),canReview:admin&&data.closed&&(!data.latest||data.stale),expectedId:data.latest?.id??0,
+  return res.render('teachers/work-attendance',{employeeTab:'attendance',...data,rows,admin,month,base:base(id,admin),workspaceTitle:'每月出勤核對',activeNav:admin?'admin-teachers':'work-attendance',reviewLabel:statusLabels[data.reviewStatus],totalMinutes:minutes(data.snapshot.pairedDurationMs),canReview:admin&&data.closed&&(!data.latest||data.stale),expectedId:data.latest?.id??0,
     historyRows:data.history.map(r=>({id:r.id,revision:r.revision,label:statusLabels[r.status],reason:r.reason,reviewedAt:time(r.reviewedAt),issueDays:r.snapshot.issueDays,minutes:minutes(r.snapshot.pairedDurationMs)}))})
 }
 async function overview(req,res){
