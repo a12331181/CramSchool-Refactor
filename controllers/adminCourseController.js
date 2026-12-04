@@ -51,7 +51,7 @@ const adminCourseController = {
     }
 
     return res.render('admin/courses/index', {
-      courses: result.rows,
+      courses: result.rows.map((course, index) => ({ ...course, rowNumber: listPage.offset + index + 1 })),
       ...getPaginationLinks(pagination, pageUrl)
     })
   },

@@ -1,3 +1,4 @@
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { sessionContent } = require('../utils/sessionKind')
 // 提供課程目錄、課堂行事曆與學生名單頁面。
 
@@ -22,6 +23,7 @@ const courseController = {
     if (!listPage) return sendPageError(res, 400, responses.getCourseListPageInvalidPage)
 
     const { page, offset } = listPage
+    if (isEffectiveAdmin(req.user)) return res.redirect(302, `/admin/courses?page=${page}`)
     const { courses, count } = await courseService.getCourseDirectoryPage({
       limit: pageSize, offset, scope: await resourceScope(req.user)
     })

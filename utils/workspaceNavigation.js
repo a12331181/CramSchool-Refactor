@@ -114,8 +114,9 @@ function targetScope(path, admin) {
 function compatible(list, path, admin) {
   const target = targetScope(path, admin)
   // 課程列表亦為班級教師日誌的合法入口，只允許此特定跨分類導覽。
-  const courseToDiary = list?.path === '/cramschool/courses' && target?.tab === 'diaries' && Boolean(target.entity)
-  return Boolean(list && target && (list.tab === target.tab || courseToDiary) && (!list.entity || list.entity === target.entity))
+  const courseToDiary = (list?.path === '/cramschool/courses' || (admin && list?.path === '/admin/courses')) && target?.tab === 'diaries' && Boolean(target.entity)
+  const adminTeaching = admin && ((list?.path === '/admin/courses' && target?.tab === 'courses') || (list?.path === '/admin/students' && target?.tab === 'students'))
+  return Boolean(list && target && (list.tab === target.tab || courseToDiary || adminTeaching) && (!list.entity || list.entity === target.entity))
 }
 
 function navigationFor(originalUrl, admin, method = 'GET') {
@@ -151,6 +152,11 @@ function paginationUrl(context, target) {
 }
 
 function returnUrl(context, fallback) {
+  if (context?.admin && ['/cramschool/courses','/cramschool/students'].includes(fallback)) {
+    const legacy = context.root?.path === fallback ? splitLocal(context.root.href) : null
+    fallback = fallback.replace('/cramschool/','/admin/')
+    if (legacy) return withQuery(fallback, legacy.query)
+  }
   const parsed = splitLocal(fallback)
   if (!parsed) return fallback
   const match = [context?.parent, context?.root].find(item => item?.path === parsed.path)
@@ -174,8 +180,9 @@ function breadcrumbs(page, nav, admin, viewContext = {}) {
   }
   if (['work-shifts','work-clock','work-attendance','work-leaves','own-payroll'].includes(page.tab)) trail.push({href:'/employee',label:'我的出勤與薪資'})
   if (admin && ['admin-teachers','admin-hr-schedule','admin-hr-requests','admin-attendance-review','admin-payroll','admin-salary'].includes(page.tab)) trail.push({href:'/admin/hr',label:'人事管理'})
-  const root = page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses'
-    ? navRoots.courses : navRoots[page.tab]
+  const root = admin && (page.tab === 'courses' || (page.tab === 'diaries' && nav?.root?.path === '/admin/courses')) ? navRoots['admin-courses']
+    : admin && page.tab === 'students' ? navRoots['admin-students']
+    : page.tab === 'diaries' && nav?.root?.path === '/cramschool/courses' ? navRoots.courses : navRoots[page.tab]
   if (root && (!root.admin || admin) && (!root.path.startsWith('/admin/') || admin) && nav?.path !== root.path && root.label !== page.title) {
     // 帳務保留既有 Controller 已驗證的月份/分頁，不重新定義帳務流程。
     const existing = ['fees', 'billing'].includes(page.tab) && admin ? cleanList(viewContext.backUrl, admin) : null

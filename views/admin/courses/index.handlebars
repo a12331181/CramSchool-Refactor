@@ -1,22 +1,23 @@
 {{#> workspace/page-heading}}
-  {{> workspace/action-link href="/cramschool/courses" label="教學課程列表" icon="book"}}
   {{> workspace/action-link href=(navHref @root "/admin/courses/create") label="建立新課程" icon="plus" primary=true}}
 {{/workspace/page-heading}}
 
 <div class="ws-content">
 <div class="table-responsive">
   <table class="ws-mobile-cards table"><thead><tr>
-    <th scope="col">編號</th><th scope="col">課程名稱</th><th scope="col">上課時長</th><th scope="col">計費方式</th>
+    <th scope="col">序號</th><th scope="col">課程名稱</th><th scope="col">上課時長</th><th scope="col">計費方式</th>
     <th scope="col">價格</th><th scope="col">教師</th><th scope="col">狀態</th><th scope="col">操作</th>
   </tr></thead>
   <tbody>
     {{#each courses}}
     <tr>
-      <td data-label="編號">{{id}}</td><th scope="row" class="ws-cell-title" data-label="課程名稱">{{referenceLabel courseNo name}}</th><td data-label="上課時長">{{time}} 分鐘</td><td data-label="計費方式">{{type}}</td>
+      <td data-label="序號">{{rowNumber}}</td><th scope="row" class="ws-cell-title" data-label="課程名稱">{{referenceLabel courseNo name}}</th><td data-label="上課時長">{{time}} 分鐘</td><td data-label="計費方式">{{type}}</td>
       <td data-label="價格">NT$ {{price}}</td><td data-label="教師">{{referenceLabel Teacher.User.userNo Teacher.name}}</td>
       <td data-label="狀態"><span class="ws-status{{#unless isActive}} ws-inactive{{/unless}}">{{#if isActive}}開課中{{else}}已關閉{{/if}}</span></td>
       <td class="ws-cell-actions" data-label="操作"><div class="ws-tools{{#unless isActive}} ws-closed-actions{{/unless}}">
         <a href="{{navHref @root "/admin/courses/" id "/calendar"}}">行事曆</a>
+        {{#if isActive}}<a href="{{navHref @root "/cramschool/courses/" id "/enrolledstudents"}}">學生名單</a>{{/if}}
+        <a href="{{navHref @root "/cramschool/courses/" id "/diaries"}}">教師日誌</a>
         <a href="/cramschool/inventory/{{id}}">教材庫存</a>
         <a href="{{navHref @root "/admin/courses/" id "/edit"}}">修改</a>
         <form method="POST" action="{{navHref @root "/admin/courses/" id "?_method=DELETE"}}" data-confirm="確定刪除這門課程嗎？系統仍會檢查是否允許刪除。">

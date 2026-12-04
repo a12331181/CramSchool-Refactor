@@ -1,5 +1,6 @@
 // 為教師及管理員提供共用的學生搜尋與分頁結果。
 
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const responses = require('../constants/messages/studentDirectory')
 const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 const STUDENT_STATUS = require('../constants/studentStatus')
@@ -25,6 +26,12 @@ async function renderDirectory(req, res, manageStudents) {
   }
   const query = req.query.q?.trim() || ''
   const { page, offset } = listPage
+  if (!manageStudents && isEffectiveAdmin(req.user)) {
+    const params = new URLSearchParams({ page: String(page) })
+    if (query) params.set('q', query)
+    if (courseId !== undefined) params.set('courseId', String(courseId))
+    return res.redirect(302, `/admin/students?${params}`)
+  }
   const directoryPath = manageStudents ? '/admin/students' : '/cramschool/students'
   const fetchPage = manageStudents ? studentService.getAdminStudentsPage : studentService.getStudentsPage
   const { rows, count, courses } = await fetchPage({ page, courseId, query, pageSize: DIRECTORY_PAGE_SIZE, scope: manageStudents ? undefined : await resourceScope(req.user) })

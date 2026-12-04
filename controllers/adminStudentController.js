@@ -1,6 +1,8 @@
 const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 處理管理端學生資料、在學狀態及選課頁面。
 
+const STUDENT_STATUS = require('../constants/studentStatus')
+const { resourceScope } = require('../policies/resourceScope')
 const responses = require('../constants/messages/adminStudent')
 const { SEX_OPTIONS, GRADE_OPTIONS, STUDENT_STATUS_OPTIONS } = require('../constants/profileOptions')
 
@@ -80,8 +82,10 @@ const adminStudentController = {
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
+    const active = student.status === STUDENT_STATUS.ACTIVE
+    const teaching = active ? await studentService.getStudentDetails(studentId, await resourceScope(req.user)) : null
     return res.render('admin/students/detail', {
-      directoryQuery: studentDirectoryQuery(req.query), student
+      directoryQuery: studentDirectoryQuery(req.query), student, active, enrolledCourses: teaching?.enrolledCourses ?? []
     })
   },
 
