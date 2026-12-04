@@ -1,0 +1,5 @@
+{{> workspace/page-heading}}
+<div class="ws-content">
+{{> workspace/employee-detail-tabs}}
+<section class="ws-panel"><header class="ws-panel-head"><h2>歷月薪資紀錄</h2>{{> workspace/action-link href="/admin/salary/statements" label="每月薪資管理" icon="wallet"}}</header><div class="table-responsive"><table class="table"><thead><tr><th>月份</th><th>薪資狀態</th><th>正式金額</th><th>調整後應付</th><th>實付淨額</th><th>未付</th><th>發放狀態</th><th>核對時間</th><th>操作</th></tr></thead><tbody>{{#each statements}}<tr><td>{{salaryMonth}}</td><td>{{publicationLabel}}</td><td>{{amount}}</td><td>{{currentAmount}}</td><td>{{paid}}</td><td>{{remaining}}</td><td>{{paymentLabel}}</td><td>{{verifiedDate}}</td><td><a class="btn btn-outline-secondary btn-sm" href="/admin/salary/statements/{{id}}">查看</a></td></tr>{{else}}<tr><td colspan="9">尚無薪資紀錄。</td></tr>{{/each}}</tbody></table></div></section>
+</div>

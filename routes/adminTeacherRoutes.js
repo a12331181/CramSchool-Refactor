@@ -41,6 +41,8 @@ const employeeSalary = require('../controllers/employeeSalaryController')
 router.get('/:teacherId/salary', employeeSalary.list)
 router.post('/:teacherId/salary', employeeSalary.configure)
 
+router.get('/:teacherId/payroll', require('../controllers/payrollController').employeeHistory)
+
 router.get('/:teacherId', adminTeacherController.getTeacherDetailsPage)
 
 router.get('/:teacherId/edit', adminTeacherController.getEditTeacherPage)
