@@ -9,13 +9,13 @@ const fields = { page: id, courseId: id, q: value => value.length <= 80,
   status: value => ['all','active','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
   ['/cramschool/inventory','inventory','教材庫存',[]],
-  ['/admin/course-prefixes', 'admin-course-prefixes', '課程序號前綴', []],
+  ['/admin/course-prefixes', 'admin-course-prefixes', '課程編號設定', []],
   ['/admin/classrooms', 'admin-classrooms', '教室管理', []],
   ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
   ['/admin/courses', 'admin-courses', '課程管理', ['page']],
   ['/admin/teachers/work-attendance', 'admin-attendance-review', '全校出勤核對', ['month']],
   ['/admin/teachers', 'admin-teachers', '教師管理', ['page', 'status']],
-  ['/admin/extrafees', 'extra-fees', '額外費用', []],
+  ['/admin/extrafees', 'extra-fees', '額外費用設定', []],
   ['/admin/users', 'accounts', '帳號管理', ['page']],
   ['/cramschool/payment', 'fees', '課程收費紀錄', ['billingMonth', 'page', 'filter', 'totals']],
   ['/cramschool/tuition/students', 'billing', '學生繳費紀錄', ['billingMonth', 'page', 'status']],
@@ -35,13 +35,20 @@ const lists = [
   [/^\/cramschool\/courses\/([1-9]\d*)\/diaries$/, 'diaries', '教師日誌列表', ['page']]
 ]
 const navRoots = {
+  expenses: { path: '/admin/expenses', label: '營運支出', admin: true },
+  'operating-report': { path: '/admin/expenses/report', label: '營運收支月報', admin: true },
+  employee: { path: '/employee', label: '我的出勤與薪資' },
+  hr: { path: '/admin/hr', label: '人事管理', admin: true },
+  'own-payroll': { path: '/cramschool/teachers/payroll', label: '薪資單' },
+  'admin-payroll': { path: '/admin/salary/statements', label: '薪資管理', admin: true },
+  'admin-salary': { path: '/admin/salary', label: '薪資設定', admin: true },
   'admin-audit': { path: '/admin/audit-logs', label: '操作紀錄', admin: true }, ...Object.fromEntries(lists.filter(([path]) => typeof path === 'string').map(([path, tab, label]) => [tab, { path, label }])),
   'student-analysis': { path: '/cramschool/student-attendance-analysis', label: '學生出缺勤分析', admin: true },
   timetable: { path: '/cramschool/timetable', label: '校務課表' },
   fees: { path: '/cramschool/payment', label: '課程收費紀錄', admin: true },
   billing: { path: '/cramschool/tuition/students', label: '學生繳費紀錄', admin: true },
   cashflow: { path: '/cramschool/tuition/cashflow', label: '收退費對帳', admin: true },
-  makeups: { path: '/cramschool/makeups', label: '請假與補課', admin: true },
+  makeups: { path: '/cramschool/makeups', label: '學生請假與補課', admin: true },
   about: { path: '/cramschool/introduction', label: '關於系統' } }
 
 function splitLocal(value) {
@@ -157,7 +164,7 @@ function returnUrl(context, fallback) {
 function breadcrumbs(page, nav, admin, viewContext = {}) {
   const trail = []
   const adminPage = page.tab.startsWith('admin-') || ['accounts', 'extra-fees', 'makeups'].includes(page.tab)
-  const home = adminPage && admin ? { path: '/admin/cramschool', label: '後台總覽' } : { path: '/cramschool', label: '校務總覽' }
+  const home = { path: '/cramschool', label: '校務總覽' }
   if (page.tab !== 'home' && page.tab !== 'admin-home') {
     if (adminPage && admin && page.breadcrumbGroup) trail.push({ label: page.breadcrumbGroup })
     else trail.push({ href: home.path, label: home.label })

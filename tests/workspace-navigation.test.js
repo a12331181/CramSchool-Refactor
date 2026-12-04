@@ -69,7 +69,7 @@ test('parent list is restricted to same entity and admin role', () => {
 test('breadcrumbs honor active section, nested parents, roles and Windows view names', () => {
   const nav = navigationFor('/admin/courses/5/sessions/create', true)
   const result = page('admin\\calendars\\create', { user: { isAdmin: true }, workspaceNav: nav })
-  assert.deepEqual(result.breadcrumbs.map(x => x.label), ['後台總覽', '課程管理', '課程行事曆', '新增課堂'])
+  assert.deepEqual(result.breadcrumbs.map(x => x.label), ['校務總覽', '課程管理', '課程行事曆', '新增課堂'])
   assert.equal(result.breadcrumbs[2].href, '/admin/courses/5/calendar')
   assert.equal(result.breadcrumbs.at(-1).current, true)
   assert.ok(breadcrumbs({ tab: 'admin-students', title: '學生基本資料' }, {}, false).every(x => !x.href?.startsWith('/admin/')))

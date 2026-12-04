@@ -11,6 +11,7 @@ module.exports = {
   navPage: (context, target) => paginationUrl(context.workspaceNav, target),
   navBack: (context, ...segments) => returnUrl(context.workspaceNav, route(segments)),
   workspacePage: require('./workspace-pages'),
+  workspaceMenu: require('./workspace-menu'),
   referenceLabel: formatReferenceLabel,
   initial: value => Array.from(String(value ?? '').trim())[0] ?? '・',
   ifCond: function (a, b, options) {

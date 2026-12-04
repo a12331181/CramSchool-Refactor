@@ -1,52 +1,17 @@
 {{#*inline "workspace-link"}}
-<a href="{{href}}" class="ws-nav-link"{{#ifCond activeNav tab}} aria-current="page"{{/ifCond}}>
+<a href="{{href}}" class="ws-nav-link" title="{{label}}"{{#if active}} aria-current="page"{{/if}}>
   {{> workspace/icon name=icon}}<span>{{label}}</span>
 </a>
 {{/inline}}
-<nav aria-label="校務導覽">
-  <div class="ws-group">
-    <span class="ws-group-title">教務</span>
-    {{> workspace-link tab="home" href="/cramschool" icon="grid" label="校務總覽"}}
-    {{> workspace-link tab="courses" href="/cramschool/courses" icon="book" label="課程列表"}}
-    {{> workspace-link tab="inventory" href="/cramschool/inventory" icon="book" label="教材庫存"}}
-    {{> workspace-link tab="timetable" href="/cramschool/timetable" icon="calendar" label="校務課表"}}
-    {{> workspace-link tab="students" href="/cramschool/students" icon="users" label="學生名單"}}
-    {{> workspace-link tab="teachers" href="/cramschool/teachers" icon="teacher" label="教師名單"}}
-    {{> workspace-link tab="work-leaves" href="/cramschool/teachers/work-leaves" icon="calendar" label="我的請假"}}
-    {{> workspace-link tab="work-attendance" href="/cramschool/teachers/work-attendance" icon="checklist" label="我的月出勤"}}
-    {{> workspace-link tab="work-clock" href="/cramschool/teachers/work-clock" icon="checklist" label="我的打卡"}}
-    {{> workspace-link tab="work-shifts" href="/cramschool/teachers/work-shifts" icon="calendar" label="我的工作班表"}}
-    {{> workspace-link tab="attendance" href="/cramschool/attend" icon="checklist" label="課程點名"}}
-    {{> workspace-link tab="diaries" href="/cramschool/diaries" icon="journal" label="教師日誌"}}
-    {{> workspace-link tab="meetings" href="/cramschool/meetings" icon="meeting" label="會議紀錄"}}
-  </div>
-  {{#if user.isAdmin}}
-  <div class="ws-group">
-    <span class="ws-group-title">帳務</span>
-    {{> workspace-link tab="fees" href="/cramschool/payment" icon="wallet" label="課程收費紀錄"}}
-    {{> workspace-link tab="billing" href="/cramschool/tuition/students" icon="receipt" label="學生繳費紀錄"}}
-    {{> workspace-link tab="cashflow" href="/cramschool/tuition/cashflow" icon="flow" label="收退費對帳"}}
-  </div>
-  <div class="ws-group">
-    <span class="ws-group-title">管理</span>
-    {{> workspace-link tab="admin-home" href="/admin/cramschool" icon="settings" label="後台總覽"}}
-    {{> workspace-link tab="admin-announcements" href="/admin/announcements" icon="info" label="公告管理"}}
-    {{> workspace-link tab="admin-students" href="/admin/students" icon="id" label="學生管理"}}
-    {{> workspace-link tab="student-analysis" href="/cramschool/student-attendance-analysis" icon="checklist" label="學生出缺勤分析"}}
-    {{> workspace-link tab="makeups" href="/cramschool/makeups" icon="calendar" label="請假與補課"}}
-    {{> workspace-link tab="admin-classrooms" href="/admin/classrooms" icon="calendar" label="教室管理"}}
-    {{> workspace-link tab="admin-course-prefixes" href="/admin/course-prefixes" icon="book" label="課程序號前綴"}}
-    {{> workspace-link tab="admin-courses" href="/admin/courses" icon="book" label="課程管理"}}
-    {{> workspace-link tab="admin-attendance-review" href="/admin/teachers/work-attendance" icon="checklist" label="全校出勤核對"}}
-    {{> workspace-link tab="admin-teachers" href="/admin/teachers" icon="teacher" label="教師管理"}}
-    {{> workspace-link tab="extra-fees" href="/admin/extrafees" icon="receipt" label="額外費用"}}
-    {{> workspace-link tab="accounts" href="/admin/users" icon="key" label="帳號管理"}}
-    {{> workspace-link tab="admin-audit" href="/admin/audit-logs" icon="journal" label="操作紀錄"}}
-  </div>
-  {{/if}}
-  <div class="ws-group ws-secondary">
-    {{> workspace-link href="/cramschool/introduction" icon="info" label="關於系統" tab="about"}}
-    <form action="/logout" method="post">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button class="ws-nav-link ws-logout" type="submit">{{> workspace/icon name="logout"}} 登出</button></form>
-  </div>
+<nav aria-label="校務導覽" data-workspace-menu>
+  {{#with (workspaceMenu user activeNav)}}
+    {{> workspace-link home}}
+    {{#each groups}}
+      <details class="ws-nav-group" data-nav-group="{{key}}"{{#if active}} data-nav-active="true" open{{/if}}>
+        <summary title="{{label}}">{{> workspace/icon name=icon}}<span>{{label}}</span><span class="ws-nav-chevron">{{> workspace/icon name="chevron"}}</span></summary>
+        <div class="ws-group">{{#each items}}{{> workspace-link this}}{{/each}}</div>
+      </details>
+    {{/each}}
+    <div class="ws-secondary">{{> workspace-link about}}<form action="/logout" method="post"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button class="ws-nav-link ws-logout" type="submit">{{> workspace/icon name="logout"}} 登出</button></form></div>
+  {{/with}}
 </nav>
