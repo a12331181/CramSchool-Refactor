@@ -2,8 +2,9 @@
 <div class="ws-content">
 <section class="ws-panel"><header class="ws-panel-head"><h2>實際工作時間 · {{teacher.name}}</h2></header><div class="p-3">
 <form method="get" action="/employee/actual-work" class="ws-schedule-filters"><label>日期<input type="date" name="day" max="{{last}}" value="{{day}}" class="form-control" required></label>{{> workspace/action-button label="查詢" icon="filter" submit=true}}</form>
-<p>本頁供當日制度為僅授課的教師，在工作日結束後申報實際工作區間。授課、備課、課後整理及行政工作均應依真實時間填寫；休息時間不列入。預定課表不會自動轉成工時。</p>
+<p>本頁供當日制度為僅授課的教師，在實際工作完成後申報工作區間。授課、備課、課後整理及行政工作均應依真實時間填寫；休息時間不列入。預定課表不會自動轉成工時。</p>
 {{#if complete}}<p>目前有效配對：{{minutes}} 分鐘（非正式核薪）。</p>{{else}}<p>目前尚無完整有效工作區間。</p>{{/if}}
+{{#if sameDay}}<p class="alert alert-info">當日可以申報已完成的工作，次日才可審核；不得填寫尚未發生的時間。若仍須工作，請完成後再提交。</p>{{/if}}
 {{#if pending}}<p class="alert alert-warning">已有待審核紀錄，請先確認審核結果。</p>{{/if}}
 {{#if teachingOnly}}{{#if canSubmit}}
 <form class="ws-form" method="post" action="/employee/actual-work"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="day" value="{{day}}"><input type="hidden" name="basis" value="{{basis}}">

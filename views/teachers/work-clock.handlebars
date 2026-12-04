@@ -15,6 +15,7 @@
     <label for="correction-reason">實際情形與原因</label><input id="correction-reason" name="reason" class="form-control" required maxlength="255">
     {{#if admin}}{{> workspace/action-button label="管理員代登並核准" primary=true submit=true}}{{else}}{{> workspace/action-button label="送出補登申請" primary=true submit=true}}{{/if}}
   </form>{{else}}{{#if selfReviewBlocked}}<p>不可自行核准本人出勤，請由另一位管理員審核。</p>{{else}}<p>今日或未來不可補登；有待審核申請時請先完成審核。</p>{{/if}}{{/if}}
+  {{#if reviewNextDay}}<p class="alert alert-info">當日實際工時申報須於次日審核。</p>{{/if}}
   {{#each correctionRows}}<details id="correction-{{id}}" class="mt-3"{{#if pending}}{{#if @root.admin}} open{{/if}}{{/if}}><summary>更正 #{{id}} · {{status}}</summary><p>原因：{{reason}}</p><pre>{{proposalText}}</pre>{{#if reviewReason}}<p>審核原因：{{reviewReason}}</p>{{/if}}
   {{#if @root.canAdminReview}}{{#if pending}}<form method="post" action="{{@root.base}}/review" class="ws-form"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="day" value="{{@root.day}}"><input type="hidden" name="correctionId" value="{{id}}"><label for="review-{{id}}">審核原因</label><input id="review-{{id}}" name="reason" class="form-control" required maxlength="255"><button class="btn btn-primary" name="decision" value="approved">核准</button> <button class="btn btn-outline-danger" name="decision" value="rejected">退回</button></form>{{/if}}{{/if}}
   </details>{{/each}}

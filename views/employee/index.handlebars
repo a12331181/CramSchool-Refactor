@@ -1,7 +1,7 @@
 {{> workspace/page-heading}}
 <div class="ws-content">
 {{#if teacher}}
-<section class="ws-panel"><header class="ws-panel-head"><h2>{{> workspace/icon name="id"}}個人工作資訊</h2></header><div class="p-3"><h3>{{teacher.name}}</h3><p>{{today}} · 工作制度：{{workMode}}</p>{{#if teachingOnly}}<p>目前僅授課制度已生效。請於工作日結束後確認實際工作區間。</p>{{> workspace/action-link href="/employee/actual-work" label="確認實際工作時間" icon="checklist" primary=true}}{{else}}{{> workspace/action-link href="/cramschool/teachers/work-clock" label="今日打卡與補登" icon="checklist" primary=true}}{{/if}}</div></section>
+<section class="ws-panel"><header class="ws-panel-head"><h2>{{> workspace/icon name="id"}}個人工作資訊</h2></header><div class="p-3"><h3>{{teacher.name}}</h3><p>{{today}} · 工作制度：{{workMode}}</p>{{#if teachingOnly}}<p>目前僅授課制度已生效。請於工作完成後確認實際工作區間；當日可申報，次日才可審核。</p>{{> workspace/action-link href="/employee/actual-work" label="確認實際工作時間" icon="checklist" primary=true}}{{else}}{{> workspace/action-link href="/cramschool/teachers/work-clock" label="今日打卡與補登" icon="checklist" primary=true}}{{/if}}</div></section>
 <div class="ws-cards">
   <section class="ws-panel"><header class="ws-panel-head"><h2>工作班表</h2></header><div class="p-3"><p>查看本人工作安排。</p>{{> workspace/action-link href="/cramschool/teachers/work-shifts" label="查看班表" icon="calendar"}}</div></section>
   <section class="ws-panel"><header class="ws-panel-head"><h2>出勤紀錄</h2></header><div class="p-3"><p>查閱每月核對及原始出勤紀錄。</p>{{> workspace/action-link href="/cramschool/teachers/work-attendance" label="查看出勤" icon="checklist"}}</div></section>
