@@ -46,7 +46,7 @@ test('schedule supports month and list views and year boundary without throwing'
 })
 test('request queue reads only selected category, bounded pagination, and identifies self review',async()=>{
  const controller=createHrRequestsController({pending:{summary:async (v,o)=>(assert.equal(v,admin),assert.deepEqual(o,{details:true,kind:'correction',offset:20,limit:20}),{admin:true,leaves:1,corrections:21,conflicts:0,correctionRows:[{id:7,TeacherId:3,workDate:'2026-12-01'}]})},Teacher:{findAll:async q=>(assert.deepEqual(q.where,{id:[3]}),[{id:3,UserId:4,name:'Own'}])}})
- const r=res();await controller(req(admin,{kind:'correction',page:'2'}),r);assert.equal(r.view,'admin/hr/requests');assert.equal(r.data.rows[0].sequence,21);assert.equal(r.data.rows[0].selfBlocked,true);assert.equal(r.data.rows[0].href,'/admin/teachers/3/work-clock?day=2026-12-01#correction-7');assert.equal(r.data.next,null)
+ const r=res();await controller(req(admin,{kind:'correction',page:'2'}),r);assert.equal(r.view,'admin/hr/requests');assert.equal(r.data.rows[0].sequence,21);assert.equal(r.data.rows[0].selfBlocked,true);assert.equal(r.data.rows[0].href,'/admin/teachers/3/work-clock?day=2026-12-01&requestPage=2#correction-7');assert.equal(r.data.next,null)
  const r2=res();await controller(req(own),r2);assert.equal(r2.code,403)
  const r3=res();await controller(req(admin,{kind:['leave']}),r3);assert.equal(r3.code,400)
 })

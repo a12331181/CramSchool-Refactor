@@ -1,3 +1,4 @@
+const {requestPage,requestReturn}=require('../utils/hrRequestReturn')
 const { randomUUID } = require('node:crypto')
 const { Teacher } = require('../models')
 const { teacherClockService } = require('../services/teacherClockService')
@@ -17,7 +18,8 @@ async function show(req, res, id, admin) {
   const corrected = await corrections.list(id, day, req.user)
   if (!corrected) return sendPageError(res, 404, '找不到可查閱的出勤紀錄。')
   const pending = corrected.corrections.some(c => c.status === 'pending')
-  return res.render('teachers/work-clock', {employeeTab:'clock', ...data, base, day, today, admin, corrected, canAdminReview:admin&&!corrected.isOwner&&day<today,reviewNextDay:admin&&!corrected.isOwner&&day===today&&pending, selfReviewBlocked:admin&&corrected.isOwner, canCorrect: day < today && !pending && (!admin||!corrected.isOwner), basis: corrected.basis, proposal: proposalText(corrected.events),
+  const page=admin?requestPage(req.query.requestPage):null
+  return res.render('teachers/work-clock', {requestPage:page,requestReturn:requestReturn('correction',String(page))??'/admin/hr/requests?kind=correction',employeeTab:'clock', ...data, base, day, today, admin, corrected, canAdminReview:admin&&!corrected.isOwner&&day<today,reviewNextDay:admin&&!corrected.isOwner&&day===today&&pending, selfReviewBlocked:admin&&corrected.isOwner, canCorrect: day < today && !pending && (!admin||!corrected.isOwner), basis: corrected.basis, proposal: proposalText(corrected.events),
     correctionRows: corrected.corrections.map(c => ({ ...c, proposalText: proposalText(c.proposedEvents), pending: c.status === 'pending' })), effectiveMinutes: corrected.analysis.complete ? Math.floor(corrected.analysis.durationMs / 60000) : null, workspaceTitle: '教師打卡紀錄', activeNav: admin ? 'admin-teachers' : 'work-clock', canClock: !admin && day === today && data.teacher.status === 1,
     actions: TYPES.map(kind => ({ kind, label: LABELS[kind], key: randomUUID() })), events: data.events.map(e => ({ ...e, label: LABELS[e.kind], time: preciseTime(e.occurredAt), flagText: (e.flags ?? []).map(f => ({ INVALID_SEQUENCE:'事件順序異常', NO_PLANNED_SHIFT:'無預定班次', OUTSIDE_SHIFT:'超出預定班次' })[f] ?? f).join('、') })),
     minutes: data.analysis.complete ? Math.floor(data.analysis.durationMs / 60000) : null })
@@ -41,6 +43,6 @@ async function correct(req,res,admin,review=false) {
   const result=await (review?corrections.review(input):corrections.submit(input))
   if(!result.ok) return sendPageError(res,['FORBIDDEN','SELF_REVIEW'].includes(result.code)?403:409,result.code==='SELF_REVIEW'?'不可自行審核或直接核准本人出勤。':'無法保存更正：請確認日期、完整事件順序、原因及是否已有待審核或更新的資料。')
   req.flash('success_messages','已保存更正及稽核紀錄。')
-  return res.redirect(303,`${admin?`/admin/teachers/${teacher.id}/work-clock`:'/cramschool/teachers/work-clock'}?day=${input.day}`)
+  return res.redirect(303,(admin&&review&&requestReturn('correction',body.requestPage))||`${admin?`/admin/teachers/${teacher.id}/work-clock`:'/cramschool/teachers/work-clock'}?day=${input.day}`)
 }
 module.exports = { ownList, adminList, clock: (req,res) => clock(req,res), quickClock: (req,res) => clock(req,res,true), ownCorrection:(req,res)=>correct(req,res,false), adminCorrection:(req,res)=>correct(req,res,true), reviewCorrection:(req,res)=>correct(req,res,true,true) }

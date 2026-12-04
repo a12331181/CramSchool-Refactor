@@ -1,9 +1,9 @@
 {{#> workspace/page-heading}}{{#unless admin}}{{> workspace/action-link href="/cramschool/teachers/work-attendance" label="每月出勤紀錄" icon="checklist"}}{{/unless}}{{/workspace/page-heading}}
-{{#if admin}}{{> workspace/employee-detail-tabs}}<p>{{> workspace/action-link href="/admin/hr/requests?kind=correction" label="申請審核" icon="checklist"}}</p>{{/if}}
+{{#if admin}}{{> workspace/employee-detail-tabs}}<p>{{> workspace/action-link href=requestReturn label="申請審核" icon="checklist"}}</p>{{/if}}
 <section class="ws-sheet">
   <h2 class="h5">{{teacher.name}} · 原始打卡</h2>
   <p>伺服器記錄實際時間，不限制地點。缺卡、跨日或順序異常需核對，不直接判定缺勤或扣薪。</p>
-  <form method="get" action="{{base}}" class="ws-form"><label for="clock-day">日期</label><input id="clock-day" class="form-control" type="date" name="day" value="{{day}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
+  <form method="get" action="{{base}}" class="ws-form">{{#if requestPage}}<input type="hidden" name="requestPage" value="{{requestPage}}">{{/if}}<label for="clock-day">日期</label><input id="clock-day" class="form-control" type="date" name="day" value="{{day}}" required>{{> workspace/action-button label="查詢" submit=true}}</form>
   {{#if canClock}}<div class="d-flex flex-wrap gap-2">{{#each actions}}<form method="post" action="{{@root.base}}"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="requestKey" value="{{key}}">{{> workspace/action-button label=label primary=true submit=true}}</form>{{/each}}</div>{{/if}}
   <p class="mt-3">{{#if analysis.complete}}當日完整配對時間：{{minutes}} 分鐘（非薪資核定）{{else}}尚無完整配對，待核對。{{/if}}</p>
   <div class="table-responsive"><table class="table"><thead><tr><th>實際時間（台北）</th><th>事件</th><th>提示</th></tr></thead><tbody>{{#each events}}<tr><td>{{time}}</td><td>{{label}}</td><td>{{flagText}}</td></tr>{{else}}<tr><td colspan="3">沒有打卡紀錄；不代表缺勤。</td></tr>{{/each}}</tbody></table></div>
@@ -17,6 +17,6 @@
   </form>{{else}}{{#if selfReviewBlocked}}<p>不可自行核准本人出勤，請由另一位管理員審核。</p>{{else}}<p>今日或未來不可補登；有待審核申請時請先完成審核。</p>{{/if}}{{/if}}
   {{#if reviewNextDay}}<p class="alert alert-info">當日實際工時申報須於次日審核。</p>{{/if}}
   {{#each correctionRows}}<details id="correction-{{id}}" class="mt-3"{{#if pending}}{{#if @root.admin}} open{{/if}}{{/if}}><summary>更正 #{{id}} · {{status}}</summary><p>原因：{{reason}}</p><pre>{{proposalText}}</pre>{{#if reviewReason}}<p>審核原因：{{reviewReason}}</p>{{/if}}
-  {{#if @root.canAdminReview}}{{#if pending}}<form method="post" action="{{@root.base}}/review" class="ws-form"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="day" value="{{@root.day}}"><input type="hidden" name="correctionId" value="{{id}}"><label for="review-{{id}}">審核原因</label><input id="review-{{id}}" name="reason" class="form-control" required maxlength="255"><button class="btn btn-primary" name="decision" value="approved">核准</button> <button class="btn btn-outline-danger" name="decision" value="rejected">退回</button></form>{{/if}}{{/if}}
+  {{#if @root.canAdminReview}}{{#if pending}}<form method="post" action="{{@root.base}}/review" class="ws-form">{{#if @root.requestPage}}<input type="hidden" name="requestPage" value="{{@root.requestPage}}">{{/if}}<input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="day" value="{{@root.day}}"><input type="hidden" name="correctionId" value="{{id}}"><label for="review-{{id}}">審核原因</label><input id="review-{{id}}" name="reason" class="form-control" required maxlength="255"><button class="btn btn-primary" name="decision" value="approved">核准</button> <button class="btn btn-outline-danger" name="decision" value="rejected">退回</button></form>{{/if}}{{/if}}
   </details>{{/each}}
 </section>

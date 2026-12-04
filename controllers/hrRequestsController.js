@@ -19,7 +19,7 @@ function createHrRequestsController({pending,Teacher}){
   const teachers=ids.length?await Teacher.findAll({where:{id:ids},attributes:['id','name','UserId'],raw:true}):[]
   const byId=new Map(teachers.map(t=>[t.id,t]))
   const rows=source.map((r,i)=>({sequence:(page-1)*20+i+1,teacherName:byId.get(r.TeacherId)?.name??'教師待核對',id:r.id,date:kind==='correction'?r.workDate:formatTaipeiDateTime(new Date(r.startAt)),selfBlocked:kind!=='conflict'&&byId.get(r.TeacherId)?.UserId===req.user.id,
-   href:kind==='leave'?`/admin/teachers/${r.TeacherId}/work-leaves#leave-${r.id}`:kind==='correction'?`/admin/teachers/${r.TeacherId}/work-clock?day=${r.workDate}#correction-${r.id}`:validId(r.CourseId)?`/admin/courses/${r.CourseId}/calendar`:'/cramschool/timetable'}))
+   href:kind==='leave'?`/admin/teachers/${r.TeacherId}/work-leaves?requestPage=${page}#leave-${r.id}`:kind==='correction'?`/admin/teachers/${r.TeacherId}/work-clock?day=${r.workDate}&requestPage=${page}#correction-${r.id}`:validId(r.CourseId)?`/admin/courses/${r.CourseId}/calendar`:'/cramschool/timetable'}))
   res.set('Cache-Control','no-store')
   return res.render('admin/hr/requests',{result,rows,kind,label:kinds[kind],total,page,maxPage,prev:page>1?`/admin/hr/requests?kind=${kind}&page=${page-1}`:null,next:page<maxPage?`/admin/hr/requests?kind=${kind}&page=${page+1}`:null,filters:Object.entries(kinds).map(([value,label])=>({value,label,active:value===kind})),conflict:kind==='conflict'})
  }
