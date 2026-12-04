@@ -20,6 +20,7 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
       if (!isEnabled(user) || user.sessionVersion !== actor.sessionVersion || (adminOnly && !isEffectiveAdmin(user))) return { ok:false, code:'FORBIDDEN' }
       const teacher = await Teacher.findByPk(teacherId,opts)
       if (!teacher || (!isEffectiveAdmin(user) && teacher.UserId !== actor.id)) return { ok:false, code:'FORBIDDEN' }
+      if (adminOnly && teacher.UserId === actor.id) return {ok:false,code:'SELF_REVIEW'}
       if (actualWork) {
         if (teacher.UserId !== actor.id) return {ok:false,code:'FORBIDDEN'}
         const policies = await TeacherWorkPolicy.findAll({...opts,where:{TeacherId:teacherId},raw:true})
@@ -60,7 +61,7 @@ function createClockCorrectionService({ sequelize, User, Teacher, TeacherClockEv
     if (!validId(teacherId)||!validDate(day)||!isEnabled(viewer)) return null
     const teacher=await Teacher.findByPk(teacherId,{raw:true,attributes:['id','UserId']})
     if (!teacher||(!isEffectiveAdmin(viewer)&&teacher.UserId!==viewer.id)) return null
-    return readDay(teacherId,day)
+    return {...await readDay(teacherId,day),isOwner:teacher.UserId===viewer.id}
   }
   return { submit,submitActualWork: input=>submit(input,true),review,list,readDay }
 }

@@ -48,6 +48,7 @@ function createTeacherLeaveService({sequelize,User,Teacher,TeacherLeaveType,Teac
     return write(actor,true,async(user,opts,transaction)=>{
       const teacher=await Teacher.findByPk(teacherId,opts),row=await TeacherLeaveRequest.findByPk(id,opts)
       if(!teacher||!row||row.TeacherId!==teacherId||row.version!==version||(decision==='revoked'?row.status!=='approved':row.status!=='pending'))return{ok:false,code:'STALE'}
+      if(teacher.UserId===actor.id)return{ok:false,code:'SELF_REVIEW'}
       if(decision==='approved'){
         if(await TeacherLeaveRequest.findOne({...opts,where:{TeacherId:teacherId,status:'approved',...overlapWhere(Op,row)}}))return{ok:false,code:'DUPLICATE'}
         // 已完成場次不可因事後核准請假被重寫；待管理員核對實際事實。
@@ -70,7 +71,7 @@ function createTeacherLeaveService({sequelize,User,Teacher,TeacherLeaveType,Teac
       const sessions=await Calendar.findAll({where:{TeacherId:teacherId,status:'scheduled',...overlapWhere(Op,row)},attributes:['id','CourseId','startAt','endAt'],raw:true})
       for(const session of sessions)conflicts.push({leaveId:row.id,...session})
     }
-    return{teacher:{id:teacher.id,name:teacher.name,status:teacher.status},requests,types,conflicts}
+    return{teacher:{id:teacher.id,name:teacher.name,status:teacher.status},requests,types,conflicts,isOwner:teacher.UserId===viewer.id}
   }
   return{typeChange,submit,review,list}
 }

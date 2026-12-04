@@ -29,8 +29,8 @@ test('stale basis, duplicate pending, today and stale session rejected',async()=
   const p=fixture({corrections:[{id:7,status:'pending'}]});assert.equal((await p.service.submit(p.input)).code,'CORRECTION_PENDING');const v=fixture({version:2});assert.equal((await v.service.submit(v.input)).code,'FORBIDDEN')
 })
 test('admin review one pending version, stale approval blocked but reject permitted',async()=>{
-  const pending={id:4,status:'pending',basis:effectiveDay(raw,[],day).basis};const f=fixture({admin:true,corrections:[pending]});assert.equal((await f.service.review({...f.input,correctionId:4,decision:'approved'})).ok,true);assert.equal(f.calls[0].status,'approved')
-  const s=fixture({admin:true,corrections:[{...pending,basis:'a'.repeat(64)}]});assert.equal((await s.service.review({...s.input,correctionId:4,decision:'approved'})).code,'CORRECTION_STALE');assert.equal((await s.service.review({...s.input,correctionId:4,decision:'rejected'})).ok,true)
+  const pending={id:4,status:'pending',basis:effectiveDay(raw,[],day).basis};const f=fixture({admin:true,owner:7,corrections:[pending]});assert.equal((await f.service.review({...f.input,correctionId:4,decision:'approved'})).ok,true);assert.equal(f.calls[0].status,'approved')
+  const s=fixture({admin:true,owner:7,corrections:[{...pending,basis:'a'.repeat(64)}]});assert.equal((await s.service.review({...s.input,correctionId:4,decision:'approved'})).code,'CORRECTION_STALE');assert.equal((await s.service.review({...s.input,correctionId:4,decision:'rejected'})).ok,true)
 })
 test('audit failure rolls back correction',async()=>{const f=fixture({auditFails:true});await assert.rejects(f.service.submit(f.input),/audit/);assert.equal(f.calls.at(-1),'rollback')})
 
@@ -40,3 +40,5 @@ test('unchanged events keep seconds and milliseconds; later raw evidence invalid
   const correction={id:8,status:'approved',basis:effectiveDay(originals,[],day).basis,proposedEvents:proposed};assert.equal(effectiveDay(originals,[correction],day).analysis.complete,true)
   const changed=[...originals,{id:3,kind:'clock_in',occurredAt:'2026-12-01T12:01:00.000Z'}];const result=effectiveDay(changed,[correction],day);assert.equal(result.analysis.complete,false);assert.equal(result.analysis.durationMs,null);assert.ok(result.analysis.issues.some(i=>i.code==='CORRECTION_SOURCE_CHANGED'))
 })
+
+test('admin cannot directly approve own correction or review own pending application',async()=>{const pending={id:4,status:'pending',basis:effectiveDay(raw,[],day).basis};const f=fixture({admin:true,corrections:[pending]});assert.equal((await f.service.review({...f.input,correctionId:4,decision:'approved'})).code,'SELF_REVIEW');assert.equal((await f.service.submit({...f.input,direct:true})).code,'SELF_REVIEW');assert.equal(f.calls.some(c=>c.status==='approved'),false)})
