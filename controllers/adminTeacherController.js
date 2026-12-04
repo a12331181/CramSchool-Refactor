@@ -1,3 +1,6 @@
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
+const { PAY_LABELS } = require('../services/employeeDirectoryMetadata')
+const { LABELS: WORK_LABELS } = require('../constants/workPolicy')
 const { returnUrl } = require('../utils/workspaceNavigation')
 // 顯示與更新教師的人事資料。
 
@@ -13,9 +16,12 @@ const { getPageOffset, getPagination, getPaginationLinks } = require('../utils/p
 
 const adminTeacherController = {
   getTeacherListPage: async (req, res) => {
+    if (!isEffectiveAdmin(req.user)) return sendPageError(res, 403)
+    const q = req.query.q ?? '', payKind = req.query.payKind ?? '', workMode = req.query.workMode ?? ''
+    if (typeof q !== 'string' || q.length > 80 || /[\x00-\x1f\x7f]/.test(q) || typeof payKind !== 'string' || (payKind && !Object.hasOwn(PAY_LABELS,payKind)) || typeof workMode !== 'string' || (workMode && !Object.hasOwn(WORK_LABELS,workMode))) return sendPageError(res,400,'員工篩選條件無效。')
     const listPage = getPageOffset(req.query.page, DIRECTORY_PAGE_SIZE)
     if (!listPage) return sendPageError(res, 400, responses.getTeacherListPageInvalidPage)
-    const { page } = listPage
+    const { page, offset } = listPage
     const status = req.query.status
       ? Number(req.query.status)
       : undefined
@@ -30,7 +36,7 @@ const adminTeacherController = {
     const result = await teacherService.getTeachersPage({
       page,
       pageSize: DIRECTORY_PAGE_SIZE,
-      status
+      status, q: q.trim(), payKind, workMode
     })
 
     const pagination = getPagination({
@@ -44,6 +50,9 @@ const adminTeacherController = {
       if (status !== undefined) {
         queryParams.set('status', String(status))
       }
+      if (q.trim()) queryParams.set('q',q.trim())
+      if (payKind) queryParams.set('payKind',payKind)
+      if (workMode) queryParams.set('workMode',workMode)
       return `/admin/teachers?${queryParams.toString()}`
     }
 
@@ -52,7 +61,10 @@ const adminTeacherController = {
     }
 
     return res.render('admin/teachers/index', {
-      teachers: result.rows,
+      teachers: result.rows.map((row,index)=>({...row,rowNumber:offset+index+1})),
+      q: q.trim(), payKind, workMode, count: result.count,
+      payOptions: Object.entries(PAY_LABELS).map(([value,label])=>({value,label})),
+      workOptions: Object.entries(WORK_LABELS).map(([value,label])=>({value,label})),
       status: status ?? '',
       statusList: TEACHER_STATUS_OPTIONS,
       ...getPaginationLinks(pagination, pageUrl)

@@ -1,32 +1,26 @@
 {{> workspace/page-heading}}
-
 <div class="ws-content">
-<form class="ws-filter" action="{{navHref @root "/admin/teachers"}}">
-  <div class="ws-tools">
-    <label class="me-2 mt-1" for="status">在職狀態</label>
-    <select name="status" id="status" class="form-control-sm" data-auto-submit="true">
-      <option value="" {{#ifCond '' status}} selected{{/ifCond}}>全部教師</option>
-      {{#each statusList}}
-        <option value="{{this.id}}" 
-          {{#ifCond this.id ../status}} 
-            selected
-          {{/ifCond}}
-        >{{this.status}}</option>
-      {{/each}}
-    </select>
-    <button type="submit" class="btn btn-sm btn-outline-primary">套用</button>
-  </div>
+<section class="ws-panel">
+<header class="ws-panel-head"><h2>員工列表</h2><span>共 {{count}} 位</span></header>
+<form class="ws-schedule-filters p-3" action="/admin/teachers" method="get">
+  <label>姓名或教師編號<input class="form-control" type="search" name="q" maxlength="80" value="{{q}}"></label>
+  <label>在職狀態<select name="status" class="form-select"><option value="">全部</option>{{#each statusList}}<option value="{{id}}" {{#ifCond id ../status}}selected{{/ifCond}}>{{status}}</option>{{/each}}</select></label>
+  <label>計薪類型<select name="payKind" class="form-select"><option value="">全部</option>{{#each payOptions}}<option value="{{value}}" {{#ifCond value ../payKind}}selected{{/ifCond}}>{{label}}</option>{{/each}}</select></label>
+  <label>工作制度<select name="workMode" class="form-select"><option value="">全部</option>{{#each workOptions}}<option value="{{value}}" {{#ifCond value ../workMode}}selected{{/ifCond}}>{{label}}</option>{{/each}}</select></label>
+  {{> workspace/action-button label="查詢" icon="filter" submit=true primary=true}}
+  {{> workspace/action-link href="/admin/teachers" label="清除條件"}}
 </form>
-
 <div class="table-responsive"><table class="ws-mobile-cards table">
-  <thead><tr><th scope="col">編號</th><th scope="col">教師名稱</th><th scope="col">性別</th><th scope="col">學歷</th><th scope="col">畢業學校</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
-  <tbody>{{#each teachers}}
-    <tr><td data-label="編號">{{id}}</td><th scope="row" class="ws-cell-title" data-label="教師名稱">{{referenceLabel User.userNo name}}</th><td data-label="性別">{{sex}}</td><td data-label="學歷">{{education}}</td><td data-label="畢業學校">{{school}}</td>
-      <td data-label="狀態"><span class="ws-status{{#ifCond status 1}}{{else}} ws-inactive{{/ifCond}}">{{#each ../statusList}}{{#ifCond id ../status}}{{status}}{{/ifCond}}{{/each}}</span></td>
-      <td class="ws-cell-actions" data-label="操作"><div class="ws-tools"><a href="{{navHref @root "/admin/teachers/" id}}">瀏覽教師資料</a><a href="{{navHref @root "/admin/teachers/" id "/edit"}}">更改教師資料</a></div></td>
-    </tr>
-    {{else}}<tr><td colspan="7">目前沒有符合條件的教師。</td></tr>
-  {{/each}}</tbody>
+  <thead><tr><th scope="col">序號</th><th scope="col">員工</th><th scope="col">計薪類型</th><th scope="col">工作制度</th><th scope="col">狀態</th><th scope="col">操作</th></tr></thead>
+  <tbody>{{#each teachers}}<tr>
+    <td data-label="序號">{{rowNumber}}</td><th scope="row" data-label="員工" class="ws-cell-title">{{referenceLabel User.userNo name}}</th>
+    <td data-label="計薪類型"><div class="ws-pay-tags">{{#each payTags}}<span class="ws-pay-tag">{{this}}</span>{{else}}<span class="ws-muted">尚未設定</span>{{/each}}</div></td>
+    <td data-label="工作制度">{{workMode}}</td>
+    <td data-label="狀態"><span class="ws-status{{#ifCond status 1}}{{else}} ws-inactive{{/ifCond}}">{{#each ../statusList}}{{#ifCond id ../status}}{{status}}{{/ifCond}}{{/each}}</span></td>
+    <td data-label="操作" class="ws-cell-actions"><div class="ws-tools">{{> workspace/action-link href=(navHref @root "/admin/teachers/" id) label="管理" icon="settings"}} {{> workspace/action-link href=(navHref @root "/admin/teachers/" id "/edit") label="編輯" icon="edit"}}</div></td>
+  </tr>{{else}}<tr><td colspan="6">目前沒有符合條件的員工。</td></tr>{{/each}}</tbody>
 </table></div>
-{{> pagination ariaLabel="後台教師列表分頁"}}
+{{> pagination ariaLabel="員工列表分頁"}}
+<div class="p-3 ws-muted">標籤依今日有效的各適用範圍設定產生，並不代表多項費率可以重複計薪。「月薪涵蓋」為班級涵蓋設定，不是獨立月薪。</div>
+</section>
 </div>

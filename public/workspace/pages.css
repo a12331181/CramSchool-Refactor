@@ -378,3 +378,6 @@
 .att-dashboard .att-trend .att-mini { width:100%; height:10px; margin:0; }
 @media(max-width:1060px) { .att-dashboard .att-filter { grid-template-columns:repeat(2,minmax(0,1fr)); } .att-dashboard .att-layout { grid-template-columns:1fr; } .att-dashboard .att-advanced { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media(max-width:650px) { .att-dashboard .att-kpis,.att-dashboard .att-filter,.att-dashboard .att-advanced { grid-template-columns:minmax(0,1fr); } .att-dashboard .att-body { padding:.85rem; } .att-dashboard .att-value { font-size:1.8rem; } .att-dashboard .att-tabs { gap:.6rem; } }
+
+.ws-pay-tags { display:flex; flex-wrap:wrap; gap:5px; }
+.ws-pay-tag { display:inline-block; padding:3px 8px; border:1px solid var(--control-border); background:var(--soft); color:var(--ink); border-radius:6px; font-size:.82rem; font-weight:600; }

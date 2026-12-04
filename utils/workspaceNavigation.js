@@ -5,6 +5,8 @@ const studentTuitionStatus = require('../constants/studentTuitionStatus')
 // 導覽角色表示需與帳號授權接受的布林／數字格式一致；不取代 Route 授權。
 const hasAdminRole = user => user?.isAdmin === true || user?.isAdmin === 1
 const fields = { page: id, courseId: id, q: value => value.length <= 80,
+  payKind: value => ['monthly','work_hour','lesson','teaching_hour','revenue_share','lecturer','monthly_coverage'].includes(value),
+  workMode: value => ['fixed','flexible','teaching_only'].includes(value),
   month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
   status: value => ['all','active','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
@@ -14,7 +16,7 @@ const lists = [
   ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
   ['/admin/courses', 'admin-courses', '課程管理', ['page']],
   ['/admin/teachers/work-attendance', 'admin-attendance-review', '全校出勤核對', ['month']],
-  ['/admin/teachers', 'admin-teachers', '員工管理', ['page', 'status']],
+  ['/admin/teachers', 'admin-teachers', '員工管理', ['page', 'status', 'q', 'payKind', 'workMode']],
   ['/admin/extrafees', 'extra-fees', '額外費用設定', []],
   ['/admin/users', 'accounts', '帳號管理', ['page']],
   ['/cramschool/payment', 'fees', '課程收費紀錄', ['billingMonth', 'page', 'filter', 'totals']],

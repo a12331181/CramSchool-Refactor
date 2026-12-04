@@ -1,6 +1,6 @@
 // 讀寫教師資料，查詢授課清單及尚待補填的個人欄位。
 
-const { Teacher, User, AuditLog, sequelize } = require('../models')
+const { Teacher, User, AuditLog, SalaryAgreement, TeacherWorkPolicy, sequelize } = require('../models')
 const { Op, Transaction } = require('sequelize')
 const { createAccountLifecycleService } = require('./accountLifecycleService')
 const lifecycle = createAccountLifecycleService({ Teacher, User, AuditLog, sequelize, Op, Transaction })
@@ -30,14 +30,30 @@ async function getActiveTeachersPage({ limit, offset }) {
   return { teachers: rows.map(teacher => teacher.toJSON()), count }
 }
 
-async function getTeachersPage({ page, pageSize, status }) {
+async function getTeachersPage({ page, pageSize, status, q = '', payKind = '', workMode = '' }) {
+  const { metadata, present, matchingIds } = require('./employeeDirectoryMetadata')
+  const today = require('../utils/date').getTaipeiDate()
+  async function readMetadata(ids) {
+    const where = { effectiveOn: { [Op.lte]: today }, ...(ids && { TeacherId: { [Op.in]: ids } }) }
+    const [agreements, policies] = await Promise.all([
+      SalaryAgreement.findAll({ where, raw: true, attributes: ['TeacherId','scope','kind','effectiveOn','isActive'] }),
+      TeacherWorkPolicy.findAll({ where, raw: true, attributes: ['TeacherId','mode','effectiveOn'] })
+    ])
+    return metadata(agreements, policies, today)
+  }
   const where = {}
 
   if (status !== undefined) {
     where.status = status
   }
 
-  return Teacher.findAndCountAll({
+  let meta = null
+  if (payKind || workMode) {
+    meta = await readMetadata(null)
+    where.id = { [Op.in]: matchingIds(meta, payKind, workMode) }
+  }
+  if (q) where[Op.or] = [{ name: { [Op.substring]: q } }, { '$User.userNo$': { [Op.substring]: q } }]
+  const result = await Teacher.findAndCountAll({
     attributes: [
       'id', 'name', 'sex', 'education', 'school', 'status'
     ],
@@ -52,6 +68,8 @@ async function getTeachersPage({ page, pageSize, status }) {
     raw: true,
     nest: true
   })
+  if (!meta) meta = result.rows.length ? await readMetadata(result.rows.map(r=>r.id)) : new Map()
+  return { count: result.count, rows: result.rows.map(row=>({ ...row, ...present(meta.get(row.id)) })) }
 }
 
 async function getTeacherDetails(teacherId) {
