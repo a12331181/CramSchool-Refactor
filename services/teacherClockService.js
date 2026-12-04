@@ -1,14 +1,15 @@
 const { runWriteTransaction } = require('../utils/writeTransaction')
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { isEnabled, isEffectiveAdmin } = require('../utils/accountLifecycle')
-const { validId, validDate } = require('../utils/workPolicy')
+const { MODES } = require('../constants/workPolicy')
+const { validId, validDate, effectivePolicy } = require('../utils/workPolicy')
 const { isRequestKey } = require('../utils/writeRequest')
 const { getTaipeiDate, parseTaipeiDateTime } = require('../utils/date')
 const { TYPES, analyzeEvents } = require('../utils/teacherClock')
 const STATUS = require('../constants/teacherStatus')
-function createTeacherClockService({ sequelize, User, Teacher, TeacherClockEvent, TeacherShift, now = () => new Date() }) {
+function createTeacherClockService({ sequelize, User, Teacher, TeacherClockEvent, TeacherShift, TeacherWorkPolicy, now = () => new Date() }) {
   const dayEvents = (teacherId, day, opts = {}) => TeacherClockEvent.findAll({ ...opts, where: { TeacherId: teacherId, workDate: day }, order: [['occurredAt', 'ASC'], ['id', 'ASC']], raw: true })
-  async function clock({ actor, kind, requestKey }) {
+  async function clock({ actor, kind, requestKey, quick = false }) {
     if (!actor || !validId(actor.id) || !validId(actor.sessionVersion) || !TYPES.includes(kind) || !isRequestKey(requestKey)) return { ok: false, code: 'INVALID_CLOCK' }
     return runWriteTransaction(sequelize, {}, async transaction => {
       await lockScheduleWrites(sequelize, transaction)
@@ -21,6 +22,10 @@ function createTeacherClockService({ sequelize, User, Teacher, TeacherClockEvent
       if (existing) return existing.kind === kind ? { ok: true, id: existing.id, day: existing.workDate, replay: true } : { ok: false, code: 'KEY_CONFLICT' }
       if (teacher.status !== STATUS.ACTIVE) return { ok: false, code: 'FORBIDDEN' }
       const occurredAt = now(), workDate = getTaipeiDate(occurredAt)
+      if (quick) {
+        const policies = await TeacherWorkPolicy.findAll({ ...opts, where: { TeacherId: teacher.id }, raw: true })
+        if (![MODES.FIXED, MODES.FLEXIBLE].includes(effectivePolicy(policies, workDate)?.mode)) return { ok: false, code: 'FORBIDDEN' }
+      }
       const events = await dayEvents(teacher.id, workDate, opts)
       const flags = []
       const analysis = analyzeEvents([...events, { kind, occurredAt }], workDate)

@@ -257,3 +257,10 @@
 .ws-section-tabs a[aria-current="page"] { color:var(--ink); background:var(--header); box-shadow:inset 0 -2px var(--accent); }
 .ws-section-tabs a:hover { background:var(--soft); }
 @media print { .ws-section-tabs { display:none!important; } }
+
+/* Quick clock uses the same graphite menu and server-side form protection. */
+.ws-quick-clock { position:relative; margin-left:auto; flex:none; }
+.ws-quick-clock summary { cursor:pointer; list-style:none; }
+.ws-quick-clock summary::-webkit-details-marker { display:none; }
+.ws-quick-clock + .ws-user-menu { margin-left:0; }
+@media(max-width:600px){.ws-quick-clock .ws-user-menu-panel{right:0;max-width:calc(100vw - 32px)}}

@@ -20,6 +20,7 @@ module.exports = (app, passport) => {
 
   const people = require('../controllers/workspacePeopleController')
   app.get('/employee', authenticated, people.employee)
+  app.post('/employee/quick-clock', authenticated, require('../controllers/teacherClockController').quickClock)
   const actualWork = require('../controllers/actualWorkController')
   app.get('/employee/actual-work', authenticated, actualWork.list)
   app.post('/employee/actual-work', authenticated, actualWork.submit)

@@ -28,8 +28,8 @@ async function ownList(req, res) {
   return show(req, res, teacher.id, false)
 }
 async function adminList(req, res) { return show(req, res, readPositiveId(req.params.teacherId), true) }
-async function clock(req, res) {
-  const result = await service.clock({ actor: { id: req.user.id, sessionVersion: req.user.sessionVersion }, kind: req.body?.kind, requestKey: req.body?.requestKey })
+async function clock(req, res, quick = false) {
+  const result = await service.clock({ actor: { id: req.user.id, sessionVersion: req.user.sessionVersion }, kind: req.body?.kind, requestKey: req.body?.requestKey, quick })
   if (!result.ok) return sendPageError(res, result.code === 'FORBIDDEN' ? 403 : 409, '無法打卡，請重新整理後核對。')
   req.flash('success_messages', result.replay ? '此打卡已保存。' : '已保存伺服器時間；異常事件仍保留待核對。')
   return res.redirect(303, `/cramschool/teachers/work-clock?day=${result.day}`)
@@ -43,4 +43,4 @@ async function correct(req,res,admin,review=false) {
   req.flash('success_messages','已保存更正及稽核紀錄。')
   return res.redirect(303,`${admin?`/admin/teachers/${teacher.id}/work-clock`:'/cramschool/teachers/work-clock'}?day=${input.day}`)
 }
-module.exports = { ownList, adminList, clock, ownCorrection:(req,res)=>correct(req,res,false), adminCorrection:(req,res)=>correct(req,res,true), reviewCorrection:(req,res)=>correct(req,res,true,true) }
+module.exports = { ownList, adminList, clock: (req,res) => clock(req,res), quickClock: (req,res) => clock(req,res,true), ownCorrection:(req,res)=>correct(req,res,false), adminCorrection:(req,res)=>correct(req,res,true), reviewCorrection:(req,res)=>correct(req,res,true,true) }

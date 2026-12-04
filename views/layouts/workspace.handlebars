@@ -19,6 +19,7 @@
           <div class="ws-mobile-panel">{{> workspace/navigation @root activeNav=page.tab}}</div>
         </details>
         {{> workspace/breadcrumbs items=page.breadcrumbs}}
+        {{#if @root.quickClock}}<details class="ws-quick-clock"><summary class="ws-btn">{{> workspace/icon name="checklist"}}快速打卡</summary><div class="ws-user-menu-panel"><p class="small text-muted px-2 mb-1">記錄伺服器實際時間</p>{{#each @root.quickClock}}<form method="post" action="/employee/quick-clock"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="kind" value="{{kind}}"><input type="hidden" name="requestKey" value="{{key}}"><button type="submit">{{label}}打卡</button></form>{{/each}}<a href="/cramschool/teachers/work-clock">查看今日紀錄</a></div></details>{{/if}}
         <details class="ws-user-menu"><summary class="ws-user" aria-label="個人選單"><span class="ws-user-dot">{{initial @root.user.name}}</span><span class="ws-user-name">{{@root.user.name}}</span>{{> workspace/icon name="chevron"}}</summary><div class="ws-user-menu-panel"><a href="/users/{{@root.user.id}}">{{> workspace/icon name="id"}}個人資料</a><a href="/users/{{@root.user.id}}/edit">{{> workspace/icon name="edit"}}編輯個人資料</a><form action="/logout" method="post"><input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit">{{> workspace/icon name="logout"}}登出</button></form></div></details>
       </header>
       <main id="workspace-main" class="ws-main" tabindex="-1">
