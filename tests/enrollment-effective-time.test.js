@@ -71,7 +71,7 @@ test('selection and withdrawal persist precise instant under schedule lock', asy
     Student: { findByPk: async () => ({ status: 1 }) }, Course: { findByPk: async () => ({ isActive: true }) },
     Enrollment: { findAll: async () => membership ? [membership] : [], findOne: async q => q.where.id ? membership : null,
       create: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push('create'); membership = { ...v, update: async (u, o) => { assert.equal(o.transaction, tx); calls.push('end'); Object.assign(membership, u) } } } }
-  })
+  }, { './studentEnrollmentConflictService': { inspectEnrollmentConflicts: async () => ({review:[],conflicts:[]}) } })
   assert.equal((await service.addEnrollment({ studentId: 1, courseId: 2 })).created, true)
   assert.ok(membership.startsAt instanceof Date); assert.equal(membership.startsOn, getTaipeiDate(membership.startsAt))
   assert.equal((await service.removeEnrollment({ studentId: 1, courseId: 2, enrollmentId: 3 })).removed, true)

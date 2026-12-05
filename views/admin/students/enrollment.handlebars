@@ -18,7 +18,7 @@
         <tr>
           <th scope="row" data-label="編號">{{this.id}}</th>
           <td class="ws-cell-title" data-label="課程名稱">
-            {{referenceLabel this.courseNo this.name}}
+            {{referenceLabel this.courseNo this.name}}<br>目前標準定價：{{this.type}} NT${{this.price}}（非正式帳單）
             {{#unless this.isActive}}（已關閉）{{/unless}}
           </td>
           <td class="ws-cell-actions" data-label="選課操作">
@@ -32,10 +32,7 @@
                 <button type="submit" class="btn btn-danger btn-sm">取消課程</button>
               </form>
             {{else}}
-              <form action="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls"}}" method="POST" class="ws-inline">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-                <button type="submit" class="btn btn-primary btn-sm">加入課程</button>
-              </form>
+              <a class="ws-btn" href="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls/add"}}">加入課程</a>
             {{/if}}
           </td>
         </tr>

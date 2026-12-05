@@ -25,6 +25,14 @@ const enrollmentController = {
     return res.render('admin/students/enrollment', result)
   },
 
+  getAddEnrollmentPreview: async (req,res) => {
+    const studentId=readPositiveId(req.params.studentId), courseId=readPositiveId(req.params.courseId)
+    if (!studentId || !courseId) return sendPageError(res,400)
+    const result=await enrollmentService.getAddEnrollmentPreview(studentId,courseId)
+    if (!result) return sendPageError(res,409,'學生或課程狀態已變更，請重新確認選課。')
+    return res.render('admin/students/enrollment-add',result)
+  },
+
   addEnrollment: async (req, res) => {
     const studentId = readPositiveId(req.params.studentId)
     const courseId = readPositiveId(req.params.courseId)
@@ -37,7 +45,7 @@ const enrollmentController = {
       return sendPageError(res, 400, responses.addEnrollmentInvalidStudentCourse)
     }
 
-    const { allowed, created, reason } = await enrollmentService.addEnrollment({
+    const { allowed, created, reason, conflicts } = await enrollmentService.addEnrollment({
       studentId,
       courseId
     })
@@ -47,7 +55,7 @@ const enrollmentController = {
 
       req.flash(
         'error_messages',
-        errorMessages[reason] ?? responses.addEnrollmentUnavailableCourse
+        (errorMessages[reason] ?? responses.addEnrollmentUnavailableCourse) + (conflicts?.length ? `：${conflicts.map(c=>`${c.course} ${c.start}–${c.end}（候選 ${c.requested}）`).join("；")}` : "")
       )
 
       const redirectUrl = reason === 'STUDENT_UNAVAILABLE'

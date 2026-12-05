@@ -9,6 +9,7 @@ const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { inspectEnrollmentConflicts } = require('./studentEnrollmentConflictService')
 const { currentMembership, currentMemberships } = require('./currentEnrollmentRules')
 const { assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 
@@ -54,6 +55,10 @@ async function addEnrollment({ studentId, courseId }) {
       return { allowed: false, created: false, reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW' }
     }
 
+    const impact = await inspectEnrollmentConflicts(studentId, courseId, startsAt, transaction)
+    if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...impact }
+    if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...impact }
+
     await Enrollment.create({
       StudentId: studentId,
       CourseId: courseId,
@@ -66,6 +71,19 @@ async function addEnrollment({ studentId, courseId }) {
 
     return { allowed: true, created: true }
   })
+}
+
+async function getAddEnrollmentPreview(studentId, courseId) {
+  const [student, course, periods] = await Promise.all([
+    Student.findByPk(studentId, {attributes:['id','name','studentNo','status'],raw:true}),
+    Course.findByPk(courseId, {attributes:['id','name','courseNo','type','price','isActive'],raw:true}),
+    Enrollment.findAll({where:{StudentId:studentId,CourseId:courseId},raw:true})
+  ])
+  if (!student || Number(student.status)!==STUDENT_STATUS.ACTIVE || !course?.isActive) return null
+  const now = new Date()
+  if (currentMembership(periods,now).state!=='none') return null
+  const impact = await inspectEnrollmentConflicts(studentId,courseId,now)
+  return {student,course,...impact,allowed:!impact.conflicts.length&&!impact.review.length}
 }
 
 async function removeEnrollment({ studentId, courseId, enrollmentId }) {
@@ -163,6 +181,7 @@ async function getEnrollmentPage(studentId) {
 }
 
 module.exports = {
+  getAddEnrollmentPreview,
   addEnrollment,
   removeEnrollment,
   getEnrollmentPage
