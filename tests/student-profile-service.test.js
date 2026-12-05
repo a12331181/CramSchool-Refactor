@@ -3,12 +3,13 @@ const assert = require('node:assert/strict')
 const Module = require('node:module')
 const valid = { name:'王同學',sex:'男',birth:'2020-02-29',school:'尚未入學',grade:'一年級',tel:'0912345678',address:'示範地址' }
 const identity = {actorId:5,actorSessionVersion:3}
-function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false }={}) {
+function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[] }={}) {
   const calls = []
   const tx = { LOCK:{UPDATE:'UPDATE'} }
   const student = { ...valid, id:1, studentNo:'S2026000001', status:studentStatus, version:4, image:null, teachingNote:null, administrativeNote:null, async update(values, options) { assert.equal(options.transaction,tx); calls.push(['update',values]); Object.assign(this,values) }, async destroy(options){assert.equal(options.transaction,tx);calls.push(['destroy'])} }
   const sequelize = { options:{timezone:'+00:00'}, async transaction(fn) { calls.push(['transaction']); const snapshot={...student};try{return await fn(tx)}catch(e){Object.assign(student,snapshot);calls.push(['rollback']);throw e} } }
   const Student = {
+    async findAll(q) { assert.equal(q.transaction,tx); assert.equal(q.lock,tx.LOCK.UPDATE); return duplicateRows },
     async findByPk(id, options) { assert.equal(id,1); assert.equal(options.transaction,tx); assert.equal(options.lock,tx.LOCK.UPDATE); return student },
     async create(values, options) { assert.equal(options.transaction,tx); calls.push(['create',values]); return {id:2,...values} }
   }
@@ -94,4 +95,13 @@ test('audit failure propagates out of the transaction (fixture rollback; real DB
  const {service,student,calls}=fixture({auditFailure:true})
  await assert.rejects(service.updateStudent(1,{...valid,status:1,version:4,name:'changed'},identity),/audit failed/)
  assert.equal(student.name,valid.name);assert.equal(student.version,4);assert.ok(calls.some(c=>c[0]==='rollback'))
+})
+
+test('duplicate warning includes left students and confirmation is tied to latest candidates and profile',async()=>{
+ const rows=[{id:3,studentNo:'S2026000003',name:'王同學',birth:valid.birth,tel:'0900000000',grade:'一年級',status:2}]
+ const {service,calls}=fixture({duplicateRows:rows})
+ const first=await service.createStudent(valid,identity);assert.equal(first.reason,'POSSIBLE_DUPLICATE');assert.equal(first.candidates[0].status,2);assert.equal(first.candidates[0].tel,undefined);assert.ok(!calls.some(c=>c[0]==='create'))
+ assert.equal((await service.createStudent({...valid,duplicateConfirmation:first.token,address:'new'},identity)).reason,'POSSIBLE_DUPLICATE')
+ rows.push({...rows[0],id:4});assert.equal((await service.createStudent({...valid,duplicateConfirmation:first.token},identity)).reason,'POSSIBLE_DUPLICATE')
+ const next=await service.createStudent(valid,identity);assert.equal((await service.createStudent({...valid,duplicateConfirmation:next.token},identity)).created,true)
 })

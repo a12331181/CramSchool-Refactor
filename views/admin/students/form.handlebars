@@ -9,20 +9,32 @@
 <form class="ws-form" action="{{navHref @root "/admin/students"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   {{/if}}
+  {{#if formError}}<p role="alert" class="text-danger">{{formError}}</p>{{/if}}
+  {{#if photoReselect}}<p role="alert">為保護照片安全，請重新選取原本的照片。</p>{{/if}}
+  {{#if duplicateCandidates}}
+  <section class="ws-sheet" aria-label="可能重複建檔">
+    <h2>可能重複建檔</h2>
+    <p>請先核對既有學生。若確認為不同學生，可繼續建立。</p>
+    {{#each duplicateCandidates}}
+      <p><a href="{{navHref @root "/admin/students/" id}}" target="_blank" rel="noopener">{{name}}（{{studentNo}}）</a> · {{grade}} · {{#ifCond status 2}}離校{{else}}在學{{/ifCond}} · {{match}}</p>
+    {{/each}}
+    <label><input type="checkbox" name="duplicateConfirmation" value="{{duplicateConfirmation}}" required> 已確認為不同學生</label>
+  </section>
+  {{/if}}
   <div class="mb-3">
     <label for="name">學生名稱</label>
-    <input type="text" class="form-control" name="name" id="name" placeholder="輸入學生名稱.." value="{{student.name}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
+    <input type="text" class="form-control" name="name" id="name" placeholder="輸入學生名稱.." value="{{#if student}}{{student.name}}{{else}}{{formValues.name}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
   <div class="mb-3">
     <label for="sex">性別</label>
     <select class="form-control" name="sex" id="sex" required {{#ifCond student.status 2 }} disabled {{/ifCond}}>
-      <option value="" disabled {{#unless student.sex}}selected{{/unless}}>請選擇性別</option>
+      <option value="" disabled {{#unless student.sex}}{{#unless formValues.sex}}selected{{/unless}}{{/unless}}>請選擇性別</option>
       {{#each sexList}}
       <option value="{{this}}"
         {{#ifCond ../student.sex this}}
           selected 
-        {{/ifCond}}>{{this}}
+        {{else}}{{#ifCond ../formValues.sex this}}selected{{/ifCond}}{{/ifCond}}>{{this}}
       </option>
       {{/each}}
     </select>
@@ -30,23 +42,23 @@
 
   <div class="mb-3">
     <label for="birth">生日</label>
-    <input type="date" class="form-control" name="birth" id="birth" placeholder="輸入出生年月日.." value="{{student.birth}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
+    <input type="date" class="form-control" name="birth" id="birth" placeholder="輸入出生年月日.." value="{{#if student}}{{student.birth}}{{else}}{{formValues.birth}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
   <div class="mb-3">
     <label for="school">學校</label>
-    <input type="text" class="form-control" name="school" id="school" placeholder="輸入學校.." value="{{student.school}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
+    <input type="text" class="form-control" name="school" id="school" placeholder="輸入學校.." value="{{#if student}}{{student.school}}{{else}}{{formValues.school}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
   <div class="mb-3">
     <label for="grade">年級</label>
     <select class="form-control" name="grade" id="grade" required {{#ifCond student.status 2 }} disabled {{/ifCond}}>
-      <option value="" disabled {{#unless student.grade}}selected{{/unless}}>請選擇年級</option>
+      <option value="" disabled {{#unless student.grade}}{{#unless formValues.grade}}selected{{/unless}}{{/unless}}>請選擇年級</option>
       {{#each gradeList}}
       <option value="{{value}}"
         {{#ifCond ../student.grade value}}
           selected 
-        {{/ifCond}}>{{label}}
+        {{else}}{{#ifCond ../formValues.grade value}}selected{{/ifCond}}{{/ifCond}}>{{label}}
       </option>
       {{/each}}
     </select>
@@ -54,12 +66,12 @@
 
   <div class="mb-3">
     <label for="tel">聯絡電話</label>
-    <input type="text" class="form-control" name="tel" id="tel" placeholder="輸入電話號碼.." value="{{student.tel}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
+    <input type="text" class="form-control" name="tel" id="tel" placeholder="輸入電話號碼.." value="{{#if student}}{{student.tel}}{{else}}{{formValues.tel}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
   <div class="mb-3">
     <label for="address">地址</label>
-    <input type="text" class="form-control" name="address" id="address" placeholder="輸入地址.." value="{{student.address}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
+    <input type="text" class="form-control" name="address" id="address" placeholder="輸入地址.." value="{{#if student}}{{student.address}}{{else}}{{formValues.address}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
   <div class="mb-3">
@@ -83,8 +95,8 @@
 
   {{/if}}
   <details class="mb-3"><summary>學生備註（選填）</summary>
-    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="2000" rows="3">{{student.teachingNote}}</textarea>
-    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="2000" rows="3">{{student.administrativeNote}}</textarea>
+    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="2000" rows="3">{{#if student}}{{student.teachingNote}}{{else}}{{formValues.teachingNote}}{{/if}}</textarea>
+    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="2000" rows="3">{{#if student}}{{student.administrativeNote}}{{else}}{{formValues.administrativeNote}}{{/if}}</textarea>
   </details>
   {{#if student}}<div class="mb-3"><label for="reason">異動原因（學籍異動或更正離校資料必填）</label><input type="text" class="form-control" id="reason" name="reason" maxlength="255"></div>{{/if}}
   <div class="ws-form-actions">

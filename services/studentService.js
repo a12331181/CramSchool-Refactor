@@ -20,6 +20,7 @@ const { studentAccess, studentFields, projectStudent } = require('../policies/st
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { lockStudentActor, canWriteTeachingNote } = require('./studentWriteAccess')
 const { studentAuditDiff, normalizeStudentNote } = require('./studentAuditRules')
+const { duplicateCandidates, duplicateToken, matchesDuplicateToken } = require('./studentDuplicateRules')
 const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
 function getStudentReference(studentId, transaction) {
@@ -271,8 +272,16 @@ async function createStudent(studentData, identity) {
     if (note.value !== undefined) notes[key] = note.value
   }
   return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
     const actor = await lockStudentActor(User, transaction, identity)
     if (!isEffectiveAdmin(actor)) return { created: false, reason: 'FORBIDDEN' }
+    // Serialize create with other student mutations; re-evaluate candidates at submission.
+    const rows = await Student.findAll({ attributes: ['id','studentNo','name','birth','grade','tel','status'], raw: true, transaction, lock: transaction.LOCK.UPDATE })
+    const candidates = duplicateCandidates(profile.values, rows)
+    if (candidates.length) {
+      const token = duplicateToken(profile.values, candidates, actor.id)
+      if (!matchesDuplicateToken(studentData.duplicateConfirmation, token)) return { created: false, reason: 'POSSIBLE_DUPLICATE', candidates, token }
+    }
     const studentNo = await allocateStudentNo(transaction)
     const student = await Student.create({
       studentNo,

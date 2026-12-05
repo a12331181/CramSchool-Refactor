@@ -46,12 +46,21 @@ const adminStudentController = {
         address: body.address,
         teachingNote: body.teachingNote,
         administrativeNote: body.administrativeNote,
+        duplicateConfirmation: body.duplicateConfirmation,
         image: uploadedImage?.url
       }, actorIdentity(req))
 
       if (!result.created) {
         if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
-        if (result.reason === 'INVALID_PROFILE') return sendPageError(res, 400, '學生基本資料不完整或格式不正確。')
+        if (['INVALID_PROFILE','POSSIBLE_DUPLICATE'].includes(result.reason)) {
+          const formValues = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key => [key, typeof body[key] === 'string' ? body[key] : '']))
+          return res.status(result.reason === 'POSSIBLE_DUPLICATE' ? 409 : 400).render('admin/students/form', {
+            formValues, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS,
+            duplicateCandidates: result.candidates, duplicateConfirmation: result.token,
+            formError: result.reason === 'INVALID_PROFILE' ? '學生基本資料不完整或格式不正確。' : null,
+            photoReselect: Boolean(req.file)
+          })
+        }
         if (result.reason === 'STUDENT_NUMBER_EXHAUSTED') {
           return sendPageError(res, 409, responses.createStudentInvalidStudent)
         }
@@ -61,7 +70,7 @@ const adminStudentController = {
       createCompleted = true
 
       req.flash('success_messages', responses.createStudentSavedStudentProfile(result.studentNo))
-      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
+      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${result.studentId}`))
     } finally {
       if (uploadedImage && !createCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)
