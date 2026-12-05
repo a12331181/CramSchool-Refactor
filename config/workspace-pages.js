@@ -67,6 +67,7 @@ const pages = {
   'admin/calendars/create-batch': { tab: 'admin-courses', icon: 'book', title: '批次新增課堂' },
   'admin/calendars/edit': { tab: 'admin-courses', icon: 'book', title: '修改原課堂紀錄' },
   'admin/students/detail': { tab: 'admin-students', icon: 'id', title: '學生基本資料' },
+  'admin/students/promotion': { tab: 'admin-students', icon: 'id', title: '批次升年級' },
   'admin/students/delete': { tab: 'admin-students', icon: 'id', title: '刪除學生確認' },
   'admin/students/form': { tab: 'admin-students', icon: 'id', title: ctx => ctx.student ? '編輯學生資料' : '新增學生' },
   'admin/students/enrollment': { tab: 'admin-students', icon: 'id', title: '學生選課' },

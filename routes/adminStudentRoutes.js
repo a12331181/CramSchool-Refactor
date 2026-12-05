@@ -10,6 +10,9 @@ const router = express.Router()
 
 router.get('/', studentDirectoryController.getAdminStudentListPage)
 
+router.get('/promotion', adminStudentController.getGradePromotionPage)
+router.post('/promotion', adminStudentController.promoteGrades)
+
 router.get('/create', adminStudentController.getCreateStudentPage)
 
 router.post('/', upload.single('image'), verifyForm, adminStudentController.createStudent)

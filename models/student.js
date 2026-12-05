@@ -40,6 +40,7 @@ module.exports = (sequelize, DataTypes) => {
     status: DataTypes.INTEGER,
     teachingNote: DataTypes.TEXT,
     administrativeNote: DataTypes.TEXT,
+    lastGradePromotionSchoolYear: { type: DataTypes.SMALLINT.UNSIGNED, allowNull: true, defaultValue: null },
     version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
   }, {
     sequelize,

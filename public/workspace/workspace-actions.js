@@ -36,3 +36,25 @@ if (billingType) {
   billingType.addEventListener('change', synchronize)
   synchronize()
 }
+
+// Grade promotion is explicit, never scheduled. Counts are a UI aid; server revalidates the batch.
+const promotionForm = document.querySelector('form[data-grade-promotion]')
+if (promotionForm) {
+  const choices = [...promotionForm.querySelectorAll('input[name="selected"]')]
+  const count = promotionForm.querySelector('[data-promotion-count]')
+  const submit = promotionForm.querySelector('[data-promotion-submit]')
+  const selectedCount = () => choices.filter(choice => choice.checked).length
+  const sync = () => {
+    const n = selectedCount()
+    count.textContent = `已選 ${n} 人`
+    submit.disabled = n === 0 || n > 500
+  }
+  promotionForm.querySelector('[data-promotion-all]').addEventListener('click', () => { choices.forEach((c,i)=>{c.checked=i<500}); sync() })
+  promotionForm.querySelector('[data-promotion-clear]').addEventListener('click', () => { choices.forEach(c=>{c.checked=false}); sync() })
+  promotionForm.addEventListener('change',sync)
+  promotionForm.addEventListener('submit',event=>{
+    const n=selectedCount()
+    if(n<1 || n>500 || !window.confirm(`確認升級 ${n} 位學生？同學年度不得重複升級。`)) event.preventDefault()
+  })
+  sync()
+}

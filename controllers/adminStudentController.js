@@ -9,6 +9,8 @@ const { SEX_OPTIONS, STUDENT_STATUS_OPTIONS } = require('../constants/profileOpt
 const { STUDENT_GRADE_OPTIONS, readStudentVersion } = require('../services/studentProfileRules')
 const { discardUnusedProfileImage } = require('../services/profileImageService')
 const studentService = require('../services/studentService')
+// Lazy load keeps directory-only controller tests independent of database models.
+const gradePromotion = () => require('../services/studentGradePromotionService')
 
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
@@ -16,6 +18,20 @@ const { studentDirectoryQuery } = require('../utils/studentDirectory')
 const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
 
 const adminStudentController = {
+  getGradePromotionPage: async (req, res) => {
+    const preview = await gradePromotion().previewGradePromotion()
+    return res.render('admin/students/promotion', preview)
+  },
+  promoteGrades: async (req,res) => {
+    const result = await gradePromotion().promoteGrades({year:req.body?.year,selected:req.body?.selected},actorIdentity(req))
+    if (result.reason==='FORBIDDEN') return sendPageError(res,403)
+    if (!result.updated) {
+      const preview = await gradePromotion().previewGradePromotion()
+      return res.status(result.reason==='STALE_PREVIEW'?409:400).render('admin/students/promotion',{...preview,formError:'選擇無效、學年度已變更或資料已更新，請重新確認名單。'})
+    }
+    req.flash('success_messages', `已完成 ${result.year} 學年度 ${result.count} 位學生升級。`)
+    return res.redirect(navigationUrl(res.locals.workspaceNav,'/admin/students/promotion'))
+  },
   getCreateStudentPage: (req, res) => {
     return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
   },

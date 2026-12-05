@@ -1,0 +1,17 @@
+{{> workspace/page-heading}}
+<div class="ws-content"><section class="ws-panel">
+  <header class="ws-panel-head"><h2>{{year}} 學年度升級預覽</h2><p>僅在學、尚未於本學年度升級且可判斷下一年級的學生可選擇。未列入的在學學生：{{excluded}} 人。</p></header>
+  {{#if formError}}<p role="alert" class="text-danger">{{formError}}</p>{{/if}}
+  {{#if candidates}}
+  <form class="ws-form" method="post" action="{{navHref @root "/admin/students/promotion"}}" data-grade-promotion>
+    <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="year" value="{{year}}">
+    <p>請勾選本次要升級的學生（每批最多 500 人）。未勾選者可於同一學年度另行處理。</p>
+    <p><button type="button" class="ws-btn" data-promotion-all>全選本批（最多 500 人）</button> <button type="button" class="ws-btn" data-promotion-clear>清除選取</button> <span aria-live="polite" data-promotion-count></span></p>
+    <div class="ws-scroll"><table class="ws-table ws-directory"><thead><tr><th>選擇</th><th>學生／學號</th><th>目前年級</th><th>升級後</th></tr></thead>
+      <tbody>{{#each candidates}}<tr><td data-label="選擇"><input type="checkbox" name="selected" value="{{selection}}" aria-label="選擇 {{name}}（{{studentNo}}）"></td><th scope="row">{{name}}<br>{{studentNo}}</th><td data-label="目前年級">{{from}}</td><td data-label="升級後">{{to}}</td></tr>{{/each}}</tbody>
+    </table></div>
+    <button class="ws-btn" type="submit" data-promotion-submit>確認升級所選學生</button>
+  </form>
+  {{else}}<p class="ws-empty">目前沒有符合批次升級資格的學生。</p>{{/if}}
+  <a class="ws-btn" href="{{navBack @root "/admin/students"}}">返回學生管理</a>
+</section></div>
