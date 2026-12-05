@@ -3,7 +3,7 @@
 <h2>確認選課：{{student.name}}（{{student.studentNo}}）</h2>
 <p>{{referenceLabel course.courseNo course.name}} · {{course.type}} NT${{course.price}}（目前標準定價，非正式帳單）</p>
 <p>選課以提交成功時的實際時間生效，不自動建立帳單。</p>
-{{#if review}}<p role="alert">相關課堂資料不完整，請先核對場次：{{#each review}}#{{this}} {{/each}}</p>{{/if}}
+{{#if review}}<p role="alert">相關課堂資料不完整，請先核對項目：{{#each review}}{{this}} {{/each}}</p>{{/if}}
 {{#if conflicts}}<p role="alert">時間衝突，無法選課：</p><ul>{{#each conflicts}}<li>{{course}} {{start}}–{{end}}（候選課堂 {{requested}}）</li>{{/each}}</ul>{{/if}}
 {{#unless scheduledCount}}<p>目前沒有未來已排定的正式課堂。</p>{{/unless}}
 {{#if allowed}}

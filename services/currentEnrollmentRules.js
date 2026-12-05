@@ -1,11 +1,11 @@
 // Current membership is stricter than historical session eligibility.
 const STATUS = require('../constants/enrollmentStatus')
-const { enrollmentPeriod, getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
+const { enrollmentPeriod, getConfirmedSessionEnrollment, candidateEnrollments } = require('./courseSessionEnrollmentRules')
 function currentMembership(rows, now) {
   const active = rows.filter(row => row.status === STATUS.ACTIVE)
   if (rows.some(row => enrollmentPeriod(row).invalid || (row.status === STATUS.ACTIVE && (row.endsOn != null || row.endsAt != null)))) return { state: 'review' }
   const confirmed = getConfirmedSessionEnrollment(rows, now)
-  if (active.length === 0) return confirmed ? { state: 'review' } : { state: 'none' }
+  if (active.length === 0) return candidateEnrollments(rows,now).length ? { state: 'review' } : { state: 'none' }
   return active.length === 1 && confirmed === active[0] ? { state: 'active', enrollment: confirmed } : { state: 'review' }
 }
 function currentMemberships(rows, now = new Date()) {

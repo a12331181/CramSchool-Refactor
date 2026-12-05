@@ -10,6 +10,8 @@ router.get('/:studentId/courses/:courseId/enrolls/add', enrollmentController.get
 
 router.post('/:studentId/courses/:courseId/enrolls', enrollmentController.addEnrollment)
 
+router.get('/:studentId/courses/:courseId/enrolls/:enrollmentId/withdraw',enrollmentController.getWithdrawalPreview)
+
 router.delete('/:studentId/courses/:courseId/enrolls', enrollmentController.removeEnrollment)
 
 module.exports = router

@@ -9,8 +9,12 @@ async function inspectEnrollmentConflicts(studentId, courseId, now, transaction)
   const makeupIds = makeups.map(row=>row.TargetCalendarId).filter(Boolean)
   const sessionIds = [...new Set([...makeupIds,...grantLinks.map(row=>row.CalendarId)])]
   const courseIds = [...new Set([courseId,...periods.map(row=>row.CourseId)])]
-  const sessions = await Calendar.findAll({ where:{[Op.and]:[{[Op.or]:[{CourseId:courseIds},{id:sessionIds}]},{[Op.or]:[{endAt:{[Op.gt]:now}},{endAt:null},{startAt:null}]}]},include:[{model:Course,attributes:['name'],required:false}],order:[['id','ASC']],raw:true,nest:true,transaction })
+  const sessions = await Calendar.findAll({ where:{[Op.and]:[{[Op.or]:[{CourseId:courseIds},{id:sessionIds}]},{[Op.or]:[{endAt:{[Op.gt]:now}},{startAt:{[Op.gte]:now}},{endAt:null},{startAt:null}]}]},include:[{model:Course,attributes:['name'],required:false}],order:[['id','ASC']],raw:true,nest:true,transaction })
   const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,sessions.map(row=>row.id),{studentId,transaction})
-  return evaluateEnrollmentConflicts({courseId,now,sessions,periods,grants,makeupIds})
+  const result=evaluateEnrollmentConflicts({courseId,now,sessions,periods,grants,makeupIds})
+  // A scheduled makeup with no target is not a trustworthy timetable. Past targets
+  // may be absent from the future query; inspect only missing links before blocking.
+  if(makeups.some(row=>!row.TargetCalendarId))result.review.push('補課缺少場次')
+  return result
 }
 module.exports = { inspectEnrollmentConflicts }

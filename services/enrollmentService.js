@@ -3,7 +3,7 @@
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { Op } = require('sequelize')
 
-const { Enrollment, Student, Course, sequelize } = require('../models')
+const { Enrollment, Student, Course, User, AuditLog, sequelize } = require('../models')
 
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
@@ -12,11 +12,17 @@ const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
 const { inspectEnrollmentConflicts } = require('./studentEnrollmentConflictService')
 const { currentMembership, currentMemberships } = require('./currentEnrollmentRules')
 const { assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
+const { lockStudentActor } = require('./studentWriteAccess')
+const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
+const { readWithdrawalImpact } = require('./enrollmentWithdrawalService')
+const { withdrawalToken, acceptedToken } = require('./enrollmentWithdrawalRules')
 
-async function addEnrollment({ studentId, courseId }) {
+async function addEnrollment({ studentId, courseId }, identity) {
   assertEnrollmentUtc(sequelize)
   return sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    const actor=await lockStudentActor(User,transaction,identity)
+    if(!isEffectiveAdmin(actor))return {allowed:false,created:false,reason:'FORBIDDEN'}
     // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
     const student = await Student.findByPk(studentId, {
       attributes: ['id', 'status'],
@@ -59,7 +65,7 @@ async function addEnrollment({ studentId, courseId }) {
     if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...impact }
     if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...impact }
 
-    await Enrollment.create({
+    const enrollment = await Enrollment.create({
       StudentId: studentId,
       CourseId: courseId,
       startsOn,
@@ -69,6 +75,7 @@ async function addEnrollment({ studentId, courseId }) {
       status: ENROLLMENT_STATUS.ACTIVE
     }, { transaction })
 
+    await AuditLog.create({actorId:actor.id,entityType:'Student',entityId:studentId,action:'enrollment_add',after:{enrollmentId:enrollment.id,courseId,startsOn,startsAt,status:ENROLLMENT_STATUS.ACTIVE}},{transaction})
     return { allowed: true, created: true }
   })
 }
@@ -81,65 +88,46 @@ async function getAddEnrollmentPreview(studentId, courseId) {
   ])
   if (!student || Number(student.status)!==STUDENT_STATUS.ACTIVE || !course?.isActive) return null
   const now = new Date()
-  if (currentMembership(periods,now).state!=='none') return null
+  if (currentMembership(periods,now).state!=='none' || periods.some(row=>row.endsAt>now||row.endsOn>getTaipeiDate(now))) return null
   const impact = await inspectEnrollmentConflicts(studentId,courseId,now)
   return {student,course,...impact,allowed:!impact.conflicts.length&&!impact.review.length}
 }
 
-async function removeEnrollment({ studentId, courseId, enrollmentId }) {
+// Same transaction/lock order for read-only preview and final write. READ COMMITTED
+// avoids reusing a pre-lock snapshot of concurrently recorded payments.
+async function withdrawal({studentId,courseId,enrollmentId,confirmation,reason,confirmed},identity,write) {
   assertEnrollmentUtc(sequelize)
-  return sequelize.transaction(async transaction => {
-    await lockScheduleWrites(sequelize, transaction)
-    const student = await Student.findByPk(studentId, {
-      attributes: ['id'],
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
-
-    if (!student) {
-      return { removed: false, reason: 'STUDENT_UNAVAILABLE' }
-    }
-
-    // 關閉的課程仍可退選，因此這裡不限制 isActive。
-    const course = await Course.findByPk(courseId, {
-      attributes: ['id'],
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
-
-    if (!course) {
-      return { removed: false, reason: 'COURSE_UNAVAILABLE' }
-    }
-
-    const enrollment = await Enrollment.findOne({
-      where: {
-        id: enrollmentId,
-        StudentId: studentId,
-        CourseId: courseId
-      },
-      transaction
-    })
-
-    if (!enrollment || enrollment.status !== ENROLLMENT_STATUS.ACTIVE) {
-      return { removed: false, reason: 'ENROLLMENT_NOT_ACTIVE' }
-    }
-
-    const endsAt = new Date()
-    const endsOn = getTaipeiDate(endsAt)
-
-    if ((enrollment.startsOn && enrollment.startsOn > endsOn) || (enrollment.startsAt && enrollment.startsAt > endsAt)) {
-      return { removed: false, reason: 'INVALID_END_DATE' }
-    }
-
-    await enrollment.update({
-      endsOn,
-      endsAt,
-      status: ENROLLMENT_STATUS.ENDED
-    }, { transaction })
-
-    return { removed: true }
+  const note=write?readReason(reason):null
+  if(write&&(!note||confirmed!=='1'))return {removed:false,reason:'CONFIRMATION_REQUIRED'}
+  return sequelize.transaction({isolationLevel:'READ COMMITTED'},async transaction=>{
+    await lockScheduleWrites(sequelize,transaction)
+    const actor=await lockStudentActor(User,transaction,identity)
+    if(!isEffectiveAdmin(actor))return {removed:false,reason:'FORBIDDEN'}
+    const locked={transaction,lock:transaction.LOCK.UPDATE,raw:true}
+    const student=await Student.findByPk(studentId,{...locked,attributes:['id','studentNo','name','status','version']})
+    if(!student)return {removed:false,reason:'STUDENT_UNAVAILABLE'}
+    const course=await Course.findByPk(courseId,{...locked,attributes:['id','name','courseNo','type','price','isActive']})
+    if(!course)return {removed:false,reason:'COURSE_UNAVAILABLE'}
+    const periods=await Enrollment.findAll({...locked,where:{StudentId:studentId,CourseId:courseId},order:[['id','ASC']]})
+    const now=new Date()
+    const current=currentMembership(periods,now)
+    if(current.state!=='active'||current.enrollment.id!==enrollmentId)return {removed:false,reason:current.state==='review'?'ENROLLMENT_HISTORY_REQUIRES_REVIEW':'ENROLLMENT_NOT_ACTIVE'}
+    const enrollment=current.enrollment
+    const impact=await readWithdrawalImpact({student,course,enrollment,periods,now,transaction})
+    const {evidence,...summary}=impact
+    const token=withdrawalToken(actor.id,evidence)
+    const preview={student,course,enrollmentId,token,...summary,effectiveStart:formatTaipeiDateTime(enrollment.startsAt)||enrollment.startsOn,previewTime:formatTaipeiDateTime(now)}
+    if(!write)return {ok:true,preview}
+    if(!acceptedToken(confirmation,token))return {removed:false,reason:'STALE_PREVIEW',preview}
+    const changes={endsOn:getTaipeiDate(now),endsAt:now,status:ENROLLMENT_STATUS.ENDED}
+    const [updated]=await Enrollment.update(changes,{where:{id:enrollmentId,StudentId:studentId,CourseId:courseId,status:ENROLLMENT_STATUS.ACTIVE},transaction})
+    if(updated!==1)throw new Error('Enrollment changed inside withdrawal transaction')
+    await AuditLog.create({actorId:actor.id,entityType:'Student',entityId:studentId,action:'enrollment_end',before:{enrollmentId,courseId,status:enrollment.status,startsAt:enrollment.startsAt,startsOn:enrollment.startsOn},after:{enrollmentId,courseId,...changes},reason:note},{transaction})
+    return {removed:true,lastCourse:impact.lastCourse}
   })
 }
+const getWithdrawalPreview=(input,identity)=>withdrawal(input,identity,false)
+const removeEnrollment=(input,identity)=>withdrawal(input,identity,true)
 
 async function getEnrollmentPage(studentId) {
   const student = await Student.findByPk(studentId, {
@@ -182,6 +170,7 @@ async function getEnrollmentPage(studentId) {
 
 module.exports = {
   getAddEnrollmentPreview,
+  getWithdrawalPreview,
   addEnrollment,
   removeEnrollment,
   getEnrollmentPage

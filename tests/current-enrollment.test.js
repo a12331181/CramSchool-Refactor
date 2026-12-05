@@ -37,3 +37,38 @@ test('unknown future time requires review while historical date-only is ignored'
  assert.deepEqual(run([{id:3,CourseId:2,date:'2026-12-06',startAt:null,endAt:null,status:null}]).review,[3])
  assert.deepEqual(run([{id:3,CourseId:2,date:'2026-12-01',startAt:null,endAt:null,status:null}]).review,[])
 })
+const { withdrawalSessions, withdrawalToken, acceptedToken } = require('../services/enrollmentWithdrawalRules')
+test('withdrawal excludes cancelled/standalone and separates already started from future; keeps pending history',()=>{
+ const sessions=withdrawalSessions({calendars:[slot(5,2,'07:30','08:30'),candidate,slot(3,2,'10:00','11:00',{status:'cancelled'}),slot(4,2,'11:00','12:00',{sessionKind:'standalone_makeup'})],periods:[active],grants:[],attends:[],enrollmentId:active.id,now})
+ assert.deepEqual(sessions.past.map(s=>s.id),[5]);assert.deepEqual(sessions.future.map(s=>s.id),[1])
+ assert.equal(sessions.pending.length,1);assert.equal(sessions.review.length,0)
+})
+test('withdrawal confirmation binds actor and exact evidence',()=>{
+ const key=withdrawalToken(1,[1,'draft',2]);assert.equal(acceptedToken(key,withdrawalToken(1,[1,'draft',2])),true)
+ assert.equal(acceptedToken(key,withdrawalToken(2,[1,'draft',2])),false)
+ assert.equal(acceptedToken(key,withdrawalToken(1,[1,'issued',3])),false)
+ assert.equal(acceptedToken({},key),false)
+})
+test('withdrawal distinguishes ambiguous/legacy sessions and completed marking',()=>{
+ const past=slot(5,2,'07:30','08:30')
+ const params={calendars:[past,{id:6,CourseId:2,date:'2026-12-05',status:null}],periods:[active],grants:[],attends:[{CalendarId:5,EnrollmentId:1,status:'present'}],enrollmentId:1,now}
+ const result=withdrawalSessions(params)
+ assert.equal(result.past.length,1);assert.equal(result.pending.length,0);assert.equal(result.review.length,1)
+ assert.equal(withdrawalSessions({...params,periods:[active,{...active,id:2}]}).review.length,2)
+})
+test('withdrawal impact reads only selected course financial records and preserves compensation',async()=>{
+ const Module=require('node:module'), path=require.resolve('../services/enrollmentWithdrawalService'), original=Module._load
+ const tx={LOCK:{UPDATE:'UPDATE'}}
+ const past=slot(5,2,'07:30','08:30'), upcoming=slot(6,2,'09:00','10:00'), makeupTarget=slot(7,3,'11:00','12:00')
+ const bills=[{id:1,StudentId:1,billingMonth:'2026-12',status:'draft',version:1,totalAmount:1200,draftNo:'D1'}, {id:2,StudentId:1,billingMonth:'2026-12',status:'issued',version:2,totalAmount:800,billNo:'B2'}, {id:3,StudentId:1,billingMonth:'2026-12',status:'issued',version:3,totalAmount:900,billNo:'B3'}]
+ const models={Calendar:{findAll:async q=>q.where.CourseId?[past,upcoming]:[makeupTarget]},Course:{findAll:async()=>[]},Enrollment:{findAll:async()=>[active]},SessionEnrollmentGrant:{findAll:async()=>[]},Attend:{findAll:async()=>[{id:10,CalendarId:5,EnrollmentId:1,StudentId:1,status:'excused',version:0}]},MakeupLesson:{findAll:async()=>[{id:20,AttendId:10,TargetCalendarId:7,state:'scheduled',version:1}]},TuitionLeaveReview:{findAll:async()=>[]},TuitionBill:{findAll:async q=>{assert.equal(q.lock,'UPDATE');return bills}},TuitionBillItem:{findAll:async q=>q.where.CourseId?[{id:100,TuitionBillId:1,CourseId:2},{id:101,TuitionBillId:2,CourseId:2}]:[]}}
+ Module._load=function(request,parent,...args){
+   if(parent?.filename===path){if(request==='sequelize')return {Op:{in:Symbol('in')}};if(request==='../models')return models;if(request==='./tuitionBillFinancialService')return {getIssuedTuitionBillFinancialData:async (rows,t)=>{assert.equal(t,tx);assert.deepEqual(rows.map(r=>r.id),[1,2]);return new Map([[2,{paymentStatus:{ok:true,paidAmount:400,remainingAmount:400,totalAmount:800},refundLedger:{ok:true,refundedAmount:0}}]])}};if(request==='./tuitionPaymentStateService')return {getTuitionBillPaymentState:()=> 'partial'}}
+   return original.call(this,request,parent,...args)
+ }
+ let service;try{delete require.cache[path];service=require(path)}finally{Module._load=original;delete require.cache[path]}
+ const result=await service.readWithdrawalImpact({student:{id:1,version:0,status:1},course:{id:2,type:'依月計費',price:800,isActive:true},enrollment:active,periods:[active],now,transaction:tx})
+ assert.equal(result.monthly,true);assert.equal(result.sessions.future.length,1);assert.equal(result.sessions.pending.length,0)
+ assert.equal(result.compensation[0].label,'已安排補課（保留）');assert.equal(result.bills.length,2);assert.equal(result.bills[1].remaining,400);assert.equal(result.lastCourse,true)
+ assert.equal(bills[1].totalAmount,800)
+})

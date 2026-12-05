@@ -26,11 +26,7 @@
               <span>選課期間待核對，暫停異動。</span>
             {{else if this.isEnrolled }}
               <span>生效：{{this.effectiveStart}}</span>
-              <form action="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls?_method=DELETE"}}" method="POST" class="ws-inline">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-                <input type="hidden" name="enrollmentId" value="{{this.enrollmentId}}">
-                <button type="submit" class="btn btn-danger btn-sm">取消課程</button>
-              </form>
+              <a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls/" this.enrollmentId "/withdraw"}}">退選課程</a>
             {{else}}
               <a class="ws-btn" href="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls/add"}}">加入課程</a>
             {{/if}}

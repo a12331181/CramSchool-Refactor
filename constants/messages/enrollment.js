@@ -9,6 +9,7 @@ module.exports = Object.freeze({
     ENROLLMENT_HISTORY_REQUIRES_REVIEW: '舊選課期間尚未結束或日期不完整，請先核對紀錄'
   },
   removeEnrollmentErrors: {
+    ENROLLMENT_HISTORY_REQUIRES_REVIEW: "選課期間存在異常，請先核對歷史資料。",
     STUDENT_UNAVAILABLE: common.STUDENT_NOT_FOUND,
     COURSE_UNAVAILABLE: '找不到課程資料，請先核對選課紀錄',
     ENROLLMENT_NOT_ACTIVE: '這筆選課已失效，請重新確認目前的選課狀態',

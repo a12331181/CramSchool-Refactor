@@ -7,7 +7,7 @@
 <div class="ws-content">
 {{> workspace/student-profile}}
 <section class="ws-sheet"><h2>教學備註</h2><p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p><h2>行政備註</h2><p class="text-break">{{#if student.administrativeNote}}{{student.administrativeNote}}{{else}}尚無行政備註{{/if}}</p></section>
-{{#if active}}{{> workspace/student-courses}}{{/if}}
+{{#if active}}<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">選課與退選</a>{{> workspace/student-courses}}{{/if}}
 
 <section class="ws-sheet"><h2>學籍管理</h2><a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" student.id "/delete"}}">檢查刪除資格</a><p>僅無業務歷史的誤建學生可刪除。</p></section>
 </div>
