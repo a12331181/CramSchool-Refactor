@@ -3,7 +3,7 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, sequelize} = require('../models')
+const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, User, Teacher, AuditLog, sequelize} = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
@@ -17,6 +17,9 @@ const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenc
 
 const { getTaipeiDate } = require('../utils/date')
 const { studentAccess, studentFields, projectStudent } = require('../policies/studentAccess')
+const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
+const { lockStudentActor, canWriteTeachingNote } = require('./studentWriteAccess')
+const { studentAuditDiff, normalizeStudentNote } = require('./studentAuditRules')
 const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
 function getStudentReference(studentId, transaction) {
@@ -151,7 +154,7 @@ async function getAdminStudentDetails(studentId) {
       'address',
       'image',
       'status',
-      'version'
+      'version', 'teachingNote', 'administrativeNote'
     ],
     raw: true
   })
@@ -159,7 +162,7 @@ async function getAdminStudentDetails(studentId) {
   return student
 }
 
-async function updateStudent(studentId, studentData) {
+async function updateStudent(studentId, studentData, identity) {
   if (!Object.values(STUDENT_STATUS).includes(studentData.status)) {
     return {
       updated: false,
@@ -173,6 +176,8 @@ async function updateStudent(studentId, studentData) {
   let previousImage
   const result = await sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    const actor = await lockStudentActor(User, transaction, identity)
+    if (!isEffectiveAdmin(actor)) return { updated: false, reason: 'FORBIDDEN' }
     const student = await Student.findByPk(studentId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -190,10 +195,25 @@ async function updateStudent(studentId, studentData) {
     const profile = normalizeStudentProfile(studentData, { partial: student.status === STUDENT_STATUS.LEFT })
     if (profile.invalid.length) return { updated: false, reason: 'INVALID_PROFILE', fields: profile.invalid }
 
+    const updates = { ...profile.values, status: studentData.status }
+    if (studentData.image !== undefined) updates.image = studentData.image
+    for (const key of ['teachingNote', 'administrativeNote']) {
+      const note = normalizeStudentNote(studentData[key])
+      if (!note.ok) return { updated: false, reason: 'INVALID_PROFILE', fields: [key] }
+      if (note.value !== undefined) updates[key] = note.value
+    }
+    const changed = Object.entries(updates).some(([key,value]) => student[key] !== value)
+    if (!changed) return { updated: true, status: student.status, changed: false }
+    const reason = readReason(studentData.reason)
+    const stateChanged = student.status !== studentData.status
+    if ((stateChanged || student.status === STUDENT_STATUS.LEFT) && !reason) return { updated: false, reason: 'REASON_REQUIRED' }
+    updates.version = student.version + 1
+    const audit = studentAuditDiff(student, updates)
+    const departing = stateChanged && studentData.status === STUDENT_STATUS.LEFT
     const endsAt = new Date()
     const endsOn = getTaipeiDate(endsAt)
 
-    if (studentData.status === STUDENT_STATUS.LEFT) {
+    if (departing) {
       assertEnrollmentUtc(sequelize)
       const futureEnrollment = await Enrollment.findOne({
         attributes: ['id'],
@@ -210,16 +230,12 @@ async function updateStudent(studentId, studentData) {
       }
     }
 
-    const updates = { ...profile.values, status: studentData.status }
-    if (studentData.image !== undefined) updates.image = studentData.image
-    if (Object.entries(updates).some(([key,value]) => student[key] !== value)) updates.version = student.version + 1
-
     if (updates.image !== undefined && updates.image !== student.image) previousImage = student.image
     await student.update(updates, {
       transaction
     })
 
-    if (studentData.status === STUDENT_STATUS.LEFT) {
+    if (departing) {
       await Enrollment.update({
         endsOn,
         endsAt,
@@ -233,31 +249,41 @@ async function updateStudent(studentId, studentData) {
       })
     }
 
-    return {
-      updated: true,
-      status: studentData.status
-    }
+    await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: studentId,
+      action: stateChanged ? (departing ? 'legacy_departure' : 'legacy_reentry') : 'update', ...audit, reason }, { transaction })
+    return { updated: true, status: studentData.status, changed: true }
   })
   if (result.updated) await discardUnusedProfileImage(previousImage)
   return result
 }
 
-async function createStudent(studentData) {
+async function createStudent(studentData, identity) {
   if (studentData.status !== undefined && studentData.status !== STUDENT_STATUS.ACTIVE) {
     return { created: false, reason: 'INVALID_STATUS' }
   }
   const profile = normalizeStudentProfile(studentData)
   if (profile.invalid.length) return { created: false, reason: 'INVALID_PROFILE', fields: profile.invalid }
 
+  const notes = {}
+  for (const key of ['teachingNote', 'administrativeNote']) {
+    const note = normalizeStudentNote(studentData[key])
+    if (!note.ok) return { created: false, reason: 'INVALID_PROFILE', fields: [key] }
+    if (note.value !== undefined) notes[key] = note.value
+  }
   return sequelize.transaction(async transaction => {
+    const actor = await lockStudentActor(User, transaction, identity)
+    if (!isEffectiveAdmin(actor)) return { created: false, reason: 'FORBIDDEN' }
     const studentNo = await allocateStudentNo(transaction)
     const student = await Student.create({
       studentNo,
       ...profile.values,
+      ...notes,
       image: studentData.image ?? null,
       status: STUDENT_STATUS.ACTIVE
     }, { transaction })
 
+    const audit = studentAuditDiff({}, { ...profile.values, ...notes, image: studentData.image ?? null, status: STUDENT_STATUS.ACTIVE })
+    await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: student.id, action: 'create', after: audit.after }, { transaction })
     return { created: true, studentId: student.id, studentNo }
   }).catch(error => {
     if (error instanceof ReferenceNumberExhaustedError) return { created: false, reason: 'STUDENT_NUMBER_EXHAUSTED' }
@@ -265,10 +291,37 @@ async function createStudent(studentData) {
   })
 }
 
-async function deleteStudent(studentId) {
+async function updateTeachingNote(studentId, input, identity) {
+  if (!input || Object.keys(input).some(key => !['teachingNote', 'version', 'reason'].includes(key))) return { updated: false, reason: 'INVALID_PROFILE' }
+  const note = normalizeStudentNote(input.teachingNote)
+  if (!note.ok || note.value === undefined) return { updated: false, reason: 'INVALID_PROFILE' }
+  if (!Number.isInteger(input.version) || input.version < 0 || input.version >= MAX_VERSION) return { updated: false, reason: 'INVALID_VERSION' }
+  return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
+    const actor = await lockStudentActor(User, transaction, identity)
+    if (!actor) return { updated: false, reason: 'FORBIDDEN' }
+    const student = await Student.findByPk(studentId, { transaction, lock: transaction.LOCK.UPDATE })
+    if (!student || !await canWriteTeachingNote({Teacher,Course,Enrollment}, actor, student, transaction)) return { updated: false, reason: 'FORBIDDEN' }
+    if (student.version !== input.version) return { updated: false, reason: 'STALE_VERSION' }
+    if ((student.teachingNote ?? null) === note.value) return { updated: true, changed: false }
+    const reason = readReason(input.reason)
+    if (student.status === STUDENT_STATUS.LEFT && !reason) return { updated: false, reason: 'REASON_REQUIRED' }
+    const updates = { teachingNote: note.value, version: student.version + 1 }
+    const audit = studentAuditDiff(student, updates)
+    await student.update(updates, { transaction })
+    await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: studentId, action: 'update_teaching_note', ...audit, reason }, { transaction })
+    return { updated: true, changed: true }
+  })
+}
+
+async function deleteStudent(studentId, identity, rawReason) {
   let previousImage
+  const reason = readReason(rawReason)
+  if (!reason) return { deleted: false, reason: 'REASON_REQUIRED' }
   const result = await sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
+    const actor = await lockStudentActor(User, transaction, identity)
+    if (!isEffectiveAdmin(actor)) return { deleted: false, reason: 'FORBIDDEN' }
     const student = await Student.findByPk(studentId, {
       transaction,
       lock: transaction.LOCK.UPDATE
@@ -334,13 +387,9 @@ async function deleteStudent(studentId) {
     }
 
     previousImage = student.image
-    await student.destroy({
-      transaction
-    })
-
-    return {
-      deleted: true
-    }
+    await student.destroy({ transaction })
+    await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: studentId, action: 'delete', before: { status: student.status, studentNo: student.studentNo }, reason }, { transaction })
+    return { deleted: true }
   })
   if (result.deleted) await discardUnusedProfileImage(previousImage)
   return result
@@ -437,6 +486,7 @@ module.exports = {
   getAdminStudentsPage,
   getAdminStudentDetails,
   updateStudent,
+  updateTeachingNote,
   createStudent,
   deleteStudent
 }

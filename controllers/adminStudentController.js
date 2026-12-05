@@ -13,6 +13,7 @@ const studentService = require('../services/studentService')
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
+const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
 
 const adminStudentController = {
   getCreateStudentPage: (req, res) => {
@@ -43,10 +44,13 @@ const adminStudentController = {
         grade: body.grade,
         tel: body.tel,
         address: body.address,
+        teachingNote: body.teachingNote,
+        administrativeNote: body.administrativeNote,
         image: uploadedImage?.url
-      })
+      }, actorIdentity(req))
 
       if (!result.created) {
+        if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
         if (result.reason === 'INVALID_PROFILE') return sendPageError(res, 400, '學生基本資料不完整或格式不正確。')
         if (result.reason === 'STUDENT_NUMBER_EXHAUSTED') {
           return sendPageError(res, 409, responses.createStudentInvalidStudent)
@@ -145,10 +149,15 @@ const adminStudentController = {
         address: body.address,
         status: Number(body.status),
         version,
+        teachingNote: body.teachingNote,
+        administrativeNote: body.administrativeNote,
+        reason: body.reason,
         image: uploadedImage?.url
-      })
+      }, actorIdentity(req))
 
       if (!result.updated) {
+        if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
+        if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '學籍異動或更正離校學生資料須填寫原因。')
         if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已由其他操作更新，請重新開啟表單確認。')
         if (result.reason === 'INVALID_PROFILE' || result.reason === 'INVALID_VERSION') return sendPageError(res, 400, '學生基本資料或版本不正確。')
         if (result.reason === 'INVALID_STATUS') {
@@ -188,9 +197,11 @@ const adminStudentController = {
       return sendPageError(res, 400, responses.deleteStudentInvalidStudent)
     }
 
-    const result = await studentService.deleteStudent(studentId)
+    const result = await studentService.deleteStudent(studentId, actorIdentity(req), req.body?.reason)
 
     if (!result.deleted) {
+      if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
+      if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '請填寫刪除原因。')
       const errorMessages = responses.deleteStudentErrors
 
       req.flash(

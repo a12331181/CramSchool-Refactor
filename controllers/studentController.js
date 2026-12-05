@@ -8,6 +8,7 @@ const { resourceScope } = require('../policies/resourceScope')
 
 const { formatTaipeiDateTime } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
+const { readStudentVersion } = require('../services/studentProfileRules')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
 
@@ -23,6 +24,20 @@ const studentController = {
     }
 
     return res.render('students/detail', { ...result, restrictedProfile: !scope.admin, directoryQuery: studentDirectoryQuery(req.query) })
+  },
+
+  updateTeachingNote: async (req, res) => {
+    const studentId = readPositiveId(req.params.studentId)
+    const body = req.body ?? {}
+    if (!Number.isSafeInteger(studentId) || Object.keys(body).some(key => !['_csrf','teachingNote','version'].includes(key)) || typeof body.teachingNote !== 'string') return sendPageError(res, 400)
+    const result = await studentService.updateTeachingNote(studentId, { teachingNote: body.teachingNote, version: readStudentVersion(body.version) }, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
+    if (!result.updated) {
+      if (result.reason === 'FORBIDDEN') return sendPageError(res, 404)
+      if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已更新，請回原頁保留尚未儲存的文字，重新開啟後核對。')
+      return sendPageError(res, 400, '教學備註或資料版本不正確。')
+    }
+    req.flash('success_messages', '已儲存教學備註。')
+    return res.redirect(303, `/cramschool/students/${studentId}`)
   },
 
   getStudentAttendanceHistoryPage: async (req, res) => {

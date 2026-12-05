@@ -82,6 +82,11 @@
   </div>
 
   {{/if}}
+  <details class="mb-3"><summary>學生備註（選填）</summary>
+    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="2000" rows="3">{{student.teachingNote}}</textarea>
+    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="2000" rows="3">{{student.administrativeNote}}</textarea>
+  </details>
+  {{#if student}}<div class="mb-3"><label for="reason">異動原因（學籍異動或更正離校資料必填）</label><input type="text" class="form-control" id="reason" name="reason" maxlength="255"></div>{{/if}}
   <div class="ws-form-actions">
     {{> workspace/action-button label="送出資料" primary=true submit=true}}
     {{> workspace/action-link href=(navBack @root "/admin/students") label="取消" icon="chevron"}}

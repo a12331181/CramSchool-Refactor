@@ -5,6 +5,15 @@
 
 <div class="ws-content">
 {{> workspace/student-profile}}
+<section class="ws-sheet"><h2>教學備註</h2>
+{{#if ownerProfile}}{{#unless @root.user.isAdmin}}
+<form method="post" action="/cramschool/students/{{student.id}}/teaching-note">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{student.version}}">
+  <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="2000">{{student.teachingNote}}</textarea>
+  <button type="submit" class="ws-btn">儲存教學備註</button>
+</form>
+{{else}}<p class="text-break">{{student.teachingNote}}</p>{{/unless}}{{else}}<p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p>{{/if}}
+</section>
 
 {{> workspace/student-courses}}
 
