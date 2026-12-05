@@ -1,0 +1,37 @@
+const test=require('node:test'), assert=require('node:assert/strict'), Module=require('node:module')
+const {canReadTimetableSession}=require('../policies/timetableAccess')
+const scope={admin:false,teacherId:7,activeOwnedCourseIds:[1,5],pairs:[{StudentId:21,CourseId:1,access:'owner'},{StudentId:21,CourseId:2,access:'session',calendarId:12},{StudentId:22,CourseId:5,access:'owner'}]}
+const row=(id,CourseId,TeacherId)=>({id,CourseId,TeacherId,startAt:new Date('2026-12-01T08:00Z'),endAt:new Date('2026-12-01T09:00Z')})
+test('student schedule intersection applies to all four display modes',()=>{
+ for(const mode of ['day','week','month','rooms']){
+  const q={mode,studentId:21}
+  assert.ok(canReadTimetableSession(scope,row(1,1,8),q))
+  assert.ok(canReadTimetableSession(scope,row(12,2,7),q))
+  assert.equal(canReadTimetableSession(scope,row(12,2,8),q),false)
+  assert.equal(canReadTimetableSession(scope,row(13,2,7),q),false)
+  assert.equal(canReadTimetableSession(scope,row(14,3,8),q),false)
+  assert.equal(canReadTimetableSession(scope,row(15,5,7),q),false)
+ }
+})
+test('teaching, classes and anonymous room metadata are distinct scopes',()=>{
+ assert.ok(canReadTimetableSession(scope,row(1,8,7),{mode:'day'}));assert.equal(canReadTimetableSession(scope,row(1,1,8),{mode:'day'}),false)
+ assert.ok(canReadTimetableSession(scope,row(1,1,8),{mode:'week',viewScope:'classes'}));assert.equal(canReadTimetableSession(scope,row(1,8,7),{mode:'week',viewScope:'classes'}),false)
+ assert.ok(canReadTimetableSession(scope,row(1,8,9),{mode:'rooms'}));assert.equal(canReadTimetableSession({admin:false,teacherId:null,pairs:[]},row(1,8,9),{mode:'rooms'}),false)
+ assert.ok(canReadTimetableSession({admin:true},row(1,8,9),{mode:'rooms',studentId:21}))
+})
+function loadService(models){
+ const file=require.resolve('../services/timetableService'),original=Module._load;delete require.cache[file]
+ const Op=Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k=>[k,Symbol(k)]))
+ Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return{Op};if(request==='../models')return models;if(request==='./makeupService')return{getStudentMakeupIds:async()=>new Set()}}return original.call(this,request,parent,...rest)}
+ try{return require(file)}finally{Module._load=original;delete require.cache[file]}
+}
+test('service returns only authorized matching student rows, including date-only and all print sources',async()=>{
+ const startAt=new Date('2026-12-01T08:00Z'),endAt=new Date('2026-12-01T09:00Z')
+ const rows=[row(1,1,8),row(12,2,7),row(13,2,7),row(14,3,8),row(15,5,7)].map(r=>({...r,startAt,endAt,sessionKind:'regular',status:'scheduled',version:0}))
+ const enrollments=[1,2,3,5].map(CourseId=>({StudentId:21,CourseId,status:'active',startsOn:'2026-11-01'}))
+ const service=loadService({Calendar:{findAll:async q=>q.where.date?rows.map(r=>({...r,startAt:null,endAt:null,date:'2026-12-01'})):rows},Enrollment:{findAll:async()=>enrollments},SessionEnrollmentGrant:{findAll:async()=>[]},Course:{},Classroom:{},Teacher:{},User:{},Student:{}})
+ for(const mode of ['day','week','month','rooms']){
+  const result=await service.getSchedule({day:'2026-12-01',mode,studentId:21,accessScope:scope,metadataOnly:true})
+  assert.deepEqual(result.sessions.map(s=>s.id),[1,12]);assert.deepEqual(result.legacy.map(s=>s.id),[1])
+ }
+})

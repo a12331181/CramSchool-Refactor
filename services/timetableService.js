@@ -3,6 +3,7 @@ const { isStandaloneMakeup } = require('../utils/sessionKind')
 
 const { overlapWhere } = require('../utils/scheduleInterval')
 const { canEditScheduledSession } = require('../policies/sessionAccess')
+const { canReadTimetableSession } = require('../policies/timetableAccess')
 const { Op } = require('sequelize')
 
 const { Calendar, Course, Classroom, Teacher, User, Student, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt } = require('../models')
@@ -65,8 +66,9 @@ const associations = [
   { model: Classroom, attributes: ['name'] }
 ]
 
-async function getSchedule({ day, mode, courseId, teacherId, classroomId, studentId, userId, home = false, metadataOnly = false }) {
+async function getSchedule({ day, mode, courseId, teacherId, classroomId, studentId, userId, home = false, metadataOnly = false, accessScope, viewScope = 'teaching' }) {
   const range = rangeFor(day, mode)
+  const visibleToViewer = row => !accessScope || canReadTimetableSession(accessScope, row, { mode, studentId, viewScope })
   const scoped = {}
   if (courseId) scoped.CourseId = courseId
   if (teacherId) scoped.TeacherId = teacherId
@@ -108,11 +110,11 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
     raw: true,
     nest: true
   })
-  const grants = studentId ? await loadSessionGrantRows({ SessionEnrollmentGrant, Enrollment }, Op, rows.map(row=>row.id), {studentId}) : []
+  const grants = studentId ? await loadSessionGrantRows({ SessionEnrollmentGrant, Enrollment }, Op, rows.filter(visibleToViewer).map(row=>row.id), {studentId}) : []
   const visible = (row, date) =>
     !studentId || makeups.has(row.id) || (!isStandaloneMakeup(row) && approvedOn(mergeSessionGrants(membership.get(row.CourseId) || [], grants, row), date))
   const sessions = rows
-    .filter(row => visible(row, row.startAt))
+    .filter(row => visibleToViewer(row) && visible(row, row.startAt))
     .map(row => {
       const session = display(row)
       return makeups.has(row.id) ? { ...session, label: '補課 · ' + session.label } : session
@@ -134,10 +136,10 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
         raw: true,
         nest: true
       })
-  return { range, sessions, legacy: legacy.filter(row => visible(row, row.date)).map(display) }
+  return { range, sessions, legacy: legacy.filter(row => visibleToViewer(row) && visible(row, row.date)).map(display) }
 }
 
-async function filterOptions(scope, ownOnly = false) {
+async function filterOptions(scope, ownOnly = false, { classOnly = false, studentId } = {}) {
   if (!scope) return { courses: [], teachers: [], rooms: [], students: [] }
   const { studentIds } = require('../policies/resourceScope')
   const [courses, teachers, rooms, students] = await Promise.all(
@@ -146,6 +148,8 @@ async function filterOptions(scope, ownOnly = false) {
         attributes: ['id', 'name', ...(model === Student ? ['studentNo'] : model === Classroom ? ['isActive'] : [])],
         ...(model === Student && !scope.admin ? { where: { id: studentIds(scope), status: 1 } } : {}),
         ...(model === Teacher && ownOnly ? { where: { id: scope.teacherId || 0 } } : {}),
+        ...(model === Course && classOnly ? { where: { id: scope.activeOwnedCourseIds || [] } } : {}),
+        ...(model === Course && !scope.admin && studentId ? { where: { id: require('../policies/resourceScope').studentCourseIds(scope, studentId) } } : {}),
         order: [
           ['name', 'ASC'],
           ['id', 'ASC']

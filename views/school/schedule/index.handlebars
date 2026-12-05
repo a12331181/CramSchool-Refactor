@@ -9,6 +9,7 @@
     <option value="day" {{#ifCond mode "day"}}selected{{/ifCond}}>單日課表</option>
     <option value="rooms" {{#ifCond mode "rooms"}}selected{{/ifCond}}>當日教室對照</option>
   </select></label>
+  {{#if canSelectTeacherScope}}<label>範圍<select name="viewScope" class="form-select"><option value="teaching" {{#ifCond viewScope "teaching"}}selected{{/ifCond}}>我的授課</option><option value="classes" {{#ifCond viewScope "classes"}}selected{{/ifCond}}>我的班級</option></select></label><small>學生篩選僅顯示合法關聯；教室對照未指定學生時為全校基本排課資訊。</small>{{/if}}
   <label>班級<select class="form-select" name="courseId"><option value="">全部班級</option>{{#each courses}}<option value="{{id}}" {{#ifCond id ../courseId}}selected{{/ifCond}}>{{name}}{{#if studentNo}}（{{studentNo}}）{{/if}}</option>{{/each}}</select></label>
   <label>教師<select class="form-select" name="teacherId"><option value="">全部教師</option>{{#each teachers}}<option value="{{id}}" {{#ifCond id ../teacherId}}selected{{/ifCond}}>{{name}}{{#if studentNo}}（{{studentNo}}）{{/if}}</option>{{/each}}</select></label>
   <label>教室<select class="form-select" name="classroomId"><option value="">全部教室</option>{{#each rooms}}<option value="{{id}}" {{#ifCond id ../classroomId}}selected{{/ifCond}}>{{name}}{{#unless isActive}}（停用）{{/unless}}</option>{{/each}}</select></label>
@@ -16,7 +17,7 @@
   <label><input type="checkbox" name="cancelled" value="1" {{#if showCancelled}}checked{{/if}}> 顯示已取消課堂</label>
   <button class="btn btn-primary">顯示課表</button>
 </form>
-<form class="ws-no-print" action="/cramschool/timetable" method="get"><input type="hidden" name="mode" value="month">{{#if showCancelled}}<input type="hidden" name="cancelled" value="1">{{/if}}<input type="hidden" name="courseId" value="{{courseId}}"><input type="hidden" name="teacherId" value="{{teacherId}}"><input type="hidden" name="classroomId" value="{{classroomId}}"><input type="hidden" name="studentId" value="{{studentId}}"><label>跳至月份 <input type="month" name="month" value="{{month}}" required></label><button class="btn btn-secondary">查詢歷史月份</button></form>
+<form class="ws-no-print" action="/cramschool/timetable" method="get"><input type="hidden" name="mode" value="month"><input type="hidden" name="viewScope" value="{{viewScope}}">{{#if showCancelled}}<input type="hidden" name="cancelled" value="1">{{/if}}<input type="hidden" name="courseId" value="{{courseId}}"><input type="hidden" name="teacherId" value="{{teacherId}}"><input type="hidden" name="classroomId" value="{{classroomId}}"><input type="hidden" name="studentId" value="{{studentId}}"><label>跳至月份 <input type="month" name="month" value="{{month}}" required></label><button class="btn btn-secondary">查詢歷史月份</button></form>
 <nav class="ws-schedule-paging" aria-label="課表日期"><a class="btn btn-outline-secondary" href="{{previous}}">上一期</a><a class="btn btn-outline-secondary" href="{{today}}">今天</a><a class="btn btn-outline-secondary" href="{{next}}">下一期</a></nav>
 {{#if monthView}}{{> workspace/month-calendar}}{{else}}
 <div class="ws-timeline-scroll" tabindex="0" aria-label="課表時間軸">

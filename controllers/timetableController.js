@@ -33,13 +33,19 @@ async function timetable(req, res) {
     filters[name] = readPositiveId(req.query[name])
   }
   const scope = await resourceScope(req.user)
+  const viewScope = req.query.viewScope ?? 'teaching'
+  if (!['teaching','classes'].includes(viewScope)) return sendPageError(res, 400, responses.timetableInvalidFilter)
+  if (!scope.admin && !scope.teacherId) return sendPageError(res, 404)
   if (!scope.admin && filters.studentId && !canReadStudent(scope, filters.studentId)) return sendPageError(res, 404)
-  // 非教室檢視、非授權學生課表時，只能查本人實際授課。
-  const ownOnly = !scope.admin && mode !== 'rooms' && !filters.studentId
-  if (ownOnly && (!scope.teacherId || (filters.teacherId && filters.teacherId !== scope.teacherId))) return sendPageError(res, 404)
+  // Personal student views always intersect with owner pairs or exact assignment pairs,
+  // even when mode=rooms, a teacher/course filter is present, or the result is printed.
+  const ownOnly = !scope.admin && mode !== 'rooms' && !filters.studentId && viewScope === 'teaching'
+  const classOnly = !scope.admin && mode !== 'rooms' && !filters.studentId && viewScope === 'classes'
+  if (ownOnly && filters.teacherId && filters.teacherId !== scope.teacherId) return sendPageError(res, 404)
+  if (classOnly && filters.courseId && !scope.activeOwnedCourseIds.includes(filters.courseId)) return sendPageError(res, 404)
   const [data, options] = await Promise.all([
-    schedule.getSchedule({ day, mode, ...filters, ...(ownOnly ? { teacherId: scope.teacherId } : {}), metadataOnly: !scope.admin }),
-    schedule.filterOptions(scope, ownOnly)
+    schedule.getSchedule({ day, mode, ...filters, ...(ownOnly ? { teacherId: scope.teacherId } : {}), metadataOnly: !scope.admin, accessScope: scope, viewScope }),
+    schedule.filterOptions(scope, ownOnly, { classOnly, studentId: filters.studentId })
   ])
   data.sessions = data.sessions.filter(row => showCancelled || !row.cancelled)
   const days = Array.from({ length: data.range.length }, (_, i) => schedule.shiftDay(data.range.start, i))
@@ -61,13 +67,13 @@ async function timetable(req, res) {
               row.endAt > parseTaipeiDateTime(date + 'T00:00')
           )
         }))
-  const link = date => '/cramschool/timetable?' + new URLSearchParams({ date, mode, ...filters, ...(showCancelled && {cancelled:1}) })
+  const link = date => '/cramschool/timetable?' + new URLSearchParams({ date, mode, viewScope, ...filters, ...(showCancelled && {cancelled:1}) })
   return res.render('school/schedule/index', {
     workspaceTitle: '校務課表',
     activeNav: 'timetable',
     day,
     month: day.slice(0,7), showCancelled,
-    mode,
+    mode, viewScope, canSelectTeacherScope: !scope.admin,
     ...filters,
     ...options,
     ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions, showCancelled) } : layoutTimetable(columns)),
