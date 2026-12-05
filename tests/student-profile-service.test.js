@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const Module = require('node:module')
 const valid = { name:'王同學',sex:'男',birth:'2020-02-29',school:'尚未入學',grade:'一年級',tel:'0912345678',address:'示範地址' }
 const identity = {actorId:5,actorSessionVersion:3}
-function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[] }={}) {
+function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[], blockedModel=null }={}) {
   const calls = []
   const tx = { LOCK:{UPDATE:'UPDATE'} }
   const student = { ...valid, id:1, studentNo:'S2026000001', status:studentStatus, version:4, image:null, teachingNote:null, administrativeNote:null, async update(values, options) { assert.equal(options.transaction,tx); calls.push(['update',values]); Object.assign(this,values) }, async destroy(options){assert.equal(options.transaction,tx);calls.push(['destroy'])} }
@@ -20,8 +20,9 @@ function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, st
   const period={id:11,StudentId:1,CourseId:9,status:'active',startsOn:'2020-01-01',endsOn:null}
   const Enrollment={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return ambiguous?[period,{...period,id:12}]:[period]},async findOne(){return hasHistory?{id:11}:null},async update(v,q){assert.equal(q.transaction,tx);calls.push(['end',v])}}
   const file=require.resolve('../services/studentService'), original=Module._load
+  const guard = model => ({findOne:async()=>blockedModel===model?{id:99}:null})
   const deps={
-    '../models':{ Student, sequelize, User, AuditLog, Teacher, Course, Enrollment, TuitionBill:{findOne:async()=>null},Attend:{findOne:async()=>null},LegacyTuition:{findOne:async()=>null} },
+    '../models':{ Student, sequelize, User, AuditLog, Teacher, Course, Enrollment, TuitionBill:guard('TuitionBill'),Attend:guard('Attend'),LegacyTuition:guard('LegacyTuition'),SessionEnrollmentGrant:guard('SessionEnrollmentGrant'),MakeupAttempt:guard('MakeupAttempt'),TuitionCourseClaim:guard('TuitionCourseClaim'),TuitionPaymentGroup:guard('TuitionPaymentGroup') },
     sequelize:{ Op:{or:Symbol('or'),gt:Symbol('gt')} },
     '../utils/scheduleWriteLock':{ lockScheduleWrites:async(s,t)=>{ assert.equal(s,sequelize);assert.equal(t,tx);calls.push(['lock']) } },
     './profileImageService':{discardUnusedProfileImage:async()=>{}},
@@ -57,7 +58,7 @@ test('admin create/update/delete reject revoked, non-admin or absent actor ident
   const {service,calls}=fixture(options)
   assert.equal((await service.createStudent(valid,identity)).reason,'FORBIDDEN')
   assert.equal((await service.updateStudent(1,{...valid,status:1,version:4},identity)).reason,'FORBIDDEN')
-  assert.equal((await service.deleteStudent(1,identity,'誤建')).reason,'FORBIDDEN')
+  assert.equal((await service.deleteStudent(1,identity,'誤建',4)).reason,'FORBIDDEN')
   assert.ok(!calls.some(c=>['create','update','destroy','audit'].includes(c[0])))
  }
  const {service}=fixture();assert.equal((await service.createStudent(valid)).reason,'FORBIDDEN')
@@ -88,8 +89,8 @@ test('legacy lifecycle and corrections require a reason; no-op does not close en
 })
 test('delete requires reason, preserves existing history guards and audits minimal identifiers',async()=>{
  const f=fixture();assert.equal((await f.service.deleteStudent(1,identity,'')).reason,'REASON_REQUIRED');assert.deepEqual(f.calls,[])
- assert.equal((await f.service.deleteStudent(1,identity,'誤建')).deleted,true);const audit=f.calls.find(c=>c[0]==='audit')[1];assert.equal(audit.action,'delete');assert.deepEqual(audit.before,{status:1,studentNo:'S2026000001'})
- const h=fixture({hasHistory:true});assert.equal((await h.service.deleteStudent(1,identity,'誤建')).reason,'HAS_ENROLLMENTS');assert.ok(!h.calls.some(c=>c[0]==='destroy'||c[0]==='audit'))
+ assert.equal((await f.service.deleteStudent(1,identity,'誤建',4)).deleted,true);const audit=f.calls.find(c=>c[0]==='audit')[1];assert.equal(audit.action,'delete');assert.deepEqual(audit.before,{status:1,studentNo:'S2026000001'})
+ const h=fixture({hasHistory:true});assert.equal((await h.service.deleteStudent(1,identity,'誤建',4)).reason,'HAS_ENROLLMENTS');assert.ok(!h.calls.some(c=>c[0]==='destroy'||c[0]==='audit'))
 })
 test('audit failure propagates out of the transaction (fixture rollback; real DB still required)',async()=>{
  const {service,student,calls}=fixture({auditFailure:true})
@@ -104,4 +105,14 @@ test('duplicate warning includes left students and confirmation is tied to lates
  assert.equal((await service.createStudent({...valid,duplicateConfirmation:first.token,address:'new'},identity)).reason,'POSSIBLE_DUPLICATE')
  rows.push({...rows[0],id:4});assert.equal((await service.createStudent({...valid,duplicateConfirmation:first.token},identity)).reason,'POSSIBLE_DUPLICATE')
  const next=await service.createStudent(valid,identity);assert.equal((await service.createStudent({...valid,duplicateConfirmation:next.token},identity)).created,true)
+})
+
+test('all additional direct student history references block deletion',async()=>{
+ for(const [model,reason] of [['SessionEnrollmentGrant','HAS_SESSION_GRANTS'],['MakeupAttempt','HAS_MAKEUP_ATTEMPTS'],['TuitionCourseClaim','HAS_COURSE_CLAIMS'],['TuitionPaymentGroup','HAS_PAYMENT_GROUPS']]){
+  const f=fixture({blockedModel:model});assert.equal((await f.service.deleteStudent(1,identity,'誤建',4)).reason,reason);assert.ok(!f.calls.some(c=>c[0]==='destroy'))
+ }
+})
+test('delete rejects stale preview; removal clears photo and increments version',async()=>{
+ const f=fixture();assert.equal((await f.service.deleteStudent(1,identity,'誤建',3)).reason,'STALE_VERSION');assert.ok(!f.calls.some(c=>c[0]==='destroy'))
+ f.student.image='/upload/1234567812344abc812312345678abcd.jpg';assert.equal((await f.service.updateStudent(1,{...valid,status:1,version:4,image:null},identity)).updated,true);assert.equal(f.student.image,null);assert.equal(f.student.version,5)
 })

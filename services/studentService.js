@@ -3,7 +3,7 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 
 const { Op } = require('sequelize')
 
-const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, User, Teacher, AuditLog, sequelize} = require('../models')
+const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, MakeupAttempt, TuitionCourseClaim, TuitionPaymentGroup, User, Teacher, AuditLog, sequelize} = require('../models')
 
 const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
@@ -20,6 +20,8 @@ const { studentAccess, studentFields, projectStudent } = require('../policies/st
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { lockStudentActor, canWriteTeachingNote } = require('./studentWriteAccess')
 const { studentAuditDiff, normalizeStudentNote } = require('./studentAuditRules')
+const { studentDeletionReasons } = require('./studentDeletionRules')
+const deletionModels = { TuitionBill, Attend, LegacyTuition, Enrollment, SessionEnrollmentGrant, MakeupAttempt, TuitionCourseClaim, TuitionPaymentGroup }
 const { duplicateCandidates, duplicateToken, matchesDuplicateToken } = require('./studentDuplicateRules')
 const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
@@ -323,7 +325,14 @@ async function updateTeachingNote(studentId, input, identity) {
   })
 }
 
-async function deleteStudent(studentId, identity, rawReason) {
+async function getStudentDeletionPreview(studentId) {
+  const student = await getAdminStudentDetails(studentId)
+  if (!student) return null
+  const reasons = await studentDeletionReasons(deletionModels, studentId)
+  return {student, reasons, allowed: reasons.length === 0}
+}
+
+async function deleteStudent(studentId, identity, rawReason, expectedVersion) {
   let previousImage
   const reason = readReason(rawReason)
   if (!reason) return { deleted: false, reason: 'REASON_REQUIRED' }
@@ -343,57 +352,9 @@ async function deleteStudent(studentId, identity, rawReason) {
       }
     }
 
-    const bill = await TuitionBill.findOne({
-      attributes: ['id'],
-      where: { StudentId: studentId },
-      transaction
-    })
-
-    if (bill) {
-      return { deleted: false, reason: 'HAS_TUITION_BILLS' }
-    }
-
-    const attend = await Attend.findOne({
-      attributes: ['id'],
-      where: {
-        StudentId: studentId
-      },
-      transaction
-    })
-
-    if (attend) {
-      return {
-        deleted: false,
-        reason: 'HAS_ATTENDANCE'
-      }
-    }
-
-    const legacyCharge = await LegacyTuition.findOne({
-      attributes: ['id'],
-      where: {
-        StudentId: studentId
-      },
-      transaction
-    })
-
-    if (legacyCharge) {
-      return {
-        deleted: false,
-        reason: 'HAS_TUITION'
-      }
-    }
-
-    const enrollment = await Enrollment.findOne({
-      attributes: ['id'],
-      where: {
-        StudentId: studentId
-      },
-      transaction
-    })
-
-    if (enrollment) {
-      return { deleted: false, reason: 'HAS_ENROLLMENTS' }
-    }
+    const reasons = await studentDeletionReasons(deletionModels, studentId, transaction)
+    if (reasons.length) return { deleted: false, reason: reasons[0], reasons }
+    if (student.version !== expectedVersion) return { deleted: false, reason: 'STALE_VERSION' }
 
     previousImage = student.image
     await student.destroy({ transaction })
@@ -497,5 +458,6 @@ module.exports = {
   updateStudent,
   updateTeachingNote,
   createStudent,
-  deleteStudent
+  deleteStudent,
+  getStudentDeletionPreview
 }

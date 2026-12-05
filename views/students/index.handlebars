@@ -43,8 +43,7 @@
           <a class="ws-action" href="{{navHref @root "/admin/students/" id "/edit"}}">{{> workspace/icon name="edit"}}編輯</a>
           {{#ifCond status ../activeStatus}}
           <a class="ws-action" href="{{navHref @root "/admin/students/" id "/enrolls"}}">{{> workspace/icon name="book"}}選課</a>
-          <form method="post" action="{{navHref @root "/admin/students/" id "?_method=DELETE"}}" data-confirm="確定刪除這筆學生資料嗎？系統仍會檢查是否允許刪除。">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>刪除原因<input name="reason" maxlength="255" required></label><button class="ws-action ws-danger" type="submit">{{> workspace/icon name="trash"}}刪除</button></form>
+
           {{/ifCond}}
         </div></td>
         {{/if}}

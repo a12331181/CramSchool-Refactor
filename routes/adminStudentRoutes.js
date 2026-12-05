@@ -16,6 +16,8 @@ router.post('/', upload.single('image'), verifyForm, adminStudentController.crea
 
 router.get('/:studentId', adminStudentController.getStudentDetailsPage)
 
+router.get('/:studentId/delete', adminStudentController.getDeleteStudentPage)
+
 router.get('/:studentId/edit', adminStudentController.getEditStudentPage)
 
 router.put('/:studentId', upload.single('image'), verifyForm, adminStudentController.updateStudent)

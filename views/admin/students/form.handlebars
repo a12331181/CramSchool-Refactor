@@ -22,6 +22,13 @@
   </section>
   {{/if}}
   <div class="mb-3">
+    <label for="image">照片（選填）</label>
+    {{#if student.image}}<p><img src="{{student.image}}" alt="目前學生照片" width="72" height="72" style="object-fit:cover"></p>
+    <label><input type="checkbox" name="removeImage" value="1"> 移除目前照片</label>{{/if}}
+    <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}">
+    <p>替換照片請選取新檔，勿同時勾選移除。</p>
+  </div>
+  <div class="mb-3">
     <label for="name">學生名稱</label>
     <input type="text" class="form-control" name="name" id="name" placeholder="輸入學生名稱.." value="{{#if student}}{{student.name}}{{else}}{{formValues.name}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
@@ -74,10 +81,7 @@
     <input type="text" class="form-control" name="address" id="address" placeholder="輸入地址.." value="{{#if student}}{{student.address}}{{else}}{{formValues.address}}{{/if}}" required {{#ifCond student.status 2 }} readonly {{/ifCond}}>
   </div>
 
-  <div class="mb-3">
-    <label for="image">照片</label>
-    <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" {{#ifCond student.status 2 }} disabled {{/ifCond}}>
-  </div>
+
 
   {{#if student}}
   <div class="mb-3">

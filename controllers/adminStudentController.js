@@ -142,6 +142,9 @@ const adminStudentController = {
         return sendPageError(res, 400, '學生資料版本或狀態不正確，請重新開啟表單。')
       }
 
+      if (body.removeImage !== undefined && (body.removeImage !== '1' || req.file)) {
+        return sendPageError(res, 400, '請選擇替換照片或移除照片，不可同時操作。')
+      }
       if (req.file) {
         uploadedImage = await imageStorage.saveImage({
           sourcePath: req.file.path
@@ -161,7 +164,7 @@ const adminStudentController = {
         teachingNote: body.teachingNote,
         administrativeNote: body.administrativeNote,
         reason: body.reason,
-        image: uploadedImage?.url
+        image: body.removeImage === '1' ? null : uploadedImage?.url
       }, actorIdentity(req))
 
       if (!result.updated) {
@@ -199,6 +202,14 @@ const adminStudentController = {
     }
   },
 
+  getDeleteStudentPage: async (req, res) => {
+    const id = Number(req.params.studentId)
+    if (!Number.isSafeInteger(id) || id < 1) return sendPageError(res, 400)
+    const preview = await studentService.getStudentDeletionPreview(id)
+    if (!preview) return sendPageError(res, 404)
+    return res.render('admin/students/delete', { ...preview, blockers: preview.reasons.map(reason => responses.deleteStudentErrors[reason] || responses.deleteStudentUnavailableStudentProfile) })
+  },
+
   deleteStudent: async (req, res) => {
     const studentId = Number(req.params.studentId)
 
@@ -206,11 +217,14 @@ const adminStudentController = {
       return sendPageError(res, 400, responses.deleteStudentInvalidStudent)
     }
 
-    const result = await studentService.deleteStudent(studentId, actorIdentity(req), req.body?.reason)
+    const version = readStudentVersion(req.body?.version)
+    if (!Number.isInteger(version) || req.body?.confirm !== '1') return sendPageError(res, 400, '請重新開啟刪除確認頁。')
+    const result = await studentService.deleteStudent(studentId, actorIdentity(req), req.body?.reason, version)
 
     if (!result.deleted) {
       if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
       if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '請填寫刪除原因。')
+      if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已更新，請重新確認刪除。')
       const errorMessages = responses.deleteStudentErrors
 
       req.flash(
@@ -218,7 +232,7 @@ const adminStudentController = {
         errorMessages[result.reason] ?? responses.deleteStudentUnavailableStudentProfile
       )
 
-      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
+      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/delete`))
     }
 
     req.flash('success_messages', responses.deleteStudentSavedStudentProfile)
