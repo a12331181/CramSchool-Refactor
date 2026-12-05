@@ -16,6 +16,7 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
 function getStudentReference(studentId, transaction) {
   return Student.findByPk(studentId, { attributes: ['id', 'studentNo', 'name'], raw: true, transaction })
@@ -147,7 +148,8 @@ async function getAdminStudentDetails(studentId) {
       'tel',
       'address',
       'image',
-      'status'
+      'status',
+      'version'
     ],
     raw: true
   })
@@ -163,6 +165,9 @@ async function updateStudent(studentId, studentData) {
     }
   }
 
+  if (!Number.isInteger(studentData.version) || studentData.version < 0 || studentData.version >= MAX_VERSION) {
+    return { updated: false, reason: 'INVALID_VERSION' }
+  }
   let previousImage
   const result = await sequelize.transaction(async transaction => {
     await lockScheduleWrites(sequelize, transaction)
@@ -177,6 +182,11 @@ async function updateStudent(studentId, studentData) {
         reason: 'STUDENT_NOT_FOUND'
       }
     }
+
+    if (student.version !== studentData.version) return { updated: false, reason: 'STALE_VERSION' }
+    // Legacy left-student form disables sex/grade. Preserve omitted fields until STU-13 replaces lifecycle form.
+    const profile = normalizeStudentProfile(studentData, { partial: student.status === STUDENT_STATUS.LEFT })
+    if (profile.invalid.length) return { updated: false, reason: 'INVALID_PROFILE', fields: profile.invalid }
 
     const endsAt = new Date()
     const endsOn = getTaipeiDate(endsAt)
@@ -198,25 +208,9 @@ async function updateStudent(studentId, studentData) {
       }
     }
 
-    const editableFields = [
-      'name',
-      'sex',
-      'birth',
-      'school',
-      'grade',
-      'tel',
-      'address',
-      'image',
-      'status'
-    ]
-
-    const updates = {}
-
-    for (const field of editableFields) {
-      if (studentData[field] !== undefined) {
-        updates[field] = studentData[field]
-      }
-    }
+    const updates = { ...profile.values, status: studentData.status }
+    if (studentData.image !== undefined) updates.image = studentData.image
+    if (Object.entries(updates).some(([key,value]) => student[key] !== value)) updates.version = student.version + 1
 
     if (updates.image !== undefined && updates.image !== student.image) previousImage = student.image
     await student.update(updates, {
@@ -247,26 +241,19 @@ async function updateStudent(studentId, studentData) {
 }
 
 async function createStudent(studentData) {
-  if (!Object.values(STUDENT_STATUS).includes(studentData.status)) {
-    return {
-      created: false,
-      reason: 'INVALID_STATUS'
-    }
+  if (studentData.status !== undefined && studentData.status !== STUDENT_STATUS.ACTIVE) {
+    return { created: false, reason: 'INVALID_STATUS' }
   }
+  const profile = normalizeStudentProfile(studentData)
+  if (profile.invalid.length) return { created: false, reason: 'INVALID_PROFILE', fields: profile.invalid }
 
   return sequelize.transaction(async transaction => {
     const studentNo = await allocateStudentNo(transaction)
     const student = await Student.create({
       studentNo,
-      name: studentData.name,
-      sex: studentData.sex,
-      birth: studentData.birth,
-      school: studentData.school,
-      grade: studentData.grade,
-      tel: studentData.tel,
-      address: studentData.address,
+      ...profile.values,
       image: studentData.image ?? null,
-      status: studentData.status
+      status: STUDENT_STATUS.ACTIVE
     }, { transaction })
 
     return { created: true, studentId: student.id, studentNo }

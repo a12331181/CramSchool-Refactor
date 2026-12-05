@@ -4,8 +4,9 @@ const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 const STUDENT_STATUS = require('../constants/studentStatus')
 const { resourceScope } = require('../policies/resourceScope')
 const responses = require('../constants/messages/adminStudent')
-const { SEX_OPTIONS, GRADE_OPTIONS, STUDENT_STATUS_OPTIONS } = require('../constants/profileOptions')
+const { SEX_OPTIONS, STUDENT_STATUS_OPTIONS } = require('../constants/profileOptions')
 
+const { STUDENT_GRADE_OPTIONS, readStudentVersion } = require('../services/studentProfileRules')
 const { discardUnusedProfileImage } = require('../services/profileImageService')
 const studentService = require('../services/studentService')
 
@@ -15,7 +16,7 @@ const { studentDirectoryQuery } = require('../utils/studentDirectory')
 
 const adminStudentController = {
   getCreateStudentPage: (req, res) => {
-    return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
+    return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
   },
 
   createStudent: async (req, res) => {
@@ -25,6 +26,9 @@ const adminStudentController = {
     try {
       const body = req.body ?? {}
 
+      if (Object.hasOwn(body, 'studentNo') || Object.hasOwn(body, 'status') || Object.hasOwn(body, 'version')) {
+        return sendPageError(res, 400, '新增學生的學號、學籍及版本由系統管理。')
+      }
       if (req.file) {
         uploadedImage = await imageStorage.saveImage({
           sourcePath: req.file.path
@@ -39,11 +43,11 @@ const adminStudentController = {
         grade: body.grade,
         tel: body.tel,
         address: body.address,
-        status: Number(body.status),
         image: uploadedImage?.url
       })
 
       if (!result.created) {
+        if (result.reason === 'INVALID_PROFILE') return sendPageError(res, 400, '學生基本資料不完整或格式不正確。')
         if (result.reason === 'STUDENT_NUMBER_EXHAUSTED') {
           return sendPageError(res, 409, responses.createStudentInvalidStudent)
         }
@@ -104,7 +108,8 @@ const adminStudentController = {
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
-    return res.render('admin/students/form', { student, sexList: SEX_OPTIONS, gradeList: GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
+    const grade = STUDENT_GRADE_OPTIONS.find(option => option.value === student.grade || option.label === student.grade)
+    return res.render('admin/students/form', { student: { ...student, grade: grade?.value ?? '' }, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
   },
 
   updateStudent: async (req, res) => {
@@ -119,6 +124,10 @@ const adminStudentController = {
       }
 
       const body = req.body ?? {}
+      const version = readStudentVersion(body.version)
+      if (Object.hasOwn(body, 'studentNo') || !Number.isInteger(version) || !['1','2'].includes(body.status)) {
+        return sendPageError(res, 400, '學生資料版本或狀態不正確，請重新開啟表單。')
+      }
 
       if (req.file) {
         uploadedImage = await imageStorage.saveImage({
@@ -135,10 +144,13 @@ const adminStudentController = {
         tel: body.tel,
         address: body.address,
         status: Number(body.status),
+        version,
         image: uploadedImage?.url
       })
 
       if (!result.updated) {
+        if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已由其他操作更新，請重新開啟表單確認。')
+        if (result.reason === 'INVALID_PROFILE' || result.reason === 'INVALID_VERSION') return sendPageError(res, 400, '學生基本資料或版本不正確。')
         if (result.reason === 'INVALID_STATUS') {
           return sendPageError(res, 400, responses.updateStudentInvalidStudentStatus)
         }

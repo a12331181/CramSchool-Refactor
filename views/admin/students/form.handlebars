@@ -4,6 +4,7 @@
 {{#if student}}
 <form class="ws-form" action="{{navHref @root "/admin/students/" student.id "?_method=PUT"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+      <input type="hidden" name="version" value="{{student.version}}">
 {{else}}
 <form class="ws-form" action="{{navHref @root "/admin/students"}}" method="POST" enctype="multipart/form-data">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
@@ -15,7 +16,8 @@
 
   <div class="mb-3">
     <label for="sex">性別</label>
-    <select class="form-control" name="sex" id="sex" {{#ifCond student.status 2 }} disabled {{/ifCond}}>
+    <select class="form-control" name="sex" id="sex" required {{#ifCond student.status 2 }} disabled {{/ifCond}}>
+      <option value="" disabled {{#unless student.sex}}selected{{/unless}}>請選擇性別</option>
       {{#each sexList}}
       <option value="{{this}}"
         {{#ifCond ../student.sex this}}
@@ -38,12 +40,13 @@
 
   <div class="mb-3">
     <label for="grade">年級</label>
-    <select class="form-control" name="grade" id="grade" {{#ifCond student.status 2 }} disabled {{/ifCond}}>
+    <select class="form-control" name="grade" id="grade" required {{#ifCond student.status 2 }} disabled {{/ifCond}}>
+      <option value="" disabled {{#unless student.grade}}selected{{/unless}}>請選擇年級</option>
       {{#each gradeList}}
-      <option value="{{this}}"
-        {{#ifCond ../student.grade this}}
+      <option value="{{value}}"
+        {{#ifCond ../student.grade value}}
           selected 
-        {{/ifCond}}>{{this}}
+        {{/ifCond}}>{{label}}
       </option>
       {{/each}}
     </select>
@@ -64,6 +67,7 @@
     <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" {{#ifCond student.status 2 }} disabled {{/ifCond}}>
   </div>
 
+  {{#if student}}
   <div class="mb-3">
     <label for="status">狀態</label>
     <select class="form-control" name="status" id="status">
@@ -77,6 +81,7 @@
     </select>
   </div>
 
+  {{/if}}
   <div class="ws-form-actions">
     {{> workspace/action-button label="送出資料" primary=true submit=true}}
     {{> workspace/action-link href=(navBack @root "/admin/students") label="取消" icon="chevron"}}
