@@ -89,7 +89,7 @@ const adminStudentController = {
     const active = student.status === STUDENT_STATUS.ACTIVE
     const teaching = active ? await studentService.getStudentDetails(studentId, await resourceScope(req.user)) : null
     return res.render('admin/students/detail', {
-      directoryQuery: studentDirectoryQuery(req.query), student, active, enrolledCourses: teaching?.enrolledCourses ?? []
+      directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true, enrolledCourses: teaching?.enrolledCourses ?? []
     })
   },
 

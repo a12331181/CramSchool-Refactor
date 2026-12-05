@@ -3,11 +3,11 @@ const assert = require('node:assert/strict')
 const { createResourceScope, eligiblePairs, studentIds, canReadStudent, canReadCourseRoster, studentCourseIds } = require('../policies/resourceScope')
 const now = new Date('2026-11-26T09:00:00Z')
 const viewer = { id: 5, isActive: true, isAdmin: false }
-const Op = { ne: Symbol('ne'), gt: Symbol('gt') }
+const Op = { ne: Symbol('ne'), gt: Symbol('gt'), lte: Symbol('lte') }
 const enroll = (CourseId, StudentId, more = {}) => ({ CourseId, StudentId, startsOn: '2026-11-01', endsOn: null, status: 'active', ...more })
 function fixture({ standalone=false, teachers = [{ id: 7 }], sessions = [
   { id: 11, CourseId: 2, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T10:00:00Z'), endAt: new Date('2026-11-26T11:00:00Z') },
-  { id: 12, CourseId: 3, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T07:00:00Z'), endAt: now }
+  { id: 12, CourseId: 3, TeacherId: 7, status: 'scheduled', startAt: new Date('2026-11-26T07:00:00Z'), endAt: new Date(now.getTime()-30*60000) }
 ] } = {}) {
   if(standalone)sessions[0].sessionKind='standalone_makeup'
   const calls = []
@@ -16,7 +16,7 @@ function fixture({ standalone=false, teachers = [{ id: 7 }], sessions = [
   const get = createResourceScope({ Op, SessionEnrollmentGrant:{findAll:async()=>[]},
     Teacher: { async findAll(q) { calls.push('teacher'); assert.equal(q.where.UserId, viewer.id); assert.equal(q.limit, 2); return teachers } },
     Course: { async findAll(q) { assert.equal(q.where.TeacherId, 7); return [{ id: 1, isActive: true }, { id: 4, isActive: false }] } },
-    Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt], now); assert.equal(q.include[0].where.isActive, true); return sessions } },
+    Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt].getTime(), now.getTime()-30*60000); assert.equal(q.where.startAt[Op.lte].getTime(), now.getTime()+24*60*60000); assert.equal(q.include[0].where.isActive, true); return sessions } },
     Enrollment: { async findAll(q) { assert.deepEqual(q.where.CourseId.sort(), standalone?[1]:[1, 2]); return rows.filter(r => q.where.CourseId.includes(r.CourseId)) } },
     Attend: {}, MakeupLesson: { async findAll(q) { assert.deepEqual(q.where.TargetCalendarId, [11]); assert.equal(q.where.state, 'scheduled'); assert.deepEqual(q.include[0].where.status, ['excused','absent']); return [{ TargetCalendarId: 11, Attend: { StudentId: 33, status:'excused' } }, {TargetCalendarId:11, Attend:{StudentId:34,status:'absent'}}, {TargetCalendarId:11,unexcusedApproved:true,Attend:{StudentId:35,status:'absent'}}] } },
     Student: { async findAll(q) { assert.equal(q.where.status, 1); return q.where.id.filter(id => id !== 32).map(id => ({ id })) } }
@@ -27,6 +27,7 @@ test('teacher sees own current class and future/current substitute roster only, 
   const s = await fixture().get(viewer, now)
   assert.deepEqual(studentIds(s), [21, 31, 33, 35]); assert.deepEqual(studentIds(s, 1), [21]); assert.deepEqual(studentIds(s, 2), [31, 33, 35])
   assert.deepEqual(studentCourseIds(s, 33), [2]); assert.equal(canReadStudent(s, 41), false); assert.equal(canReadStudent(s, 32), false)
+  assert.equal(require('../policies/studentAccess').studentAccess(s,21),'owner'); assert.equal(require('../policies/studentAccess').studentAccess(s,31),'session');
   assert.equal(canReadCourseRoster(s, 2), true); assert.equal(canReadCourseRoster(s, 3), false)
 })
 test('disabled accounts and missing/ambiguous teacher identity have no access', async () => {

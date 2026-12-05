@@ -16,6 +16,7 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { studentAccess, studentFields, projectStudent } = require('../policies/studentAccess')
 const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
 function getStudentReference(studentId, transaction) {
@@ -24,9 +25,10 @@ function getStudentReference(studentId, transaction) {
 
 async function getStudentDetails(studentId, scope) {
   if (!scope || !require('../policies/resourceScope').canReadStudent(scope, studentId)) return null
+  const access = studentAccess(scope, studentId)
   const allowedCourses = require('../policies/resourceScope').studentCourseIds(scope, studentId)
   const student = await Student.findOne({
-    attributes: scope.admin ? ['id', 'studentNo', 'name', 'sex', 'birth', 'school', 'grade', 'tel', 'address', 'image', 'status'] : ['id', 'studentNo', 'name', 'school', 'grade', 'tel', 'image'],
+    attributes: studentFields(access),
     include: [{
       model: Course, as: 'EnrolledCourses', attributes: ['id', 'courseNo', 'name'], through: { attributes: [] }, where: { isActive: true, ...(scope.admin ? {} : { id: allowedCourses }) }, required: false
     }],
@@ -42,7 +44,7 @@ async function getStudentDetails(studentId, scope) {
 
   const { EnrolledCourses: enrolledCourses, ...studentData } = student.toJSON()
   if (!scope.admin && typeof studentData.image === 'string' && !studentData.image.startsWith('/upload/')) studentData.image = null
-  return { student: studentData, enrolledCourses }
+  return { student: projectStudent(studentData, access), enrolledCourses, ownerProfile: access === 'owner' || access === 'admin' }
 }
 
 function studentSearch(query) {
@@ -89,7 +91,7 @@ async function getStudentsPage({ page, courseId, pageSize, query: search, scope 
   ])
 
   return {
-    rows: result.rows,
+    rows: result.rows.map(row => scope.admin ? row : projectStudent(row, studentAccess(scope, row.id, courseId))),
     count: result.count,
     courses
   }
@@ -345,11 +347,8 @@ async function deleteStudent(studentId) {
 }
 
 async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
-  if (!scope || (!scope.admin && !scope.ownedCourseIds.includes(courseId))) return null
-  if (!scope.admin) {
-    const enrollment = await Enrollment.findOne({ attributes: ['id'], where: { CourseId: courseId, StudentId: studentId }, raw: true })
-    if (!enrollment) return null
-  }
+  if (!scope || (!scope.admin && !scope.teacherId)) return null
+  const owner = studentAccess(scope, studentId, courseId) === 'owner'
   const [course, student] = await Promise.all([
     Course.findOne({
       attributes: ['id', 'courseNo', 'name'],
@@ -367,9 +366,10 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
 
   const [calendars, enrollments] = await Promise.all([
     Calendar.findAll({
-      attributes: ['id', 'CourseId', 'version', 'sessionKind', 'startAt', 'endAt', 'status', 'content'],
+      attributes: ['id', 'CourseId', 'TeacherId', 'version', 'sessionKind', 'startAt', 'endAt', 'status', 'content'],
       where: {
         CourseId: courseId,
+        ...(!scope.admin && !owner ? { TeacherId: scope.teacherId } : {}),
         sessionKind: 'regular',
         status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) },
         startAt: { [Op.ne]: null },
@@ -406,6 +406,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
       startAt >= endAt
     ) continue
 
+    if (!scope.admin && ((!owner && plain.TeacherId !== scope.teacherId) || endAt.getTime() > now || sessionStatus === COURSE_SESSION_STATUS.CANCELLED)) continue
     const attend = Attends[0]
     const isCancelled = sessionStatus === COURSE_SESSION_STATUS.CANCELLED
     if (!attend) {
@@ -424,6 +425,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     })
   }
 
+  if (!scope.admin && !owner && !attends.length) return null
   return { student, course, attends }
 }
 

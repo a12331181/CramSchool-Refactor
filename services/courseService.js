@@ -52,7 +52,7 @@ async function getCourseEnrolledStudents(courseId, scope) {
     const course = await Course.findOne({ attributes: ['id', 'courseNo', 'name'], where: { id: courseId, isActive: true }, raw: true })
     if (!course) return null
     const students = await Student.findAll({ attributes: ['id', 'studentNo', 'name', 'school', 'grade'], where: { id: policy.studentIds(scope, courseId), status: STUDENT_STATUS.ACTIVE }, raw: true, order: [['id', 'ASC']] })
-    return { course, students }
+    return { course, students: students.map(row => require('../policies/studentAccess').projectStudent(row, require('../policies/studentAccess').studentAccess(scope,row.id,courseId))) }
   }
   const course = await Course.findOne({
     attributes: ['id', 'courseNo', 'name'],

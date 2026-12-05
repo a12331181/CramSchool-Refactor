@@ -20,7 +20,7 @@ const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 const { getConfirmedSessionEnrollment } = require('./courseSessionEnrollmentRules')
 const { getTeacherAccountInclude } = require('./teacherService')
 const { isEnabled, isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
-const { attendancePermissions, validSession } = require('../policies/sessionAccess')
+const { attendancePermissions, validSession, canReadSessionRoster } = require('../policies/sessionAccess')
 
 const { getTaipeiDate, getTaipeiMonthRange } = require('../utils/date')
 
@@ -150,7 +150,7 @@ async function getAttendanceRoster({ courseId, calendarId, userId }) {
     nest: true
   })
 
-  if (!validSession(calendar) || (!viewer.isAdmin && calendar.TeacherId !== viewer.teacherId)) {
+  if (!canReadSessionRoster(viewer, calendar)) {
     return null
   }
 
@@ -488,7 +488,7 @@ async function getAttendanceHistory({
     nest: true
   })
 
-  if (!validSession(calendar) || isStandaloneMakeup(calendar) || (!isAdmin && calendar.TeacherId !== teacherId)) return null
+  if (!canReadSessionRoster(viewer, calendar) || isStandaloneMakeup(calendar)) return null
 
   const attend = await Attend.findOne({
     attributes: ['id', 'status'],

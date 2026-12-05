@@ -2,6 +2,7 @@
 const STATUS = require('../constants/courseSessionStatus')
 const { validInstant } = require('../services/courseSessionEnrollmentRules')
 const ATTENDANCE_MARGIN_MS = 30 * 60000
+const STUDENT_ACCESS_LEAD_MS = 24 * 60 * 60000
 
 function validSession(session) {
   return Boolean(session && Number.isSafeInteger(session.TeacherId) && session.TeacherId > 0 &&
@@ -14,7 +15,18 @@ function isActualTeacher(viewer, session) {
 
 function hasSessionPersonalAccess(viewer, session, now = new Date()) {
   return validInstant(now) && validSession(session) && isActualTeacher(viewer, session) &&
-    session.status === STATUS.SCHEDULED && now < session.endAt
+    session.status === STATUS.SCHEDULED && now.getTime() >= session.startAt.getTime() - STUDENT_ACCESS_LEAD_MS &&
+    now.getTime() < session.endAt.getTime() + ATTENDANCE_MARGIN_MS
+}
+
+// Historic roster is a session record, not a live student profile. Future or
+// cancelled assignments cannot disclose student names via a direct roster URL.
+function canReadSessionRoster(viewer, session, now = new Date()) {
+  if (!validSession(session) || !validInstant(now)) return false
+  if (viewer?.isAdmin) return true
+  if (!isActualTeacher(viewer, session)) return false
+  if (session.status === STATUS.COMPLETED) return now >= session.endAt
+  return session.status === STATUS.SCHEDULED && now.getTime() >= session.startAt.getTime() - STUDENT_ACCESS_LEAD_MS
 }
 
 function attendancePermissions(viewer, session, courseActive, now = new Date()) {
@@ -40,4 +52,4 @@ function canCompleteScheduledSession(session, now = new Date()) {
     now.getTime() >= session.endAt.getTime() + ATTENDANCE_MARGIN_MS
 }
 
-module.exports = { ATTENDANCE_MARGIN_MS, canCompleteScheduledSession, validSession, isActualTeacher, hasSessionPersonalAccess, attendancePermissions, canEditScheduledSession }
+module.exports = { ATTENDANCE_MARGIN_MS, STUDENT_ACCESS_LEAD_MS, canReadSessionRoster, canCompleteScheduledSession, validSession, isActualTeacher, hasSessionPersonalAccess, attendancePermissions, canEditScheduledSession }

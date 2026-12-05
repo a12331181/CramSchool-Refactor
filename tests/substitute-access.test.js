@@ -9,10 +9,12 @@ const startAt = new Date('2026-12-01T08:00:00Z'), endAt = new Date('2026-12-01T0
 const formal = { id: 8, CourseId: 3, TeacherId: 7, status: 'scheduled', startAt, endAt, version: 0 }
 const minute = 60000
 const shift = (date, minutes, extra = 0) => new Date(date.getTime() + minutes * minute + extra)
-test('substitute personal scope ends exactly at end; cancelled, reassigned or completed sessions grant no personal access', () => {
+test('substitute personal scope starts 24h before and ends at end plus 30m; cancelled, reassigned or completed sessions grant no personal access', () => {
   assert.equal(hasSessionPersonalAccess(actual, formal, shift(startAt, -1440)), true)
   assert.equal(hasSessionPersonalAccess(owner, formal, startAt), false)
-  assert.equal(hasSessionPersonalAccess(actual, formal, endAt), false)
+  assert.equal(hasSessionPersonalAccess(actual, formal, shift(endAt,30)), false)
+  assert.equal(hasSessionPersonalAccess(actual, formal, shift(startAt,-1440,-1)), false)
+  assert.equal(hasSessionPersonalAccess(actual, formal, endAt), true)
   for (const edit of [{ TeacherId: 6 }, { status: 'cancelled' }, { status: 'completed' }, { startAt: null }]) assert.equal(hasSessionPersonalAccess(actual, { ...formal, ...edit }, startAt), false)
 })
 test('attendance window inclusive edges, no owner override, after window teacher read-only', () => {
@@ -44,7 +46,7 @@ test('resource scope rechecks actual session status, teacher and exact enrollmen
       { CourseId: 3, StudentId: 3, startsOn: '2026-12-01', startsAt: shift(startAt, 10), endsOn: null, status: 'active' }
     ] }, MakeupLesson: { findAll: async () => [] }, Student: { findAll: async q => q.where.id.map(id => ({ id })) } })
   assert.deepEqual(studentIds(await scope(viewer, shift(startAt, -30))), [2])
-  assert.deepEqual(studentIds(await scope(viewer, endAt)), [])
+  assert.deepEqual(studentIds(await scope(viewer, shift(endAt,30))), [])
   session.TeacherId = 6; assert.deepEqual(studentIds(await scope(viewer, startAt)), [])
   session.TeacherId = 7; session.status = 'cancelled'; assert.deepEqual(studentIds(await scope(viewer, startAt)), [])
 })
@@ -60,7 +62,7 @@ function load(name, models, deps = {}) {
 }
 function attendanceFixture({ isAdmin = false, teacherId = 7, active = true, version = 3, phase = 'current', status = 'scheduled', courseActive = true, lateJoin = false, compensation = {}, existing = false, standalone=false, grant=false } = {}) {
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }, now = new Date()
-  const begin = shift(now, phase === 'late' ? -180 : -15), end = shift(begin, 60)
+  const begin = shift(now, phase === 'early' ? 1500 : phase === 'late' ? -180 : -15), end = shift(begin, 60)
   const session = { ...formal, startAt: begin, endAt: end, status, Course: { id: 3, isActive: courseActive }, Teacher: { UserId: 5 } }
   if(standalone)session.sessionKind='standalone_makeup'
   const period = { id: 12, CourseId: 3, StudentId: 2, startsOn: getTaipeiDate(shift(begin, lateJoin ? 1 : -10)), startsAt: shift(begin, lateJoin ? 1 : -10), endsOn: null, status: 'active' }
@@ -211,7 +213,7 @@ test('single-session grant provides substitute personal access only during the a
     Calendar:{findAll:async()=>[session]},Enrollment:{findAll:async()=>[enrollment]},SessionEnrollmentGrant:{findAll:async()=>[grant]},
     MakeupLesson:{findAll:async()=>[]},Student:{findAll:async q=>q.where.id.map(id=>({id}))}})
   assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[3])
-  assert.deepEqual(studentIds(await scope(viewer,endAt)),[])
+  assert.deepEqual(studentIds(await scope(viewer,shift(endAt,30))),[])
   session.version=1;assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[])
   session.version=0;session.TeacherId=6;assert.deepEqual(studentIds(await scope(viewer,shift(startAt,15))),[])
 })
@@ -223,3 +225,9 @@ test('actual teacher may record a granted session using the real enrollment id',
 })
 
 test('cancellation cannot destroy linked diary history',async()=>{const current={...formal,update:async()=>assert.fail('must not cancel')};const f=scheduleFixture({current,diaryCount:1});assert.equal((await f.service.cancelCourseSession(3,8,{actorId:5,actorSessionVersion:3})).code,'CALENDAR_HAS_DIARY')})
+
+test('direct attendance roster cannot disclose names before the 24-hour window or after cancellation', async()=>{
+  assert.equal(await attendanceFixture({phase:'early'}).roster(),null)
+  assert.equal(await attendanceFixture({status:'cancelled'}).roster(),null)
+  const historical=await attendanceFixture({phase:'late'}).roster(); assert.ok(historical); assert.equal(historical.canCreate,false); assert.equal(historical.canUpdate,false)
+})

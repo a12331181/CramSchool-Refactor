@@ -15,13 +15,14 @@ const studentController = {
   getStudentDetailsPage: async (req, res) => {
     const studentId = readPositiveId(req.params.studentId)
     if (!Number.isSafeInteger(studentId)) return sendPageError(res, 404)
-    const result = await studentService.getStudentDetails(studentId, await resourceScope(req.user))
+    const scope = await resourceScope(req.user)
+    const result = await studentService.getStudentDetails(studentId, scope)
 
     if (!result) {
       return sendPageError(res, 404)
     }
 
-    return res.render('students/detail', { ...result, restrictedProfile: !req.user.isAdmin, directoryQuery: studentDirectoryQuery(req.query) })
+    return res.render('students/detail', { ...result, restrictedProfile: !scope.admin, directoryQuery: studentDirectoryQuery(req.query) })
   },
 
   getStudentAttendanceHistoryPage: async (req, res) => {

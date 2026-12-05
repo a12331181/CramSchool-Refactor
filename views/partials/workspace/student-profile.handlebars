@@ -8,10 +8,10 @@
     <table class="table ws-facts-table" aria-label="基本資料"><tbody>
 {{#unless @root.restrictedProfile}}      <tr><th scope="row">性別</th><td>{{#if student.sex}}{{student.sex}}{{else}}—{{/if}}</td></tr>{{/unless}}
 {{#unless @root.restrictedProfile}}      <tr><th scope="row">生日</th><td>{{#if student.birth}}{{student.birth}}{{else}}—{{/if}}</td></tr>{{/unless}}
-      <tr><th scope="row">學校</th><td>{{#if student.school}}{{student.school}}{{else}}—{{/if}}</td></tr>
-      <tr><th scope="row">年級</th><td>{{#if student.grade}}{{student.grade}}{{else}}—{{/if}}</td></tr>
-      <tr><th scope="row">聯絡電話</th><td>{{#if student.tel}}{{student.tel}}{{else}}—{{/if}}</td></tr>
-{{#unless @root.restrictedProfile}}      <tr><th scope="row">地址</th><td>{{#if student.address}}{{student.address}}{{else}}—{{/if}}</td></tr>{{/unless}}
+{{#if @root.ownerProfile}}      <tr><th scope="row">學校</th><td>{{#if student.school}}{{student.school}}{{else}}—{{/if}}</td></tr>
+{{/if}}      <tr><th scope="row">年級</th><td>{{#if student.grade}}{{student.grade}}{{else}}—{{/if}}</td></tr>
+{{#if @root.ownerProfile}}      <tr><th scope="row">聯絡電話</th><td>{{#if student.tel}}{{student.tel}}{{else}}—{{/if}}</td></tr>
+{{/if}}{{#unless @root.restrictedProfile}}      <tr><th scope="row">地址</th><td>{{#if student.address}}{{student.address}}{{else}}—{{/if}}</td></tr>{{/unless}}
     </tbody></table>
   </div>
 </section>

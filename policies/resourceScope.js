@@ -4,7 +4,7 @@ const { isEffectiveAdmin, isEnabled } = require('../utils/accountLifecycle')
 const { loadSessionGrantRows, mergeSessionGrants } = require('../services/sessionEnrollmentGrantRules')
 const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('../services/courseSessionEnrollmentRules')
 const { isMakeupSource } = require('../services/makeupEligibility')
-const { hasSessionPersonalAccess } = require('./sessionAccess')
+const { hasSessionPersonalAccess, ATTENDANCE_MARGIN_MS, STUDENT_ACCESS_LEAD_MS } = require('./sessionAccess')
 
 function eligiblePairs(rows, day) {
   const groups = new Map()
@@ -18,7 +18,7 @@ function eligiblePairs(rows, day) {
 
 function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, Student }) {
   return async function resourceScope(viewer, now = new Date()) {
-    const scope = { admin: isEffectiveAdmin(viewer), teacherId: null, ownedCourseIds: [], pairs: [], substituteCourseIds: [] }
+    const scope = { admin: isEffectiveAdmin(viewer), teacherId: null, ownedCourseIds: [], activeOwnedCourseIds: [], pairs: [], substituteCourseIds: [] }
     if (scope.admin || !isEnabled(viewer) || !Number.isSafeInteger(viewer.id) || viewer.id < 1) return scope
     const teachers = await Teacher.findAll({ attributes: ['id'], where: { UserId: viewer.id }, raw: true, limit: 2 })
     if (teachers.length !== 1) return scope
@@ -26,28 +26,29 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Sessio
     const [owned, sessions] = await Promise.all([
       Course.findAll({ attributes: ['id', 'isActive'], where: { TeacherId: scope.teacherId }, raw: true }),
       Calendar.findAll({ attributes: ['id', 'CourseId', 'TeacherId', 'startAt', 'endAt', 'status', 'sessionKind', 'version'], where: {
-        TeacherId: scope.teacherId, status: 'scheduled', startAt: { [Op.ne]: null }, endAt: { [Op.gt]: now }
+        TeacherId: scope.teacherId, status: 'scheduled', startAt: { [Op.ne]: null, [Op.lte]: new Date(now.getTime() + STUDENT_ACCESS_LEAD_MS) }, endAt: { [Op.gt]: new Date(now.getTime() - ATTENDANCE_MARGIN_MS) }
       }, include: [{ model: Course, attributes: [], required: true, where: { isActive: true } }], raw: true })
     ])
     scope.ownedCourseIds = owned.map(c => c.id)
     const active = owned.filter(c => c.isActive === true || c.isActive === 1).map(c => c.id)
+    scope.activeOwnedCourseIds = active
     const valid = sessions.filter(s => hasSessionPersonalAccess(scope, s, now))
     scope.substituteCourseIds = [...new Set(valid.filter(s=>!isStandaloneMakeup(s)).map(s => s.CourseId))]
     const courseIds = [...new Set([...active, ...scope.substituteCourseIds])]
     const rows = courseIds.length ? await Enrollment.findAll({ attributes: ['id', 'CourseId', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS], where: { CourseId: courseIds }, raw: true }) : []
-    const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), now).filter(r => r.status === 'active')
+    const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), now).filter(r => r.status === 'active').map(r => ({ ...r, access: 'owner' }))
     const formalSessions = valid.filter(s => !isStandaloneMakeup(s))
     const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,formalSessions.map(s=>s.id))
     for (const session of formalSessions) {
       const scopedRows = mergeSessionGrants(rows.filter(r => r.CourseId === session.CourseId), grants, session)
       const eligible = eligiblePairs(scopedRows, session.startAt)
-      // 原任教師的日常資格維持原規則；單堂授權只在實際指派尚有效時額外取得。
-      pairs.push(...eligible.filter(r => !active.includes(session.CourseId) || r.sessionGrantId))
+      // 記錄場次來源；不得把單堂授權提升為負責教師的個資權限。
+      pairs.push(...eligible.map(r => ({ ...r, access: 'session', calendarId: session.id })))
     }
     if (valid.length) {
       const byId = new Map(valid.map(s => [s.id, s]))
       const makeups = await MakeupLesson.findAll({ attributes: ['TargetCalendarId', 'unexcusedApproved'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['StudentId', 'status'], where: { status: ['excused', 'absent'] }, required: true }], raw: true, nest: true })
-      for (const row of makeups) if (row.Attend?.StudentId && isMakeupSource(row) && byId.has(row.TargetCalendarId)) pairs.push({ CourseId: byId.get(row.TargetCalendarId).CourseId, StudentId: row.Attend.StudentId })
+      for (const row of makeups) if (row.Attend?.StudentId && isMakeupSource(row) && byId.has(row.TargetCalendarId)) pairs.push({ CourseId: byId.get(row.TargetCalendarId).CourseId, StudentId: row.Attend.StudentId, access: 'session', calendarId: row.TargetCalendarId })
     }
     const ids = [...new Set(pairs.map(p => p.StudentId))]
     const activeStudents = ids.length ? await Student.findAll({ attributes: ['id'], where: { id: ids, status: 1 }, raw: true }) : []
