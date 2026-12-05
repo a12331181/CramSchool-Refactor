@@ -38,6 +38,9 @@ module.exports = (sequelize, DataTypes) => {
     address: DataTypes.STRING,
     image: DataTypes.STRING,
     status: DataTypes.INTEGER,
+    teachingNote: DataTypes.TEXT,
+    administrativeNote: DataTypes.TEXT,
+    version: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
   }, {
     sequelize,
     modelName: 'Student',
