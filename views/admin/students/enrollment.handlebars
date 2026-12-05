@@ -22,7 +22,9 @@
             {{#unless this.isActive}}（已關閉）{{/unless}}
           </td>
           <td class="ws-cell-actions" data-label="選課操作">
-            {{#if this.isEnrolled }}
+            {{#if this.requiresReview}}
+              <span>選課期間待核對，暫停異動。</span>
+            {{else if this.isEnrolled }}
               <span>生效：{{this.effectiveStart}}</span>
               <form action="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls?_method=DELETE"}}" method="POST" class="ws-inline">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
@@ -42,5 +44,8 @@
       </tbody>
     </table>
 </div>
+<details><summary>歷史修課紀錄</summary>
+{{#each history}}<p>{{courseName}}：{{effectiveStart}} 至 {{effectiveEnd}}</p>{{else}}<p>尚無歷史修課。</p>{{/each}}
+</details>
 <a href="{{navBack @root "/admin/students"}}">回到後台學生列表</a>
 </div>

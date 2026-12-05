@@ -2,6 +2,7 @@ const { isStandaloneMakeup } = require('../utils/sessionKind')
 // 由伺服器認證身分建立查閱範圍；缺少教師關聯時不授權任何學生。
 const { isEffectiveAdmin, isEnabled } = require('../utils/accountLifecycle')
 const { loadSessionGrantRows, mergeSessionGrants } = require('../services/sessionEnrollmentGrantRules')
+const { currentMemberships } = require('../services/currentEnrollmentRules')
 const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS } = require('../services/courseSessionEnrollmentRules')
 const { isMakeupSource } = require('../services/makeupEligibility')
 const { hasSessionPersonalAccess, ATTENDANCE_MARGIN_MS, STUDENT_ACCESS_LEAD_MS } = require('./sessionAccess')
@@ -36,7 +37,7 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Sessio
     scope.substituteCourseIds = [...new Set(valid.filter(s=>!isStandaloneMakeup(s)).map(s => s.CourseId))]
     const courseIds = [...new Set([...active, ...scope.substituteCourseIds])]
     const rows = courseIds.length ? await Enrollment.findAll({ attributes: ['id', 'CourseId', 'StudentId', ...ENROLLMENT_PERIOD_FIELDS], where: { CourseId: courseIds }, raw: true }) : []
-    const pairs = eligiblePairs(rows.filter(r => active.includes(r.CourseId)), now).filter(r => r.status === 'active').map(r => ({ ...r, access: 'owner' }))
+    const pairs = currentMemberships(rows.filter(r => active.includes(r.CourseId)), now).map(r => ({ ...r, access: 'owner' }))
     const formalSessions = valid.filter(s => !isStandaloneMakeup(s))
     const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,formalSessions.map(s=>s.id))
     for (const session of formalSessions) {

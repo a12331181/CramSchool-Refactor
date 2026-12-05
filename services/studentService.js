@@ -16,6 +16,7 @@ const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
 const { getTaipeiDate } = require('../utils/date')
+const { currentMemberships } = require('./currentEnrollmentRules')
 const { studentAccess, studentFields, projectStudent } = require('../policies/studentAccess')
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { lockStudentActor, canWriteTeachingNote } = require('./studentWriteAccess')
@@ -48,7 +49,10 @@ async function getStudentDetails(studentId, scope) {
     return null
   }
 
-  const { EnrolledCourses: enrolledCourses, ...studentData } = student.toJSON()
+  const { EnrolledCourses: candidates, ...studentData } = student.toJSON()
+  const periods = candidates.length ? await Enrollment.findAll({ where: { StudentId: studentId, CourseId: candidates.map(c => c.id) }, raw: true }) : []
+  const currentIds = new Set(currentMemberships(periods).map(row => row.CourseId))
+  const enrolledCourses = candidates.filter(c => currentIds.has(c.id))
   if (!scope.admin && typeof studentData.image === 'string' && !studentData.image.startsWith('/upload/')) studentData.image = null
   return { student: projectStudent(studentData, access), enrolledCourses, ownerProfile: access === 'owner' || access === 'admin' }
 }
@@ -76,14 +80,10 @@ async function getStudentsPage({ page, courseId, pageSize, query: search, scope 
   }
 
   if (courseId !== undefined && scope.admin) {
-    query.include = [{
-      model: Course,
-      as: 'EnrolledCourses',
-      attributes: [],
-      through: { attributes: [] },
-      where: { id: courseId },
-      required: true
-    }]
+    const course = await Course.findByPk(courseId, { attributes: ['id', 'isActive'], raw: true })
+    const periods = course?.isActive ? await Enrollment.findAll({ where: { CourseId: courseId }, raw: true }) : []
+    query.where.id = currentMemberships(periods).map(row => row.StudentId)
+    query.where.status = STUDENT_STATUS.ACTIVE
   }
 
   const [result, courses] = await Promise.all([
@@ -117,14 +117,10 @@ async function getAdminStudentsPage({ page, pageSize, courseId, query: search })
   }
 
   if (courseId !== undefined) {
-    query.include = [{
-      model: Course,
-      as: 'EnrolledCourses',
-      attributes: [],
-      through: { attributes: [] },
-      where: { id: courseId },
-      required: true
-    }]
+    const course = await Course.findByPk(courseId, { attributes: ['id', 'isActive'], raw: true })
+    const periods = course?.isActive ? await Enrollment.findAll({ where: { CourseId: courseId }, raw: true }) : []
+    query.where.id = currentMemberships(periods).map(row => row.StudentId)
+    query.where.status = STUDENT_STATUS.ACTIVE
   }
 
   const [result, courses] = await Promise.all([

@@ -87,4 +87,4 @@ function getMonthEnrollmentState(row, range) {
 }
 
 module.exports = { ENROLLMENT_PERIOD_FIELDS, getCandidateEnrollmentWhere, candidateEnrollments, getSessionEnrollmentState,
-  isConfirmedSessionEnrollment, getConfirmedSessionEnrollment, getMonthEnrollmentState, validInstant, assertEnrollmentUtc }
+  isConfirmedSessionEnrollment, getConfirmedSessionEnrollment, getMonthEnrollmentState, validInstant, assertEnrollmentUtc, enrollmentPeriod }

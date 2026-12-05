@@ -69,7 +69,7 @@ test('selection and withdrawal persist precise instant under schedule lock', asy
   const service = load('enrollmentService', {
     sequelize: { options: { timezone: '+00:00' }, transaction: fn => fn(tx), query: async (sql, opts) => { assert.equal(opts.transaction, tx); calls.push('lock'); return [[{ id: 1 }]] } },
     Student: { findByPk: async () => ({ status: 1 }) }, Course: { findByPk: async () => ({ isActive: true }) },
-    Enrollment: { findOne: async q => q.where.id ? membership : null,
+    Enrollment: { findAll: async () => membership ? [membership] : [], findOne: async q => q.where.id ? membership : null,
       create: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push('create'); membership = { ...v, update: async (u, o) => { assert.equal(o.transaction, tx); calls.push('end'); Object.assign(membership, u) } } } }
   })
   assert.equal((await service.addEnrollment({ studentId: 1, courseId: 2 })).created, true)

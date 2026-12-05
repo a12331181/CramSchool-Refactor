@@ -9,6 +9,7 @@ const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { currentMembership, currentMemberships } = require('./currentEnrollmentRules')
 const { assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 
 async function addEnrollment({ studentId, courseId }) {
@@ -44,44 +45,13 @@ async function addEnrollment({ studentId, courseId }) {
       }
     }
 
-    const currentEnrollment = await Enrollment.findOne({
-      where: {
-        StudentId: studentId,
-        CourseId: courseId,
-        status: ENROLLMENT_STATUS.ACTIVE
-      },
-      transaction
-    })
-
-    if (currentEnrollment) {
-      return { allowed: true, created: false }
-    }
-
     const startsAt = new Date()
     const startsOn = getTaipeiDate(startsAt)
-
-    // 新期間從實際操作時間開始；舊日期制結束日仍沿用原有不含當日規則。
-    const historyNeedsReview = await Enrollment.findOne({
-      attributes: ['id'],
-      where: {
-        StudentId: studentId,
-        CourseId: courseId,
-        status: ENROLLMENT_STATUS.ENDED,
-        [Op.or]: [
-          { endsOn: null },
-          { endsOn: { [Op.gt]: startsOn } },
-          { endsAt: { [Op.gt]: startsAt } }
-        ]
-      },
-      transaction
-    })
-
-    if (historyNeedsReview) {
-      return {
-        allowed: false,
-        created: false,
-        reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW'
-      }
+    const rows = await Enrollment.findAll({ where: { StudentId: studentId, CourseId: courseId }, raw: true, transaction })
+    const membership = currentMembership(rows, startsAt)
+    if (membership.state === 'active') return { allowed: true, created: false }
+    if (membership.state === 'review' || rows.some(row => row.endsAt > startsAt || row.endsOn > startsOn)) {
+      return { allowed: false, created: false, reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW' }
     }
 
     await Enrollment.create({
@@ -155,40 +125,36 @@ async function removeEnrollment({ studentId, courseId, enrollmentId }) {
 
 async function getEnrollmentPage(studentId) {
   const student = await Student.findByPk(studentId, {
-    attributes: ['id', 'studentNo', 'name', 'status'],
-    include: [{
-      model: Course,
-      as: 'EnrolledCourses',
-      attributes: ['id'],
-      through: {
-        attributes: ['id', 'startsOn', 'startsAt'],
-        where: { status: ENROLLMENT_STATUS.ACTIVE }
-      }
-    }]
+    attributes: ['id', 'studentNo', 'name', 'status']
   })
 
   if (!student || Number(student.status) !== STUDENT_STATUS.ACTIVE) {
     return null
   }
 
-  const memberships = new Map(student.EnrolledCourses.map(course => [course.id, course.Enrollment]))
+  const rows = await Enrollment.findAll({ where: { StudentId: studentId }, raw: true, order: [['id', 'ASC']] })
+  const now = new Date()
+  const memberships = new Map(currentMemberships(rows, now).map(row => [row.CourseId, row]))
+  const reviewIds = new Set(rows.map(row => row.CourseId).filter(id => currentMembership(rows.filter(row => row.CourseId === id), now).state === 'review'))
 
   const courses = await Course.findAll({
     where: {
       [Op.or]: [
         { isActive: true },
-        { id: { [Op.in]: [...memberships.keys()] } }
+        { id: { [Op.in]: [...new Set(rows.map(row => row.CourseId))] } }
       ]
     },
-    attributes: ['id', 'courseNo', 'name', 'isActive'],
+    attributes: ['id', 'courseNo', 'name', 'isActive', 'type', 'price'],
     order: [['id', 'ASC']],
     raw: true
   })
 
   return {
     student: { id: student.id, name: student.name, studentNo: student.studentNo },
-    courses: courses.map(course => ({
+    history: rows.filter(row => row.status === ENROLLMENT_STATUS.ENDED).map(row => ({ ...row, courseName: courses.find(c => c.id === row.CourseId)?.name || `課程 #${row.CourseId}`, effectiveStart: formatTaipeiDateTime(row.startsAt) || row.startsOn || "待核對", effectiveEnd: formatTaipeiDateTime(row.endsAt) || row.endsOn || "待核對" })),
+    courses: courses.filter(course => course.isActive || memberships.has(course.id) || reviewIds.has(course.id)).map(course => ({
       ...course,
+      requiresReview: reviewIds.has(course.id),
       isEnrolled: memberships.has(course.id),
       enrollmentId: memberships.get(course.id)?.id ?? null,
       effectiveStart: formatTaipeiDateTime(memberships.get(course.id)?.startsAt) || (memberships.get(course.id)?.startsOn ? `${memberships.get(course.id).startsOn}（舊日期制）` : '時間待核對')

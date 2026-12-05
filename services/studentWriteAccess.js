@@ -1,5 +1,5 @@
 const { isEnabled, isEffectiveAdmin, validSessionIdentity, matchesSessionIdentity } = require('../utils/accountLifecycle')
-const { eligiblePairs } = require('../policies/resourceScope')
+const { currentMemberships } = require('./currentEnrollmentRules')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 async function lockStudentActor(User, transaction, { actorId, actorSessionVersion } = {}) {
@@ -19,6 +19,6 @@ async function canWriteTeachingNote({ Teacher, Course, Enrollment }, actor, stud
   if (!courses.length) return false
   const ids = courses.map(course => course.id)
   const periods = await Enrollment.findAll({ ...locked, where: { StudentId: student.id, CourseId: ids } })
-  return eligiblePairs(periods.filter(row => row.StudentId === student.id && ids.includes(row.CourseId)), now).some(row => row.status === 'active')
+  return currentMemberships(periods.filter(row => row.StudentId === student.id && ids.includes(row.CourseId)), now).some(row => row.status === 'active')
 }
 module.exports = { lockStudentActor, canWriteTeachingNote }
