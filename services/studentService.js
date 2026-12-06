@@ -11,11 +11,10 @@ const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
-const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS, assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
+const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS, enrollmentPeriod } = require('./courseSessionEnrollmentRules')
 const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
-const { getTaipeiDate } = require('../utils/date')
 const { currentMemberships } = require('./currentEnrollmentRules')
 const { studentAccess, studentFields, projectStudent } = require('../policies/studentAccess')
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
@@ -162,12 +161,7 @@ async function getAdminStudentDetails(studentId) {
 }
 
 async function updateStudent(studentId, studentData, identity) {
-  if (!Object.values(STUDENT_STATUS).includes(studentData.status)) {
-    return {
-      updated: false,
-      reason: 'INVALID_STATUS'
-    }
-  }
+  if (Object.hasOwn(studentData, 'status')) return { updated: false, reason: 'LIFECYCLE_REQUIRED' }
 
   if (!Number.isInteger(studentData.version) || studentData.version < 0 || studentData.version >= MAX_VERSION) {
     return { updated: false, reason: 'INVALID_VERSION' }
@@ -190,11 +184,10 @@ async function updateStudent(studentId, studentData, identity) {
     }
 
     if (student.version !== studentData.version) return { updated: false, reason: 'STALE_VERSION' }
-    // Legacy left-student form disables sex/grade. Preserve omitted fields until STU-13 replaces lifecycle form.
-    const profile = normalizeStudentProfile(studentData, { partial: student.status === STUDENT_STATUS.LEFT })
+    const profile = normalizeStudentProfile(studentData)
     if (profile.invalid.length) return { updated: false, reason: 'INVALID_PROFILE', fields: profile.invalid }
 
-    const updates = { ...profile.values, status: studentData.status }
+    const updates = { ...profile.values }
     if (studentData.image !== undefined) updates.image = studentData.image
     for (const key of ['teachingNote', 'administrativeNote']) {
       const note = normalizeStudentNote(studentData[key])
@@ -204,56 +197,48 @@ async function updateStudent(studentId, studentData, identity) {
     const changed = Object.entries(updates).some(([key,value]) => student[key] !== value)
     if (!changed) return { updated: true, status: student.status, changed: false }
     const reason = readReason(studentData.reason)
-    const stateChanged = student.status !== studentData.status
-    if ((stateChanged || student.status === STUDENT_STATUS.LEFT) && !reason) return { updated: false, reason: 'REASON_REQUIRED' }
+    if (student.status === STUDENT_STATUS.LEFT && !reason) return { updated: false, reason: 'REASON_REQUIRED' }
     updates.version = student.version + 1
     const audit = studentAuditDiff(student, updates)
-    const departing = stateChanged && studentData.status === STUDENT_STATUS.LEFT
-    const endsAt = new Date()
-    const endsOn = getTaipeiDate(endsAt)
-
-    if (departing) {
-      assertEnrollmentUtc(sequelize)
-      const futureEnrollment = await Enrollment.findOne({
-        attributes: ['id'],
-        where: {
-          StudentId: studentId,
-          status: ENROLLMENT_STATUS.ACTIVE,
-          [Op.or]: [{ startsOn: { [Op.gt]: endsOn } }, { startsAt: { [Op.gt]: endsAt } }]
-        },
-        transaction
-      })
-
-      if (futureEnrollment) {
-        return { updated: false, reason: 'FUTURE_ENROLLMENT' }
-      }
-    }
-
     if (updates.image !== undefined && updates.image !== student.image) previousImage = student.image
     await student.update(updates, {
       transaction
     })
 
-    if (departing) {
-      await Enrollment.update({
-        endsOn,
-        endsAt,
-        status: ENROLLMENT_STATUS.ENDED
-      }, {
-        where: {
-          StudentId: studentId,
-          status: ENROLLMENT_STATUS.ACTIVE
-        },
-        transaction
-      })
-    }
-
     await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: studentId,
-      action: stateChanged ? (departing ? 'legacy_departure' : 'legacy_reentry') : 'update', ...audit, reason }, { transaction })
-    return { updated: true, status: studentData.status, changed: true }
+      action: 'update', ...audit, reason }, { transaction })
+    return { updated: true, status: student.status, changed: true }
   })
   if (result.updated) await discardUnusedProfileImage(previousImage)
   return result
+}
+
+// Re-entry changes only the existing student's status. Never restore old enrollments.
+async function reactivateStudent(studentId, { version, reason: rawReason, confirm } = {}, identity) {
+  const reason = readReason(rawReason)
+  if (!reason || confirm !== true) return { updated: false, reason: 'CONFIRMATION_REQUIRED' }
+  if (!Number.isInteger(version) || version < 0 || version >= MAX_VERSION) return { updated: false, reason: 'INVALID_VERSION' }
+  return sequelize.transaction(async transaction => {
+    await lockScheduleWrites(sequelize, transaction)
+    const actor = await lockStudentActor(User, transaction, identity)
+    if (!isEffectiveAdmin(actor)) return { updated: false, reason: 'FORBIDDEN' }
+    const lock = { transaction, lock: transaction.LOCK.UPDATE }
+    const student = await Student.findByPk(studentId, lock)
+    if (!student) return { updated: false, reason: 'STUDENT_NOT_FOUND' }
+    if (student.version !== version) return { updated: false, reason: 'STALE_VERSION' }
+    if (student.status !== STUDENT_STATUS.LEFT) return { updated: false, reason: 'INVALID_STATUS' }
+    const periods = await Enrollment.findAll({ ...lock, raw: true, where: { StudentId: studentId } })
+    const now = new Date()
+    if (periods.some(row => {
+      const period = enrollmentPeriod(row)
+      return row.status !== ENROLLMENT_STATUS.ENDED || period.invalid || period.end.at > now
+    })) return { updated: false, reason: 'ENROLLMENT_REVIEW' }
+    const changes = { status: STUDENT_STATUS.ACTIVE, version: student.version + 1 }
+    const audit = studentAuditDiff(student, changes)
+    await student.update(changes, { transaction })
+    await AuditLog.create({ actorId: actor.id, entityType: 'Student', entityId: studentId, action: 'reentry', ...audit, reason }, { transaction })
+    return { updated: true }
+  })
 }
 
 async function createStudent(studentData, identity) {
@@ -452,6 +437,7 @@ module.exports = {
   getAdminStudentsPage,
   getAdminStudentDetails,
   updateStudent,
+  reactivateStudent,
   updateTeachingNote,
   createStudent,
   deleteStudent,

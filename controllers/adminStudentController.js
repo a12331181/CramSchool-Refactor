@@ -4,7 +4,7 @@ const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 const STUDENT_STATUS = require('../constants/studentStatus')
 const { resourceScope } = require('../policies/resourceScope')
 const responses = require('../constants/messages/adminStudent')
-const { SEX_OPTIONS, STUDENT_STATUS_OPTIONS } = require('../constants/profileOptions')
+const { SEX_OPTIONS } = require('../constants/profileOptions')
 
 const { STUDENT_GRADE_OPTIONS, readStudentVersion } = require('../services/studentProfileRules')
 const { discardUnusedProfileImage } = require('../services/profileImageService')
@@ -33,7 +33,7 @@ const adminStudentController = {
     return res.redirect(navigationUrl(res.locals.workspaceNav,'/admin/students/promotion'))
   },
   getCreateStudentPage: (req, res) => {
-    return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
+    return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS })
   },
 
   createStudent: async (req, res) => {
@@ -138,7 +138,7 @@ const adminStudentController = {
     }
 
     const grade = STUDENT_GRADE_OPTIONS.find(option => option.value === student.grade || option.label === student.grade)
-    return res.render('admin/students/form', { student: { ...student, grade: grade?.value ?? '' }, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS, statusList: STUDENT_STATUS_OPTIONS })
+    return res.render('admin/students/form', { student: { ...student, grade: grade?.value ?? '' }, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS })
   },
 
   updateStudent: async (req, res) => {
@@ -154,7 +154,7 @@ const adminStudentController = {
 
       const body = req.body ?? {}
       const version = readStudentVersion(body.version)
-      if (Object.hasOwn(body, 'studentNo') || !Number.isInteger(version) || !['1','2'].includes(body.status)) {
+      if (Object.hasOwn(body, 'studentNo') || !Number.isInteger(version) || Object.hasOwn(body, 'status')) {
         return sendPageError(res, 400, '學生資料版本或狀態不正確，請重新開啟表單。')
       }
 
@@ -175,8 +175,7 @@ const adminStudentController = {
         grade: body.grade,
         tel: body.tel,
         address: body.address,
-        status: Number(body.status),
-        version,
+          version,
         teachingNote: body.teachingNote,
         administrativeNote: body.administrativeNote,
         reason: body.reason,
@@ -185,17 +184,10 @@ const adminStudentController = {
 
       if (!result.updated) {
         if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
-        if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '學籍異動或更正離校學生資料須填寫原因。')
+        if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '更正離校學生資料須填寫原因。')
         if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已由其他操作更新，請重新開啟表單確認。')
         if (result.reason === 'INVALID_PROFILE' || result.reason === 'INVALID_VERSION') return sendPageError(res, 400, '學生基本資料或版本不正確。')
-        if (result.reason === 'INVALID_STATUS') {
-          return sendPageError(res, 400, responses.updateStudentInvalidStudentStatus)
-        }
-
-        if (result.reason === 'FUTURE_ENROLLMENT') {
-          req.flash('error_messages', responses.updateStudentUnavailableStudentEnrollment)
-          return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/edit`))
-        }
+        if (result.reason === 'LIFECYCLE_REQUIRED') return sendPageError(res, 400, '學籍異動請使用獨立操作。')
 
         req.flash('error_messages', responses.updateStudentNotFoundStudentProfile)
         return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
@@ -204,7 +196,7 @@ const adminStudentController = {
       updateCompleted = true
 
       req.flash('success_messages', responses.updateStudentSavedStudentProfile)
-      return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
+      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}`))
     } finally {
       if (uploadedImage && !updateCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)
@@ -216,6 +208,35 @@ const adminStudentController = {
         )
       }
     }
+  },
+
+  getReactivateStudentPage: async (req, res) => {
+    const id = Number(req.params.studentId)
+    if (!Number.isSafeInteger(id) || id < 1) return sendPageError(res, 400)
+    const student = await studentService.getAdminStudentDetails(id)
+    if (!student) return sendPageError(res, 404)
+    if (student.status !== STUDENT_STATUS.LEFT) return sendPageError(res, 409, '此學生目前不是離校狀態。')
+    return res.render('admin/students/reactivate', { student })
+  },
+  reactivateStudent: async (req, res) => {
+    const id = Number(req.params.studentId)
+    if (!Number.isSafeInteger(id) || id < 1) return sendPageError(res, 400)
+    const body = req.body ?? {}
+    const result = await studentService.reactivateStudent(id, { version: readStudentVersion(body.version), reason: body.reason, confirm: body.confirm === '1' }, actorIdentity(req))
+    if (result.updated) {
+      req.flash('success_messages', '已重新入校，原修課及帳務歷史保留，未自動恢復選課。')
+      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${id}`))
+    }
+    if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
+    if (result.reason === 'STUDENT_NOT_FOUND') return sendPageError(res, 404)
+    const student = await studentService.getAdminStudentDetails(id)
+    if (!student) return sendPageError(res, 404)
+    if (student.status !== STUDENT_STATUS.LEFT) return sendPageError(res, 409, '此學生的學籍已變更。')
+    const conflict = ['STALE_VERSION', 'ENROLLMENT_REVIEW', 'INVALID_STATUS'].includes(result.reason)
+    return res.status(conflict ? 409 : 400).render('admin/students/reactivate', {
+      student, reason: typeof body.reason === 'string' ? body.reason : '',
+      formError: result.reason === 'ENROLLMENT_REVIEW' ? '仍有未結束或異常選課期間，請先核對，不可自動恢復。' : conflict ? '資料已更新，請重新確認。' : '請填寫合法原因並確認重新入校。'
+    })
   },
 
   getDeleteStudentPage: async (req, res) => {

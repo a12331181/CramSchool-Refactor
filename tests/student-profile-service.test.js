@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const Module = require('node:module')
 const valid = { name:'王同學',sex:'男',birth:'2020-02-29',school:'尚未入學',grade:'一年級',tel:'0912345678',address:'示範地址' }
 const identity = {actorId:5,actorSessionVersion:3}
-function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[], blockedModel=null }={}) {
+function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[], blockedModel=null, reentryPeriods=null }={}) {
   const calls = []
   const tx = { LOCK:{UPDATE:'UPDATE'} }
   const student = { ...valid, id:1, studentNo:'S2026000001', status:studentStatus, version:4, image:null, teachingNote:null, administrativeNote:null, async update(values, options) { assert.equal(options.transaction,tx); calls.push(['update',values]); Object.assign(this,values) }, async destroy(options){assert.equal(options.transaction,tx);calls.push(['destroy'])} }
@@ -18,7 +18,7 @@ function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, st
   const Teacher={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return[{id:7}]}}
   const Course={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);assert.deepEqual(q.where,{TeacherId:7,isActive:true});return owner?[{id:9}]:[]}}
   const period={id:11,StudentId:1,CourseId:9,status:'active',startsOn:'2020-01-01',endsOn:null}
-  const Enrollment={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return ambiguous?[period,{...period,id:12}]:[period]},async findOne(){return hasHistory?{id:11}:null},async update(v,q){assert.equal(q.transaction,tx);calls.push(['end',v])}}
+  const Enrollment={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return reentryPeriods??(ambiguous?[period,{...period,id:12}]:[period])},async findOne(){return hasHistory?{id:11}:null},async update(v,q){assert.equal(q.transaction,tx);calls.push(['end',v])}}
   const file=require.resolve('../services/studentService'), original=Module._load
   const guard = model => ({findOne:async()=>blockedModel===model?{id:99}:null})
   const deps={
@@ -43,21 +43,21 @@ test('create rejects invalid profile before transaction and always sets active s
 })
 test('update compares version under row lock, rejects stale writes and increments only on change',async()=>{
  const {service,student,calls}=fixture()
- assert.equal((await service.updateStudent(1,{...valid,status:1,version:3},identity)).reason,'STALE_VERSION')
+ assert.equal((await service.updateStudent(1,{...valid,version:3},identity)).reason,'STALE_VERSION')
  assert.deepEqual(calls,[['transaction'],['lock'],['actor']]);assert.equal(student.version,4)
- assert.equal((await service.updateStudent(1,{...valid,status:1,version:4,tel:[]},identity)).reason,'INVALID_PROFILE')
- assert.equal((await service.updateStudent(1,{...valid,status:1,version:4},identity)).updated,true)
+ assert.equal((await service.updateStudent(1,{...valid,version:4,tel:[]},identity)).reason,'INVALID_PROFILE')
+ assert.equal((await service.updateStudent(1,{...valid,version:4},identity)).updated,true)
  assert.equal(student.version,4);assert.ok(!calls.some(c=>c[0]==='audit'))
- assert.equal((await service.updateStudent(1,{...valid,name:'王小明',status:1,version:4},identity)).updated,true)
+ assert.equal((await service.updateStudent(1,{...valid,name:'王小明',version:4},identity)).updated,true)
  assert.equal(student.version,5)
- assert.equal((await service.updateStudent(1,{...valid,status:1,version:4},identity)).reason,'STALE_VERSION')
+ assert.equal((await service.updateStudent(1,{...valid,version:4},identity)).reason,'STALE_VERSION')
  assert.equal(student.name,'王小明');assert.equal(calls.filter(c=>c[0]==='audit').length,1)
 })
 test('admin create/update/delete reject revoked, non-admin or absent actor identity',async()=>{
  for(const options of [{isAdmin:false},{isActive:false},{sessionVersion:4}]){
   const {service,calls}=fixture(options)
   assert.equal((await service.createStudent(valid,identity)).reason,'FORBIDDEN')
-  assert.equal((await service.updateStudent(1,{...valid,status:1,version:4},identity)).reason,'FORBIDDEN')
+  assert.equal((await service.updateStudent(1,{...valid,version:4},identity)).reason,'FORBIDDEN')
   assert.equal((await service.deleteStudent(1,identity,'誤建',4)).reason,'FORBIDDEN')
   assert.ok(!calls.some(c=>['create','update','destroy','audit'].includes(c[0])))
  }
@@ -79,13 +79,26 @@ test('notes reject invalid types and long text, no-op does not audit or incremen
  for(const teachingNote of [[], 'a'.repeat(2001), 'a\u0000b', undefined])assert.equal((await service.updateTeachingNote(1,{teachingNote,version:4},identity)).reason,'INVALID_PROFILE')
  assert.equal((await service.updateTeachingNote(1,{teachingNote:' ',version:4},identity)).changed,false);assert.equal(student.version,4);assert.ok(!calls.some(c=>c[0]==='audit'))
 })
-test('legacy lifecycle and corrections require a reason; no-op does not close enrollments again',async()=>{
- const f=fixture(); assert.equal((await f.service.updateStudent(1,{...valid,status:2,version:4},identity)).reason,'REASON_REQUIRED')
- assert.equal((await f.service.updateStudent(1,{...valid,status:2,version:4,reason:'家庭因素'},identity)).updated,true)
- assert.equal(f.student.status,2);assert.equal(f.calls.find(c=>c[0]==='audit')[1].action,'legacy_departure');assert.equal(f.calls.filter(c=>c[0]==='end').length,1)
- assert.equal((await f.service.updateStudent(1,{...valid,status:2,version:5},identity)).changed,false);assert.equal(f.calls.filter(c=>c[0]==='end').length,1)
- assert.equal((await f.service.updateStudent(1,{...valid,status:2,version:5,tel:'0222222222'},identity)).reason,'REASON_REQUIRED')
- assert.equal((await f.service.updateStudent(1,{...valid,status:1,version:5,reason:'重新入校'},identity)).updated,true);assert.equal(f.student.status,1)
+test('profile update cannot change lifecycle even with a reason; left correction requires reason',async()=>{
+ const f=fixture();assert.equal((await f.service.updateStudent(1,{...valid,status:2,version:4,reason:'家庭因素'},identity)).reason,'LIFECYCLE_REQUIRED');assert.equal(f.student.status,1);assert.deepEqual(f.calls,[])
+ const left=fixture({studentStatus:2});assert.equal((await left.service.updateStudent(1,{...valid,version:4},identity)).changed,false)
+ assert.equal((await left.service.updateStudent(1,{...valid,version:4,tel:'0222222222'},identity)).reason,'REASON_REQUIRED')
+ assert.equal((await left.service.updateStudent(1,{...valid,version:4,tel:'0222222222',reason:'更正資料'},identity)).updated,true)
+ assert.equal(left.student.status,2);assert.ok(!left.calls.some(c=>c[0]==='end'))
+})
+test('reentry requires explicit confirmation and reason, retains identity and never restores enrollment',async()=>{
+ const f=fixture({studentStatus:2,reentryPeriods:[{id:11,StudentId:1,CourseId:9,status:'ended',startsOn:'2020-01-01',endsOn:'2020-12-31'}]})
+ assert.equal((await f.service.reactivateStudent(1,{version:4,reason:'重返',confirm:false},identity)).reason,'CONFIRMATION_REQUIRED')
+ assert.equal((await f.service.reactivateStudent(1,{version:3,reason:'重返',confirm:true},identity)).reason,'STALE_VERSION')
+ assert.equal((await f.service.reactivateStudent(1,{version:4,reason:'重返',confirm:true},identity)).updated,true)
+ assert.equal(f.student.status,1);assert.equal(f.student.version,5);assert.equal(f.student.studentNo,'S2026000001');assert.ok(!f.calls.some(c=>c[0]==='end'||c[0]==='create'));assert.equal(f.calls.find(c=>c[0]==='audit')[1].action,'reentry')
+ assert.equal((await f.service.reactivateStudent(1,{version:5,reason:'重返',confirm:true},identity)).reason,'INVALID_STATUS')
+})
+test('reentry rejects active or corrupt historical periods and revoked actors',async()=>{
+ for(const opts of [{},{reentryPeriods:[{status:'ended',startsOn:'bad'}]}]){
+  const f=fixture({studentStatus:2,...opts});assert.equal((await f.service.reactivateStudent(1,{version:4,reason:'重返',confirm:true},identity)).reason,'ENROLLMENT_REVIEW');assert.equal(f.student.status,2)
+ }
+ const f=fixture({studentStatus:2,isAdmin:false,reentryPeriods:[]});assert.equal((await f.service.reactivateStudent(1,{version:4,reason:'重返',confirm:true},identity)).reason,'FORBIDDEN')
 })
 test('delete requires reason, preserves existing history guards and audits minimal identifiers',async()=>{
  const f=fixture();assert.equal((await f.service.deleteStudent(1,identity,'')).reason,'REASON_REQUIRED');assert.deepEqual(f.calls,[])
@@ -94,7 +107,7 @@ test('delete requires reason, preserves existing history guards and audits minim
 })
 test('audit failure propagates out of the transaction (fixture rollback; real DB still required)',async()=>{
  const {service,student,calls}=fixture({auditFailure:true})
- await assert.rejects(service.updateStudent(1,{...valid,status:1,version:4,name:'changed'},identity),/audit failed/)
+ await assert.rejects(service.updateStudent(1,{...valid,version:4,name:'changed'},identity),/audit failed/)
  assert.equal(student.name,valid.name);assert.equal(student.version,4);assert.ok(calls.some(c=>c[0]==='rollback'))
 })
 
@@ -114,5 +127,5 @@ test('all additional direct student history references block deletion',async()=>
 })
 test('delete rejects stale preview; removal clears photo and increments version',async()=>{
  const f=fixture();assert.equal((await f.service.deleteStudent(1,identity,'誤建',3)).reason,'STALE_VERSION');assert.ok(!f.calls.some(c=>c[0]==='destroy'))
- f.student.image='/upload/1234567812344abc812312345678abcd.jpg';assert.equal((await f.service.updateStudent(1,{...valid,status:1,version:4,image:null},identity)).updated,true);assert.equal(f.student.image,null);assert.equal(f.student.version,5)
+ f.student.image='/upload/1234567812344abc812312345678abcd.jpg';assert.equal((await f.service.updateStudent(1,{...valid,version:4,image:null},identity)).updated,true);assert.equal(f.student.image,null);assert.equal(f.student.version,5)
 })
