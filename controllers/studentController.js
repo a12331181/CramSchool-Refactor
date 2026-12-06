@@ -52,6 +52,7 @@ const studentController = {
 
     return res.render('students/attendance', {
       student: result.student,
+      canReadProfile: result.canReadProfile,
       course: result.course,
       attends: result.attends.map(({ calendarId, startAt, content, status, reason, isCancelled }) => ({
         calendarId,

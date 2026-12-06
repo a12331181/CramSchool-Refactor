@@ -141,7 +141,7 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
 
 async function filterOptions(scope, ownOnly = false, { classOnly = false, studentId } = {}) {
   if (!scope) return { courses: [], teachers: [], rooms: [], students: [] }
-  const { studentIds } = require('../policies/resourceScope')
+  const { studentIds, leftMakeupIds } = require('../policies/resourceScope')
   const [courses, teachers, rooms, students] = await Promise.all(
     [Course, Teacher, Classroom, Student].map(model =>
       model.findAll({
@@ -158,7 +158,8 @@ async function filterOptions(scope, ownOnly = false, { classOnly = false, studen
       })
     )
   )
-  return { courses, teachers, rooms, students }
+  const left = !scope.admin && studentId && leftMakeupIds(scope).includes(studentId) ? await Student.findAll({attributes:['id','name','studentNo'],where:{id:studentId,status:2},raw:true}) : []
+  return { courses, teachers, rooms, students:[...students,...left] }
 }
 
 async function getTodaySessions(user) {

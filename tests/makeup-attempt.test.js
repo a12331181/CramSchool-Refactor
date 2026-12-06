@@ -8,7 +8,7 @@ function load(name,models,deps={}){
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op,col:x=>x,fn:()=>({}),where:()=>({}),literal:x=>x};if(request==='../models')return {SessionEnrollmentGrant:{findAll:async()=>[]},...models};if(Object.hasOwn(deps,request))return deps[request]}return original.call(this,request,parent,...rest)}
   try{return require(file)}finally{Module._load=original;delete require.cache[file]}
 }
-function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false,standalone=false,empty=false,formalTarget=false}={}){
+function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=true,credit=false,sourceReserved=false,stale=false,legacy=false,standalone=false,empty=false,formalTarget=false,leftStudent=false}={}){
   const now=new Date(), offset=m=>new Date(now.getTime()+m*60000), calls=[], tx={LOCK:{UPDATE:'UPDATE'}}
   const target={id:10,CourseId:3,TeacherId:7,version:0,status:'scheduled',startAt:offset(nowPhase==='late'?-110:-15),endAt:offset(nowPhase==='late'?-50:45)}
   if(standalone)target.sessionKind='standalone_makeup'
@@ -24,8 +24,8 @@ function fixture({status=null,secondStatus,nowPhase='late',teacherId=7,admin=tru
     originals.push(source);lessons.push(lesson);if(!legacy)attempts.push(attempt)
   }
   const models={Diary:{count:async()=>0},sequelize:{transaction:fn=>fn(tx),query:async(sql,o)=>{assert.match(sql,/ScheduleWrites/);assert.equal(o.transaction,tx);calls.push(['lock']);return [[{id:1}]]}},
-    User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
-    Enrollment:{findAll:async q=>{if(standalone&&q.where.CourseId===3)throw Error('must not read anchor enrollment');return q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:'active'})):[]}},
+    Student:{findByPk:async()=>({id:30,status:leftStudent?2:1})},User:{findByPk:async()=>({id:1,isActive:true,isAdmin:admin,sessionVersion:3})},Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findByPk:async()=>({isActive:true})},Calendar:{findOne:async()=>target,findByPk:async id=>id===10?target:original},
+    Enrollment:{findAll:async q=>{if(standalone&&q.where.CourseId===3)throw Error('must not read anchor enrollment');return q.where.CourseId===4?originals.filter(a=>!q.where.StudentId||a.StudentId===q.where.StudentId).map(a=>({id:a.EnrollmentId,StudentId:a.StudentId,startsOn:'2000-01-01',status:leftStudent?'ended':'active',endsOn:leftStudent?require('../utils/date').getTaipeiDate(now):null,endsAt:leftStudent?now:null})):[]}},
     Attend:{findAll:async()=>sourceReserved?originals:formalTarget?[{StudentId:99,EnrollmentId:42,status:'present'}]:[],findByPk:async id=>originals.find(a=>a.id===id)},MakeupLesson:{findByPk:async id=>lessons.find(l=>l.id===id),findAll:async()=>lessons.filter(l=>l.TargetCalendarId===10&&['scheduled','completed'].includes(l.state)).map(l=>({...l,Attend:originals.find(a=>a.id===l.AttendId)})),findOne:async()=>sourceReserved?lessons[0]:null},
     MakeupAttempt:{findByPk:async id=>attempts.find(a=>a.id===id),findAll:async q=>attempts.filter(a=>a.CalendarId===q.where.CalendarId&&a.StudentId===q.where.StudentId&&a.id!==q.where.id[Object.getOwnPropertySymbols(q.where.id)[0]]),findOne:async q=>attempts.find(a=>a.MakeupLessonId===q.where.MakeupLessonId&&a.activeMarker===1),create:async(v,o)=>{assert.equal(o.transaction,tx);const row=writable({...v,id:99},'attempt');attempts.push(row);calls.push(['createAttempt',v]);return row}},
     TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async q=>q.where.ActiveLeaveAttendId&&credit?{id:9}:null},TeacherLeaveRequest:{findOne:async()=>null},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}}}
@@ -87,4 +87,9 @@ test('missed resolved evidence cannot be corrected after reassignment or without
 
 test('missing or stale roster digest blocks makeup marking even when assignment versions still match',async()=>{
  const f=fixture({nowPhase:'current'});assert.equal(await f.mark({rosterKey:undefined}),false);assert.equal(await f.mark({rosterKey:'wrong'}),false);assert.equal(f.attempts[0].attendanceStatus,null)
+})
+
+test('retained makeup uses ended original period for actual teacher marking and completion without formal enrollment',async()=>{
+ const f=fixture({leftStudent:true,standalone:true,nowPhase:'current',admin:false});assert.equal(await f.mark(),true);assert.equal(f.attempts[0].attendanceStatus,'present');assert.equal(f.originals[0].status,'excused')
+ const g=fixture({leftStudent:true,standalone:true,status:'present'});assert.equal((await g.complete()).ok,true);assert.equal(g.lessons[0].state,'completed');assert.equal(g.originals[0].status,'excused')
 })

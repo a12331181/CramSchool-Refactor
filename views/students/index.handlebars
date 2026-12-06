@@ -1,7 +1,11 @@
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
   {{#if user.isAdmin}}<div class="ws-tools">{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{> workspace/action-link href=(navHref @root "/admin/students/promotion") label="批次升年級" icon="users"}}</div>{{/if}}
+  {{#unless manageStudents}}<a class="ws-btn" href="/cramschool/attend">本人授課及歷史紀錄</a>{{/unless}}
 </div>
+{{#if retainedMakeups}}
+<section class="ws-sheet"><h2>離校學生 · 指定保留補課</h2><p>僅顯示目前授權場次，與在學學生名單分開。</p><ul>{{#each retainedMakeups}}<li><a href="/cramschool/students/{{id}}">{{name}}（{{studentNo}}）</a> · {{grade}}<ul>{{#each sessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課名冊</a></li>{{/each}}</ul></li>{{/each}}</ul></section>
+{{/if}}
 
 <section class="ws-panel" aria-labelledby="students-title">
   <header class="ws-panel-head ws-directory-head">

@@ -32,6 +32,13 @@ function getStudentReference(studentId, transaction) {
 async function getStudentDetails(studentId, scope) {
   if (!scope || !require('../policies/resourceScope').canReadStudent(scope, studentId)) return null
   const access = studentAccess(scope, studentId)
+  const retained = !scope.admin && (scope.leftMakeupPairs || []).filter(p=>p.StudentId===studentId)
+  if(retained?.length){
+    const row=await Student.findOne({attributes:studentFields('session'),where:{id:studentId,status:STUDENT_STATUS.LEFT},raw:true})
+    if(!row)return null
+    if(typeof row.image==='string'&&!row.image.startsWith('/upload/'))row.image=null
+    return {student:projectStudent(row,'session'),enrolledCourses:[],ownerProfile:false,retainedMakeup:true,makeupSessions:retained.map(p=>({courseId:p.CourseId,calendarId:p.calendarId,start:require('../utils/date').formatTaipeiDateTime(p.startAt)}))}
+  }
   const allowedCourses = require('../policies/resourceScope').studentCourseIds(scope, studentId)
   const student = await Student.findOne({
     attributes: studentFields(access),
@@ -89,16 +96,19 @@ async function getStudentsPage({ page, courseId, pageSize, query: search, scope 
     Student.findAndCountAll(query),
     Course.findAll({
       attributes: ['id', 'courseNo', 'name'],
-      where: { isActive: true, ...(scope.admin ? {} : { id: [...new Set(scope.pairs.map(p => p.CourseId))] }) },
+      where: { isActive: true, ...(scope.admin ? {} : { id: [...new Set([...scope.pairs,...(scope.leftMakeupPairs || [])].map(p => p.CourseId))] }) },
       order: [['id', 'ASC']],
       raw: true
     })
   ])
 
+  const retainedPairs=(scope.leftMakeupPairs || []).filter(p=>courseId===undefined||p.CourseId===courseId)
+  const retainedStudents=retainedPairs.length?await Student.findAll({attributes:['id','name','studentNo','grade'],where:{id:[...new Set(retainedPairs.map(p=>p.StudentId))],status:STUDENT_STATUS.LEFT,...studentSearch(search)},raw:true,order:[['id','ASC']]}):[]
   return {
     rows: result.rows.map(row => scope.admin ? row : projectStudent(row, studentAccess(scope, row.id, courseId))),
     count: result.count,
-    courses
+    courses,
+    retainedMakeups:retainedStudents.map(s=>({...s,sessions:retainedPairs.filter(p=>p.StudentId===s.id).map(p=>({courseId:p.CourseId,calendarId:p.calendarId,start:require('../utils/date').formatTaipeiDateTime(p.startAt)}))}))
   }
 }
 
@@ -377,7 +387,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
       },
       include: [{
         model: Attend,
-        attributes: ['id', 'status', 'reason'],
+        attributes: ['id', 'EnrollmentId', 'status', 'reason'],
         where: { StudentId: studentId },
         required: false
       }],
@@ -408,6 +418,10 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
 
     if (!scope.admin && ((!owner && plain.TeacherId !== scope.teacherId) || endAt.getTime() > now || sessionStatus === COURSE_SESSION_STATUS.CANCELLED)) continue
     const attend = Attends[0]
+    if(!scope.admin&&!owner){
+      const confirmed=getConfirmedSessionEnrollment(mergeSessionGrants(enrollments,grants,plain),startAt)
+      if(!confirmed||Attends.length>1||(attend&&attend.EnrollmentId!==confirmed.id))continue
+    }
     const isCancelled = sessionStatus === COURSE_SESSION_STATUS.CANCELLED
     if (!attend) {
       if (isCancelled || endAt.getTime() > now) continue
@@ -426,7 +440,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
   }
 
   if (!scope.admin && !owner && !attends.length) return null
-  return { student, course, attends }
+  return { student, course, attends, canReadProfile: require('../policies/resourceScope').canReadStudent(scope,studentId) }
 }
 
 module.exports = {

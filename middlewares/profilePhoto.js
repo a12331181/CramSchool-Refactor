@@ -2,7 +2,7 @@ const fs = require('node:fs/promises')
 const { constants } = require('node:fs')
 const path = require('node:path')
 const { isEnabled } = require('../utils/accountLifecycle')
-const { studentIds } = require('../policies/resourceScope')
+const { studentIds, leftMakeupIds } = require('../policies/resourceScope')
 const { MAX_IMAGE_SIZE_MB } = require('../constants/imageUpload')
 
 const imageName = /^(?:[a-f0-9]{32}|[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})\.(?:png|jpe?g|gif|webp)$/i
@@ -12,11 +12,12 @@ function createProfilePhoto({ Student, Teacher, resourceScope, getStorageConfig 
     if (!isEnabled(req.user) || typeof name !== 'string' || !imageName.test(name)) return res.sendStatus(404)
     const scope = await resourceScope(req.user)
     const image = '/upload/' + name
-    const [student, teacher] = await Promise.all([
+    const [student, teacher, retained] = await Promise.all([
       Student.findOne({ attributes: ['id'], where: { image, ...(scope.admin ? {} : { id: studentIds(scope), status: 1 }) }, raw: true }),
-      Teacher.findOne({ attributes: ['id'], where: { image, ...(scope.admin ? {} : { UserId: req.user.id }) }, raw: true })
+      Teacher.findOne({ attributes: ['id'], where: { image, ...(scope.admin ? {} : { UserId: req.user.id }) }, raw: true }),
+      !scope.admin && leftMakeupIds(scope).length ? Student.findOne({attributes:['id'],where:{image,id:leftMakeupIds(scope),status:2},raw:true}) : null
     ])
-    if (!student && !teacher) return res.sendStatus(404)
+    if (!student && !teacher && !retained) return res.sendStatus(404)
     const filePath = path.join(getStorageConfig().uploadDir, name)
     let handle
     try {

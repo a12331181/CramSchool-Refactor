@@ -34,7 +34,7 @@ async function renderDirectory(req, res, manageStudents) {
   }
   const directoryPath = manageStudents ? '/admin/students' : '/cramschool/students'
   const fetchPage = manageStudents ? studentService.getAdminStudentsPage : studentService.getStudentsPage
-  const { rows, count, courses } = await fetchPage({ page, courseId, query, pageSize: DIRECTORY_PAGE_SIZE, scope: manageStudents ? undefined : await resourceScope(req.user) })
+  const { rows, count, courses, retainedMakeups = [] } = await fetchPage({ page, courseId, query, pageSize: DIRECTORY_PAGE_SIZE, scope: manageStudents ? undefined : await resourceScope(req.user) })
   const pagination = getPagination({ page, pageSize: DIRECTORY_PAGE_SIZE, totalCount: count })
   const pageUrl = targetPage => {
     const params = new URLSearchParams({ page: String(targetPage) })
@@ -50,7 +50,7 @@ async function renderDirectory(req, res, manageStudents) {
     workspaceTitle: manageStudents ? '學生管理' : '學生名單',
     activeNav: manageStudents ? 'admin-students' : 'students',
     directoryPath, manageStudents, students: rows.map((student, index) => ({ ...student, rowNumber: offset + index + 1 })),
-    query, detailQuery: pageUrl(page).split('?')[1], courses, count,
+    retainedMakeups, query, detailQuery: pageUrl(page).split('?')[1], courses, count,
     courseId: courseId ?? '', activeStatus: STUDENT_STATUS.ACTIVE, leftStatus: STUDENT_STATUS.LEFT,
     ...getPaginationLinks(pagination, pageUrl)
   })

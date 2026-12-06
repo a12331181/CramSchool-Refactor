@@ -158,6 +158,7 @@
         {{/if}}
         {{/if}}
         {{#if @root.user.isAdmin}}{{#if isExcused}}<a href="/cramschool/makeups?attendId={{attendId}}">處理缺課</a>{{/if}}{{#if isAbsent}}<a href="/cramschool/makeups?attendId={{attendId}}">處理曠課</a>{{/if}}{{/if}}
+        {{#if @root.pastSession}}<a href="/cramschool/students/{{id}}/courses/{{../course.id}}/attend">本課歷史出缺席</a>{{/if}}
         {{#if this.hasAttend}}
         <div class="mt-2">
           <a href="{{navHref @root "/cramschool/attend/courses/" ../course.id "/calendar/" ../calendar.id "/students/" this.id "/history"}}">

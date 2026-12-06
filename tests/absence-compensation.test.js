@@ -21,7 +21,7 @@ const a = { id: 4, version: 2, status: 'excused', reason: '請假', StudentId: 3
 const approved = { id: 9, attendVersion: 2, decision: 'approved', reason: '核准' }
 const reserved = { id: 8, AttendId: 4, state: 'scheduled', version: 1, TargetCalendarId: 6 }
 const listed = { id: 10, TuitionBillId: 11 }
-function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed', targetEnrollments = [], targetMakeups = [], targetAttends = [], sourceStatus = 'excused', overlaps = [], standaloneTarget=false, failAttempt=false } = {}) {
+function fixture({ makeup = null, review = null, credit = null, actor = { id: 1, isActive: true, isAdmin: true, sessionVersion: 3 }, originalStatus = 'completed', targetEnrollments = [], targetMakeups = [], targetAttends = [], sourceStatus = 'excused', overlaps = [], standaloneTarget=false, failAttempt=false, leftStudent=false } = {}) {
   const source = {...a,status:sourceStatus}
   const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }
   const original = { id: 5, CourseId: 7, TeacherId: 2, version:0,status: originalStatus, startAt: new Date('2020-11-10T08:00:00Z'), endAt: new Date('2020-11-10T09:00:00Z') }
@@ -31,10 +31,10 @@ function fixture({ makeup = null, review = null, credit = null, actor = { id: 1,
   const row = makeup && { ...makeup, update: async (v,o) => { assert.equal(o.transaction, tx); calls.push(['update', v]) } }
   const models = {
     sequelize: { options: { timezone: '+00:00' }, transaction: async fn => fn(tx), query: async (sql,o) => { assert.match(sql, /ScheduleWrites/); assert.equal(o.transaction, tx); calls.push('lock'); return [[{id:1}]] } },
-    User: { findByPk: async () => actor }, Attend: { findByPk: async () => source, findOne: async () => source, findAll: async () => targetAttends }, Student: { findByPk: async () => ({ id:3 }) },
+    User: { findByPk: async () => actor }, Attend: { findByPk: async () => source, findOne: async () => source, findAll: async () => targetAttends }, Student: { findByPk: async () => ({ id:3, status:leftStudent?2:1 }) },
     Teacher:{findByPk:async()=>({status:1})},Classroom:{findByPk:async()=>room},TeacherLeaveRequest:{findAll:async()=>[],findOne:async()=>null},TeacherWorkPolicy:{findAll:async()=>[{id:1,mode:'teaching_only',effectiveOn:'2020-01-01'}]},TeacherShift:{findAll:async()=>[]},
     Calendar: { findAll: async()=>overlaps, create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['calendar',v]);return {...v,id:77}}, findByPk: async id => id === 5 ? original : future, findOne: async () => original }, Course: { findByPk: async () => ({isActive:true}) },
-    Enrollment: { findAll: async q => q.where.CourseId === 7 ? [{id:12,StudentId:3,startsOn:'2020-11-01',status:'active'}] : targetEnrollments },
+    Enrollment: { findAll: async q => q.where.CourseId === 7 ? [{id:12,StudentId:3,startsOn:'2020-11-01',status:leftStudent?'ended':'active',endsOn:leftStudent?'2020-12-01':null}] : targetEnrollments },
     MakeupLesson: { findAll:async()=>targetMakeups, findOne: async q => { assert.equal(q.transaction,tx); return row }, create: async(v,o) => { assert.equal(o.transaction,tx); calls.push(['create',v]); return {id:8} } },
     MakeupAttempt:{findOne:async()=>null,create:async(v,o)=>{assert.equal(o.transaction,tx); if(failAttempt)throw Error('attempt creation failed');calls.push(['attempt',v]); return {...v,id:10,update:async(data,o)=>{assert.equal(o.transaction,tx);calls.push(['attemptUpdate',data])}}}},
     TuitionLeaveReview: { findOne: async q => { assert.equal(q.transaction,tx); return review }, create: async (v,o) => { assert.equal(o.transaction,tx); calls.push(['review',v]) } },
@@ -126,4 +126,9 @@ test('departure can reuse validated cancellation in its own transaction',async()
  assert.equal(f.calls.find(c=>c[0]==='update')[1].state,'pending')
  assert.equal(f.calls.find(c=>c[0]==='update')[1].TargetCalendarId,null)
  assert.equal(f.calls.at(-1)[0],'audit')
+})
+
+test('a retained absence with ended original enrollment can be assigned after departure',async()=>{
+ const f=fixture({leftStudent:true,makeup:{...reserved,state:'pending',TargetCalendarId:null}})
+ assert.equal(await f.update(),true);assert.equal(f.calls.find(c=>c[0]==='update')[1].state,'scheduled');assert.equal(f.calls.find(c=>c[0]==='attempt')[1].StudentId,3)
 })

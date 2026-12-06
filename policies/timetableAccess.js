@@ -6,9 +6,9 @@ function canReadTimetableSession(scope, row, { mode, studentId, viewScope = 'tea
   if (scope.admin) return true
   if (!scope.teacherId) return false
   if (studentId !== undefined) {
-    const pairs = scope.pairs.filter(p => p.StudentId === studentId && p.CourseId === row.CourseId)
+    const pairs = [...scope.pairs,...(scope.leftMakeupPairs || [])].filter(p => p.StudentId === studentId && p.CourseId === row.CourseId)
     const owned = pairs.some(p => p.access === 'owner')
-    const assigned = row.TeacherId === scope.teacherId && row.startAt instanceof Date && row.endAt instanceof Date && row.startAt < row.endAt && pairs.some(p => p.access === 'session' && p.calendarId === row.id)
+    const assigned = row.TeacherId === scope.teacherId && row.startAt instanceof Date && row.endAt instanceof Date && row.startAt < row.endAt && pairs.some(p => p.access === 'session' && p.calendarId === row.id && (!p.retainedMakeup || row.status==='scheduled'))
     // Ownership is current, and historical date-only rows cannot prove an actual assignment.
     return owned || assigned
   }

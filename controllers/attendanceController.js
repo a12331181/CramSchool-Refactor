@@ -119,6 +119,7 @@ const attendanceController = {
 
     return res.render('attendance/roster', {
       ...result,
+      pastSession: result.calendar.endAt <= new Date(),
       remainingCount: result.students.filter(s => !s.hasAttend && !s.needsEnrollmentReview).length,
       startAtText: formatTaipeiDateTime(result.calendar.startAt),
       endAtText: formatTaipeiDateTime(result.calendar.endAt),

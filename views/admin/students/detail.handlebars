@@ -1,5 +1,5 @@
 {{#> workspace/page-heading}}
-{{#if active}}{{> workspace/action-link href=(navHref @root "/cramschool/timetable?studentId=" student.id) label="學生課表" icon="calendar"}}{{/if}}
+{{> workspace/action-link href=(navHref @root "/cramschool/timetable?studentId=" student.id) label="學生課表" icon="calendar"}}
 {{> workspace/action-link href=(navHref @root "/admin/students/" student.id "/edit") label="編輯學生資料" icon="edit" primary=true}}
 <a class="ws-btn" href="{{navBack @root "/admin/students"}}#student-{{student.id}}">學生管理</a>
 {{/workspace/page-heading}}
@@ -9,5 +9,6 @@
 <section class="ws-sheet"><h2>教學備註</h2><p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p><h2>行政備註</h2><p class="text-break">{{#if student.administrativeNote}}{{student.administrativeNote}}{{else}}尚無行政備註{{/if}}</p></section>
 {{#if active}}<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">選課與退選</a>{{> workspace/student-courses}}{{/if}}
 
+<section class="ws-sheet"><h2>補課及歷史紀錄</h2><a class="ws-btn" href="/cramschool/makeups?studentId={{student.id}}">查看及安排學生補課</a><p>離校後仍可依原缺課資格安排合法補課，不會恢復正式修課。</p></section>
 <section class="ws-sheet"><h2>學籍管理</h2>{{#if active}}<a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" student.id "/departure"}}">辦理離校</a>{{else}}<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/reactivate"}}">重新入校</a>{{/if}}<a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" student.id "/delete"}}">檢查刪除資格</a><p>僅無業務歷史的誤建學生可刪除。</p></section>
 </div>

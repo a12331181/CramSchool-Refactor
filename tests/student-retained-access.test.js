@@ -1,0 +1,67 @@
+const test=require('node:test'),assert=require('node:assert/strict'),Module=require('node:module')
+const {createResourceScope,studentIds,leftMakeupIds,canReadStudent,studentCourseIds}=require('../policies/resourceScope')
+const {studentAccess,studentFields}=require('../policies/studentAccess')
+const {canReadTimetableSession}=require('../policies/timetableAccess')
+const {attemptData}=require('../services/makeupAttemptRules')
+const Op=Object.fromEntries(['gt','gte','lt','lte','in','ne','or','and'].map(k=>[k,Symbol(k)]))
+const now=new Date('2026-12-06T01:00:00Z'), shift=(d,m)=>new Date(d.getTime()+m*60000)
+const original={id:8,CourseId:1,TeacherId:9,sessionKind:'regular',status:'completed',version:0,startAt:new Date('2026-11-15T01:00:00Z'),endAt:new Date('2026-11-15T02:00:00Z')}
+const target={id:10,CourseId:2,TeacherId:7,sessionKind:'standalone_makeup',status:'scheduled',version:0,startAt:shift(now,60),endAt:shift(now,120)}
+const source={id:11,StudentId:21,CalendarId:8,EnrollmentId:9,status:'excused',version:0}
+const period={id:9,CourseId:1,StudentId:21,status:'ended',startsOn:'2026-11-01',endsOn:'2026-11-20'}
+const lesson={id:12,AttendId:11,TargetCalendarId:10,state:'scheduled',version:1,unexcusedApproved:false,Attend:source}
+const viewer={id:5,isActive:true,isAdmin:false}
+function fixture({targetChanges={},sourceChanges={},lessonChanges={},credit=false,duplicate=false,attemptChanges={},legacy=false,originalActive=true,studentStatus=2,teacherId=7}={}){
+ const t={...target,...targetChanges},a={...source,...sourceChanges},m={...lesson,...lessonChanges,Attend:a}
+ const att={...attemptData(m,a,t,'assignment'),id:15,...attemptChanges}
+ const models={Op,Teacher:{findAll:async()=>[{id:teacherId}]},Course:{findAll:async()=>[{id:1,isActive:true}],findByPk:async id=>({id,isActive:id!==1||originalActive})},
+  Calendar:{findAll:async()=>[t],findByPk:async id=>id===8?original:t},Enrollment:{findAll:async q=>Array.isArray(q.where.CourseId)||q.where.CourseId===1?[period]:[]},SessionEnrollmentGrant:{findAll:async()=>[]},
+  Attend:{findByPk:async()=>a,findAll:async()=>[]},MakeupLesson:{findAll:async q=>Array.isArray(q.where.TargetCalendarId)?[m]:duplicate?[m,{...m,id:13,AttendId:14}]:[m]},
+  MakeupAttempt:{findAll:async()=>legacy?[]:[att]},TuitionLeaveReview:{findOne:async()=>null},TuitionBillItem:{findOne:async()=>credit?{id:30}:null},Student:{findAll:async q=>q.where.status===studentStatus&&q.where.id.includes(21)?[{id:21}]:[]}}
+ return {get:createResourceScope(models),target:t}
+}
+test('left student has an isolated, exact assigned makeup scope, never ordinary class ownership',async()=>{
+ const f=fixture();const scope=await f.get(viewer,now)
+ assert.deepEqual(studentIds(scope),[]);assert.deepEqual(leftMakeupIds(scope),[21]);assert.deepEqual(studentCourseIds(scope,21),[2]);assert.equal(canReadStudent(scope,21),true)
+ assert.equal(studentAccess(scope,21),'session');assert.equal(studentAccess(scope,21,1),null);assert.ok(!studentFields(studentAccess(scope,21)).includes('tel'))
+ for(const mode of ['day','week','month','rooms']){
+  assert.equal(canReadTimetableSession(scope,f.target,{mode,studentId:21}),true)
+  for(const r of [{...f.target,id:11},{...f.target,TeacherId:8},{...f.target,status:'cancelled'},original])assert.equal(canReadTimetableSession(scope,r,{mode,studentId:21}),false)
+ }
+ assert.deepEqual(leftMakeupIds(await f.get(viewer,shift(f.target.startAt,-1440))),[21]);assert.deepEqual(leftMakeupIds(await f.get(viewer,shift(f.target.startAt,-1441))),[])
+ assert.deepEqual(leftMakeupIds(await f.get(viewer,shift(f.target.endAt,29))),[21]);assert.deepEqual(leftMakeupIds(await f.get(viewer,shift(f.target.endAt,30))),[])
+})
+test('cancelled/reassigned/corrupt or duplicate makeup, credit reservation, revoked identity and source mismatch fail closed',async()=>{
+ for(const opts of [{targetChanges:{status:'cancelled'}},{targetChanges:{TeacherId:8}},{sourceChanges:{status:'present'}},{sourceChanges:{EnrollmentId:99}},{attemptChanges:{assignmentVersion:99}},{attemptChanges:{calendarVersion:9}},{credit:true},{duplicate:true},{originalActive:false},{teacherId:8},{lessonChanges:{state:'closed'}}]){
+  // DB would filter closed rows, but validation also checks the returned row.
+  const f=fixture(opts);const s=await f.get(viewer,now);assert.equal(canReadStudent(s,21),false,JSON.stringify(opts))
+ }
+ const f=fixture();assert.equal(canReadStudent(await f.get({...viewer,isActive:false},now),21),false)
+ const legacy=fixture({legacy:true});assert.deepEqual(leftMakeupIds(await legacy.get(viewer,now)),[21])
+})
+function loadStudent(models){
+ const file=require.resolve('../services/studentService'),original=Module._load;delete require.cache[file]
+ Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return{Op};if(request==='../models')return models;if(request==='./profileImageService')return{};if(request==='./referenceNumberService')return{}}return original.call(this,request,parent,...rest)}
+ try{return require(file)}finally{Module._load=original;delete require.cache[file]}
+}
+test('retained profile projects only necessary fields and does not fetch enrollment association',async()=>{
+ const scope=await fixture().get(viewer,now),row={id:21,name:'學生',studentNo:'S2026000021',grade:'一年級',image:'/upload/safe.png',teachingNote:'備註',tel:'secret',address:'secret',administrativeNote:'secret'}
+ const service=loadStudent({Student:{findOne:async q=>{assert.deepEqual(q.where,{id:21,status:2});assert.equal(q.raw,true);assert.ok(!q.include);assert.ok(!q.attributes.includes('tel'));return row}}})
+ const result=await service.getStudentDetails(21,scope);assert.equal(result.retainedMakeup,true);assert.equal(result.ownerProfile,false);assert.deepEqual(result.enrolledCourses,[]);assert.equal(result.student.tel,undefined);assert.equal(result.student.administrativeNote,undefined);assert.equal(result.makeupSessions[0].calendarId,10)
+ assert.equal(await service.getStudentDetails(22,scope),null)
+})
+test('former teacher can read only personally taught confirmed historical attendance; no profile link or future/cancelled data',async()=>{
+ const historical={...original,TeacherId:7,Attends:[{id:11,EnrollmentId:9,status:'excused',reason:'請假'}]}
+ const records=[historical,{...historical,id:9,TeacherId:8},{...historical,id:10,status:'cancelled'},{...historical,id:11,Attends:[{id:12,EnrollmentId:99,status:'present'}]},{...historical,id:12,startAt:new Date('2099-01-01T01:00Z'),endAt:new Date('2099-01-01T02:00Z')}]
+ const service=loadStudent({Course:{findOne:async()=>({id:1,name:'A'})},Student:{findOne:async q=>{assert.deepEqual(q.attributes,['id','studentNo','name']);return {id:21,name:'學生'}}},Calendar:{findAll:async q=>{assert.equal(q.where.TeacherId,7);return records.map(r=>({id:r.id,get:()=>r}))}},Enrollment:{findAll:async()=>[period]},SessionEnrollmentGrant:{findAll:async()=>[]}})
+ const scope={admin:false,teacherId:7,pairs:[],leftMakeupPairs:[]};const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope});assert.deepEqual(result.attends.map(r=>r.calendarId),[8]);assert.equal(result.canReadProfile,false);assert.equal(await service.getStudentDetails(21,scope),null)
+})
+test('direct photo URL checks active scope and separately verified retained scope',async t=>{
+ const {createProfilePhoto}=require('../middlewares/profilePhoto'),fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
+ const dir=await fs.mkdtemp(path.join(os.tmpdir(),'retained-photo-'));t.after(()=>fs.rm(dir,{recursive:true,force:true}));const filename='12345678-1234-4123-8123-123456789abc.png';await fs.writeFile(path.join(dir,filename),Buffer.from('89504e470d0a1a0a','hex'))
+ const f=fixture();let time=now;const seen=[]
+ const photo=createProfilePhoto({Student:{findOne:async q=>{seen.push(q.where);return q.where.status===2&&q.where.id.includes(21)?{id:21}:null}},Teacher:{findOne:async()=>null},resourceScope:()=>f.get(viewer,time),getStorageConfig:()=>({uploadDir:dir})})
+ const response=()=>({code:200,sendStatus(v){this.code=v;return this},set(){},type(){return this},send(v){this.data=v;return this}})
+ const a=response();await photo({user:viewer,params:{filename}},a);assert.equal(a.code,200);assert.ok(a.data);assert.deepEqual(seen.at(-1).id,[21]);assert.equal(seen.at(-1).status,2)
+ time=shift(f.target.endAt,30);const b=response();await photo({user:viewer,params:{filename}},b);assert.equal(b.code,404)
+})

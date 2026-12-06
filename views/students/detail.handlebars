@@ -15,6 +15,6 @@
 {{else}}<p class="text-break">{{student.teachingNote}}</p>{{/unless}}{{else}}<p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p>{{/if}}
 </section>
 
-{{> workspace/student-courses}}
+{{#if retainedMakeup}}<section class="ws-sheet"><h2>指定保留補課</h2><p>僅開放本人目前授權場次，並非恢復正式修課或完整學生權限。</p><ul>{{#each makeupSessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課點名</a></li>{{/each}}</ul></section>{{else}}{{> workspace/student-courses}}{{/if}}
 
 </div>
