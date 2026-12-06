@@ -33,7 +33,12 @@ const studentController = {
     const result = await studentService.updateTeachingNote(studentId, { teachingNote: body.teachingNote, version: readStudentVersion(body.version) }, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
     if (!result.updated) {
       if (result.reason === 'FORBIDDEN') return sendPageError(res, 404)
-      if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已更新，請回原頁保留尚未儲存的文字，重新開啟後核對。')
+      if (result.reason === 'STALE_VERSION') {
+        const scope=await resourceScope(req.user)
+        const current=await studentService.getStudentDetails(studentId,scope)
+        if(!current?.ownerProfile)return sendPageError(res,404)
+        return res.status(409).render('students/detail',{...current,restrictedProfile:!scope.admin,staleNote:true,noteDraft:body.teachingNote,directoryQuery:studentDirectoryQuery(req.query)})
+      }
       return sendPageError(res, 400, '教學備註或資料版本不正確。')
     }
     req.flash('success_messages', '已儲存教學備註。')

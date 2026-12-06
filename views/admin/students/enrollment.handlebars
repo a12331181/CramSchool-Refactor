@@ -1,44 +1,5 @@
 {{> workspace/page-heading}}
-
-<div class="ws-content">
-<p class="ws-context">{{referenceLabel student.studentNo student.name}}</p>
-<h2>現有課程列表</h2>
-<p>新選課及退選以系統收到並鎖定資料後的實際時間生效；已開始的課堂不因新選課自動加入，退選前已開始的課堂仍保留。</p>
-<div class="table-responsive">
-<table class="ws-mobile-cards table table-bordered">
-      <thead>
-        <tr>
-          <th scope="col">編號</th>
-          <th scope="col">課程名稱</th>
-          <th scope="col">選課操作</th>
-        </tr>
-      </thead>
-      <tbody>
-        {{#each courses}}
-        <tr>
-          <th scope="row" data-label="編號">{{this.id}}</th>
-          <td class="ws-cell-title" data-label="課程名稱">
-            {{referenceLabel this.courseNo this.name}}<br>目前標準定價：{{this.type}} NT${{this.price}}（非正式帳單）
-            {{#unless this.isActive}}（已關閉）{{/unless}}
-          </td>
-          <td class="ws-cell-actions" data-label="選課操作">
-            {{#if this.requiresReview}}
-              <span>選課期間待核對，暫停異動。</span>
-            {{else if this.isEnrolled }}
-              <span>生效：{{this.effectiveStart}}</span>
-              <a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls/" this.enrollmentId "/withdraw"}}">退選課程</a>
-            {{else}}
-              <a class="ws-btn" href="{{navHref @root "/admin/students/" ../student.id "/courses/" this.id "/enrolls/add"}}">加入課程</a>
-            {{/if}}
-          </td>
-        </tr>
-        {{else}}<tr><td colspan="3">尚無可顯示的課程。</td></tr>
-        {{/each}}
-      </tbody>
-    </table>
-</div>
-<details><summary>歷史修課紀錄</summary>
-{{#each history}}<p>{{courseName}}：{{effectiveStart}} 至 {{effectiveEnd}}</p>{{else}}<p>尚無歷史修課。</p>{{/each}}
-</details>
-<a href="{{navBack @root "/admin/students"}}">回到後台學生列表</a>
-</div>
+<div class="ws-content"><p class="ws-context">{{referenceLabel student.studentNo student.name}}</p><p>選退課以交易內的實際時間生效；已開始課堂的合法歷史保留。</p>
+<section class="ws-sheet"><h2>可加入課程</h2><div class="table-responsive"><table class="ws-mobile-cards table"><thead><tr><th>課程</th><th>目前標準價格</th><th>操作</th></tr></thead><tbody>{{#each availableCourses}}<tr><th class="ws-cell-title" scope="row">{{referenceLabel courseNo name}}</th><td data-label="目前標準價格">{{type}} NT$ {{price}}（非正式帳單）</td><td class="ws-cell-actions"><a class="ws-btn" href="{{navHref @root "/admin/students/" @root.student.id "/courses/" id "/enrolls/add"}}">查看並加入</a></td></tr>{{else}}<tr><td colspan="3">目前沒有可加入的課程。</td></tr>{{/each}}</tbody></table></div><p>教師、日期及衝堂依選課確認頁和正式課表核對。</p></section>
+<details class="ws-sheet"><summary>目前修課及待核對課程（{{existingCourses.length}}）</summary><div class="stu-records">{{#each existingCourses}}<article><h3>{{referenceLabel courseNo name}}</h3>{{#if requiresReview}}<p>選課期間待核對，暫停異動。</p>{{else}}<p>生效：{{effectiveStart}}</p><a class="ws-btn ws-danger" href="{{navHref @root "/admin/students/" @root.student.id "/courses/" id "/enrolls/" enrollmentId "/withdraw"}}">退選課程</a>{{/if}}</article>{{else}}<p>無目前修課或待核對項目。</p>{{/each}}</div></details>
+<details class="ws-sheet"><summary>歷史修課紀錄</summary>{{#each history}}<p>{{courseName}}：{{effectiveStart}} 至 {{effectiveEnd}}</p>{{else}}<p>尚無歷史修課。</p>{{/each}}</details><a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "?tab=courses"}}">返回學生修課紀錄</a></div>

@@ -3,7 +3,7 @@
 <div class="ws-content">
 <p class="ws-context">{{referenceLabel course.courseNo course.name}} · {{referenceLabel student.studentNo student.name}}</p>
 <div class="table-responsive">
-<table class="table table-bordered">
+<table class="ws-mobile-cards table table-bordered">
   <thead>
     <tr>
       <th scope="col">課堂編號</th>
@@ -16,14 +16,14 @@
   <tbody>
     {{#each attends}}
     <tr>
-      <th scope="row">{{this.calendarId}}</th>
-      <td>{{this.startAtText}}</td>
-      <td>{{this.content}}</td>
-      <td>
+      <th scope="row" data-label="課堂編號">{{this.calendarId}}</th>
+      <td data-label="時間">{{this.startAtText}}</td>
+      <td data-label="內容">{{this.content}}</td>
+      <td data-label="出席狀況">
         {{this.statusText}}
         {{#if this.isCancelled}}<small class="d-block text-muted">課堂已取消</small>{{/if}}
       </td>
-      <td>{{#if this.reason}}{{this.reason}}{{else}}—{{/if}}</td>
+      <td data-label="原因">{{#if this.reason}}{{this.reason}}{{else}}—{{/if}}</td>
     </tr>
     {{else}}
     <tr>

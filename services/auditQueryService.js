@@ -4,6 +4,7 @@ const { isTaipeiDateKey, formatTaipeiDateTime } = require('../utils/date')
 const { accountLabel } = require('../utils/accountLabel')
 // Explicit allowlists: unknown or nested values are never serialized into HTML.
 const modules = {
+  Student:['學生管理',{status:'學籍',grade:'年級',version:'版本',courseId:'課程 ID',enrollmentId:'選課 ID',startsOn:'開始日期',endsOn:'結束日期',name:'姓名（遮罩）',sex:'性別（遮罩）',birth:'生日（遮罩）',school:'學校（遮罩）',tel:'電話（遮罩）',address:'地址（遮罩）',image:'照片（遮罩）',teachingNote:'教學備註（遮罩）',administrativeNote:'行政備註（遮罩）'}],
   SchoolAnnouncement:['校務公告',{title:'標題',content:'內容',publishedOn:'發布日期',deletedAt:'刪除時間'}],
   meeting:['會議紀錄',{subject:'主題',date:'開會日期',organizerId:'主持人',participants:'參與者',content:'內容',attachments:'附件編號',richText:'內文格式',deletedAt:'刪除時間'}],
   diary:['教師日誌',{date:'日期',content:'內容',subject:'主題',deletedAt:'刪除時間',CalendarId:'課堂 ID',attachments:'附件編號',attachmentNames:'附件名稱',richText:'內文格式'}],
@@ -20,7 +21,7 @@ const modules = {
   TeacherClockCorrection:['打卡更正',{status:'狀態'}], ShiftTemplate:['排班設定',{status:'狀態',isActive:'啟用狀態'}],TeacherShift:['教師排班',{status:'狀態',startAt:'開始時間',endAt:'結束時間'}],
   TeacherAttendanceReview:['出勤核對',{status:'狀態',month:'月份'}], TeacherLeaveRequest:['教師請假',{status:'狀態',startAt:'開始時間',endAt:'結束時間'}], TeacherLeaveType:['假別設定',{name:'名稱',isActive:'啟用狀態'}], TeacherWorkPolicy:['教師工作制度',{status:'狀態',effectiveMonth:'生效月份'}], SessionEnrollmentGrant:['課堂資格',{status:'狀態',CalendarId:'課堂 ID'}]
 }
-const actions = {create:'新增',update:'修改',delete:'刪除',configure:'設定',verify:'核對',publish:'公布',revoke:'撤銷',transfer_out:'移轉出庫',transfer_in:'移轉入庫',role_change:'角色異動',activation_change:'啟停異動',employment_change:'人事異動',password_reset:'密碼重設',password_reset_issue:'建立密碼重設',password_reset_revoke:'撤銷密碼重設'}
+const actions = {enrollment_add:'選課',enrollment_end:'退選',departure:'離校',reentry:'重新入校',grade_promotion:'批次升年級',create:'新增',update:'修改',delete:'刪除',configure:'設定',verify:'核對',publish:'公布',revoke:'撤銷',transfer_out:'移轉出庫',transfer_in:'移轉入庫',role_change:'角色異動',activation_change:'啟停異動',employment_change:'人事異動',password_reset:'密碼重設',password_reset_issue:'建立密碼重設',password_reset_revoke:'撤銷密碼重設'}
 const own = (obj,key) => Object.hasOwn(obj,key)
 const definition = type => own(modules,type) ? modules[type] : [type,{}]
 const actionLabel = value => own(actions,value) ? actions[value] : value
@@ -55,10 +56,12 @@ function presentAudit(row,people=new Map()) {
   const changes=[]
   for(const [key,label] of Object.entries(fields)) {
     if(!own(before,key)&&!own(after,key))continue
-    const a=safeValue(key,before[key],people), b=safeValue(key,after[key],people)
-    if(a!==b)changes.push({label,before:a,after:b})
+    const mask = row.entityType==='Student' && ['name','sex','birth','school','tel','address','image','teachingNote','administrativeNote'].includes(key)
+    const display = v => mask && v != null ? (v==='empty'?'空白':'已設定（遮罩）') : safeValue(key,v,people)
+    const a=display(before[key]), b=display(after[key])
+    if(a!==b || (mask && ((Array.isArray(before.fields)&&before.fields.includes(key))||(Array.isArray(after.fields)&&after.fields.includes(key)))))changes.push({label,before:a,after:b})
   }
-  const titleKey=['meeting','diary'].includes(row.entityType)?'subject':row.entityType==='SchoolAnnouncement'?'title':own(fields,'name')?'name':null
+  const titleKey=['meeting','diary'].includes(row.entityType)?'subject':row.entityType==='SchoolAnnouncement'?'title':row.entityType!=='Student'&&own(fields,'name')?'name':null
   const name=titleKey&&(after[titleKey]??before[titleKey])
   return {id:row.id,entityId:row.entityId,module,action:actionLabel(row.action),actor:people.get(row.actorId)||`帳號 #${row.actorId}`,time:formatTaipeiDateTime(new Date(row.occurredAt)),title:typeof name==='string'?name:`${module} #${row.entityId}`,changes,
     reason:own(modules,row.entityType)&&(row.entityType!=='User'||['role_change','activation_change'].includes(row.action))&&(row.entityType!=='Teacher'||row.action==='employment_change')&&typeof row.reason==='string'?row.reason:null,
@@ -88,7 +91,7 @@ function createAuditQueryService({AuditLog,User,Sequelize}) {
       const terms=[contains(col('requestId'))]
       if(matches.length)terms.push({actorId:{[Op.in]:matches}})
       if(Number.isSafeInteger(readPositiveId(filters.q)))terms.push({entityId:Number(filters.q)},{actorId:Number(filters.q)})
-      for(const [type,key] of [['meeting','subject'],['diary','subject'],['SchoolAnnouncement','title'],...Object.entries(modules).filter(([t,d])=>own(d[1],'name')).map(([t])=>[t,'name'])]) {
+      for(const [type,key] of [['meeting','subject'],['diary','subject'],['SchoolAnnouncement','title'],...Object.entries(modules).filter(([t,d])=>t!=='Student'&&own(d[1],'name')).map(([t])=>[t,'name'])]) {
         terms.push({entityType:type,[Op.or]:['before','after'].map(field=>contains(fn('JSON_UNQUOTE',fn('JSON_EXTRACT',col(field),`$.${key}`))))})
       }
       where[Op.and]=[{[Op.or]:terms}]

@@ -16,6 +16,10 @@ const departure = () => require('../services/studentDepartureService')
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
+const { readPositiveId } = require('../utils/formNumbers')
+const { getPageOffset,getPagination,getPaginationLinks } = require('../utils/pagination')
+const { getTaipeiMonthRange } = require('../utils/date')
+const { readWorkspace,tabs,pageSize } = require('../services/studentWorkspaceService')
 const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
 
 const adminStudentController = {
@@ -117,9 +121,26 @@ const adminStudentController = {
     }
 
     const active = student.status === STUDENT_STATUS.ACTIVE
+    const tab=req.query.tab??'profile', paging=getPageOffset(req.query.detailPage,pageSize)
+    const attendMonth=req.query.attendMonth??'', attendCourse=req.query.attendCourse ? readPositiveId(req.query.attendCourse) : undefined
+    if(!tabs.includes(tab)||!paging||(attendMonth!==''&&!getTaipeiMonthRange(attendMonth))||(attendCourse!==undefined&&!Number.isSafeInteger(attendCourse)))return sendPageError(res,400,'學生工作台篩選條件不正確。')
     const teaching = active ? await studentService.getStudentDetails(studentId, await resourceScope(req.user)) : null
+    const workspace = await readWorkspace(student,req.user,{tab,offset:paging.offset,attendMonth,attendCourse})
+    if(!workspace)return sendPageError(res,403)
+    const base=`/admin/students/${studentId}`
+    const url=(nextTab,detailPage)=>{
+      const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}
+      return navigationUrl(res.locals?.workspaceNav,`${base}?${params}`)
+    }
+    const labels=['基本資料','修課紀錄','出缺席','補課','帳務','異動紀錄']
+    const tabLinks=tabs.map((key,i)=>({label:labels[i],url:url(key),selected:key===tab}))
+    const pagination=getPagination({page:paging.page,pageSize,totalCount:workspace.count??0})
+    if(paging.page>pagination.totalPages)return res.redirect(302,url(tab,pagination.totalPages))
+    const viewFlags=Object.fromEntries(tabs.map(key=>[key+'Tab',key===tab]))
     return res.render('admin/students/detail', {
-      directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true, enrolledCourses: teaching?.enrolledCourses ?? []
+      directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true, enrolledCourses: teaching?.enrolledCourses ?? [],
+      ...workspace,...viewFlags,tabLinks, ...getPaginationLinks(pagination,n=>url(tab,n)),attendanceUrl:url('attendance'),courseUrl:url('courses'),makeupUrl:url('makeup'),billingUrl:url('billing'),
+      filterNavFrom:res.locals?.workspaceNav?.root?.href
     })
   },
 

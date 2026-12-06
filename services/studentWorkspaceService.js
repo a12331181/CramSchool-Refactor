@@ -1,0 +1,62 @@
+// Read-only administrator workspace: reuse authoritative enrollment, attendance and billing readers.
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
+const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
+const { getStudentAttendanceHistory } = require('./studentService')
+const { getStudentTuitionHistory } = require('./tuitionReportService')
+const { combinePaymentStatuses } = require('./tuitionBillFinancialService')
+const { currentMemberships } = require('./currentEnrollmentRules')
+const { presentAudit } = require('./auditQueryService')
+const { accountLabel } = require('../utils/accountLabel')
+const labels = require('../constants/attendStatusLabels')
+const STATUS = require('../constants/studentStatus')
+const models = require('../models')
+const tabs = ['profile','courses','attendance','makeup','billing','audit']
+const pageSize = 20
+const amount = n => Number.isSafeInteger(n) && n >= 0 ? `NT$ ${n.toLocaleString('en-US')}` : '待核對'
+async function readWorkspace(student, viewer, options) {
+  if (!isEffectiveAdmin(viewer)) return null
+  const { Enrollment, Course, Attend, MakeupLesson, AuditLog, User } = models
+  const now = new Date()
+  const periods = await Enrollment.findAll({where:{StudentId:student.id},raw:true,order:[['id','DESC']]})
+  const ids = [...new Set(periods.map(p=>p.CourseId))]
+  const courses = ids.length ? await Course.findAll({where:{id:ids},attributes:['id','courseNo','name','isActive','type','price'],raw:true}) : []
+  const courseMap = new Map(courses.map(c=>[c.id,c]))
+  const current = student.status===STATUS.ACTIVE ? currentMemberships(periods,now).filter(p=>courseMap.get(p.CourseId)?.isActive) : []
+  const currentIds = new Set(current.map(p=>p.id))
+  const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:p.status==='ended'?'已結束':'待核對'}))
+  const currentCourses = current.map(p=>({...courseMap.get(p.CourseId),enrollmentId:p.id,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對'}))
+  // Include all known course histories for the pending count, not only currently enrolled courses.
+  const [histories, billing, pendingMakeups] = await Promise.all([
+    Promise.all(ids.map(courseId=>getStudentAttendanceHistory({courseId,studentId:student.id,scope:{admin:true}}))),
+    getStudentTuitionHistory({studentId:student.id}),
+    MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
+  ])
+  const attendance = histories.filter(Boolean).flatMap(h=>h.attends.map(a=>({...a,courseId:h.course.id,courseName:h.course.name,time:formatTaipeiDateTime(a.startAt),statusText:a.isCancelled?'課堂已取消':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')}))).sort((a,b)=>new Date(b.startAt)-new Date(a.startAt)||b.calendarId-a.calendarId)
+  const pendingCount = attendance.filter(a=>!a.isCancelled&&a.status==='unmarked').length
+  const issued = billing.ok ? billing.rows.filter(r=>r.bill.status==='issued') : []
+  const payment = combinePaymentStatuses(issued.map(r=>r.paymentStatus))
+  const balance = billing.ok ? issued.length===0 ? 0 : payment?.ok ? payment.remainingAmount : null : null
+  const result={currentCourses,history,pendingCount,pendingMakeups,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
+  const slice=rows=>({rows:rows.slice(options.offset,options.offset+pageSize),count:rows.length})
+  if(options.tab==='attendance'){
+    const filtered=attendance.filter(a=>(!options.attendMonth||a.time?.startsWith(options.attendMonth))&&(!options.attendCourse||a.courseId===options.attendCourse))
+    const eligible=filtered.filter(a=>!a.isCancelled)
+    result.attendanceSummary=[['出席','present'],['請假','excused'],['曠課','absent'],['待點名','unmarked']].map(([label,status])=>({label,count:eligible.filter(a=>a.status===status).length}))
+    Object.assign(result,slice(filtered))
+  } else if(options.tab==='makeup'){
+    const {list}=require('./makeupService')
+    const data=await list({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize})
+    result.rows=data.rows;result.count=data.count
+  } else if(options.tab==='billing'){
+    result.billingUnavailable=!billing.ok
+    Object.assign(result,slice(billing.ok?billing.rows.map(r=>({id:r.bill.id,number:r.bill.billNo||r.bill.draftNo,month:r.bill.billingMonth,status:({issued:'正式帳單',draft:'草稿',void:'已作廢'})[r.bill.status]||'待核對',total:amount(r.amount),paid:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.paidAmount:null):'—',remaining:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.remainingAmount:null):'—',refund:r.bill.status==='issued'?amount(r.refunds?.ok?r.refunds.refundedAmount:null):'—'})):[]))
+  } else if(options.tab==='audit'){
+    const data=await AuditLog.findAndCountAll({where:{entityType:'Student',entityId:student.id},raw:true,order:[['occurredAt','DESC'],['id','DESC']],limit:pageSize,offset:options.offset})
+    const actorIds=[...new Set(data.rows.map(r=>r.actorId))]
+    const accounts=actorIds.length?await User.findAll({where:{id:actorIds},attributes:['id','name','userNo'],raw:true}):[]
+    const people=new Map(accounts.map(a=>[a.id,accountLabel(a)]))
+    result.rows=data.rows.map(r=>presentAudit(r,people));result.count=data.count
+  }
+  return result
+}
+module.exports={readWorkspace,tabs,pageSize}

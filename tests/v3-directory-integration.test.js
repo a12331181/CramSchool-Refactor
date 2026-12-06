@@ -5,6 +5,7 @@ const { navigationFor, navigationUrl, returnUrl } = require('../utils/workspaceN
 const workspacePage = require('../config/workspace-pages')
 function load(name, deps) {
   const file = require.resolve('../controllers/' + name), original = Module._load
+  if(name==='adminStudentController' && !Object.hasOwn(deps,'../services/studentWorkspaceService')) deps['../services/studentWorkspaceService']={readWorkspace:async()=>({}),tabs:['profile','courses','attendance','makeup','billing','audit'],pageSize:20}
   delete require.cache[file]
   Module._load = function (request, parent, ...rest) {
     if (parent?.filename === file && Object.hasOwn(deps, request)) return deps[request]

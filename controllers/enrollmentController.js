@@ -23,7 +23,7 @@ const enrollmentController = {
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/students'))
     }
 
-    return res.render('admin/students/enrollment', result)
+    return res.render('admin/students/enrollment', { ...result, availableCourses:result.courses.filter(c=>c.isActive&&!c.isEnrolled&&!c.requiresReview), existingCourses:result.courses.filter(c=>c.isEnrolled||c.requiresReview) })
   },
 
   getAddEnrollmentPreview: async (req,res) => {
@@ -73,7 +73,7 @@ const enrollmentController = {
     )
 
     return res.redirect(
-      navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/enrolls`)
+      navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}?tab=courses`)
     )
   },
 
@@ -126,7 +126,7 @@ const enrollmentController = {
     return res.redirect(
       reason === 'STUDENT_UNAVAILABLE'
         ? returnUrl(res.locals.workspaceNav, '/admin/students')
-        : navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}/enrolls`)
+        : navigationUrl(res.locals.workspaceNav, removed ? `/admin/students/${studentId}?tab=courses` : `/admin/students/${studentId}/enrolls`)
     )
   },
 }
