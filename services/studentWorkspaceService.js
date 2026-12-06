@@ -1,8 +1,9 @@
 // Read-only administrator workspace: reuse authoritative enrollment, attendance and billing readers.
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
-const { getStudentAttendanceHistory } = require('./studentService')
+const { getAdminWorkspaceAttendance } = require('./studentService')
 const { getStudentTuitionHistory } = require('./tuitionReportService')
+const { list: listMakeups } = require('./makeupService')
 const { combinePaymentStatuses } = require('./tuitionBillFinancialService')
 const { currentMemberships } = require('./currentEnrollmentRules')
 const { presentAudit } = require('./auditQueryService')
@@ -26,12 +27,12 @@ async function readWorkspace(student, viewer, options) {
   const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:p.status==='ended'?'已結束':'待核對'}))
   const currentCourses = current.map(p=>({...courseMap.get(p.CourseId),enrollmentId:p.id,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對'}))
   // Include all known course histories for the pending count, not only currently enrolled courses.
-  const [histories, billing, pendingMakeups] = await Promise.all([
-    Promise.all(ids.map(courseId=>getStudentAttendanceHistory({courseId,studentId:student.id,scope:{admin:true}}))),
+  const [attendanceRows, billing, pendingMakeups] = await Promise.all([
+    getAdminWorkspaceAttendance({studentId:student.id,viewer,periods,courseIds:courses.map(c=>c.id),now,pendingOnly:options.tab!=='attendance'}),
     getStudentTuitionHistory({studentId:student.id}),
     MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
   ])
-  const attendance = histories.filter(Boolean).flatMap(h=>h.attends.map(a=>({...a,courseId:h.course.id,courseName:h.course.name,time:formatTaipeiDateTime(a.startAt),statusText:a.isCancelled?'課堂已取消':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')}))).sort((a,b)=>new Date(b.startAt)-new Date(a.startAt)||b.calendarId-a.calendarId)
+  const attendance = attendanceRows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,time:formatTaipeiDateTime(a.startAt),statusText:a.isCancelled?'課堂已取消':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')})).sort((a,b)=>b.startAt-a.startAt||b.calendarId-a.calendarId)
   const pendingCount = attendance.filter(a=>!a.isCancelled&&a.status==='unmarked').length
   const issued = billing.ok ? billing.rows.filter(r=>r.bill.status==='issued') : []
   const payment = combinePaymentStatuses(issued.map(r=>r.paymentStatus))
@@ -44,8 +45,7 @@ async function readWorkspace(student, viewer, options) {
     result.attendanceSummary=[['出席','present'],['請假','excused'],['曠課','absent'],['待點名','unmarked']].map(([label,status])=>({label,count:eligible.filter(a=>a.status===status).length}))
     Object.assign(result,slice(filtered))
   } else if(options.tab==='makeup'){
-    const {list}=require('./makeupService')
-    const data=await list({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize})
+    const data=await listMakeups({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize,resolution:options.makeupResolution || undefined,readOnlySummary:true})
     result.rows=data.rows;result.count=data.count
   } else if(options.tab==='billing'){
     result.billingUnavailable=!billing.ok

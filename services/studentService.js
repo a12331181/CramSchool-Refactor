@@ -397,8 +397,24 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
   ])
 
   const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId})
-  const now = Date.now()
+  const attends = collectAttendanceRows(calendars, enrollments, grants, { scope, owner, now: Date.now() })
+  if (!scope.admin && !owner && !attends.length) return null
+  return { student, course, attends, canReadProfile: require('../policies/resourceScope').canReadStudent(scope,studentId) }
+}
+
+// Use one projection for teacher history and the administrator's batched workspace.
+function collectAttendanceRows(calendars, enrollments, grants, {scope, owner = false, now, pendingOnly = false}) {
   const attends = []
+  const periodsByCourse = new Map()
+  for (const row of enrollments) {
+    if (!periodsByCourse.has(row.CourseId)) periodsByCourse.set(row.CourseId, [])
+    periodsByCourse.get(row.CourseId).push(row)
+  }
+  const grantsByCalendar = new Map()
+  for (const grant of grants) {
+    if (!grantsByCalendar.has(grant.CalendarId)) grantsByCalendar.set(grant.CalendarId, [])
+    grantsByCalendar.get(grant.CalendarId).push(grant)
+  }
   for (const calendar of calendars) {
     const plain = calendar.get({ plain: true })
     const { id, startAt, endAt, status: sessionStatus, content, Attends } = plain
@@ -411,18 +427,20 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     if (!scope.admin && ((!owner && plain.TeacherId !== scope.teacherId) || endAt.getTime() > now || sessionStatus === COURSE_SESSION_STATUS.CANCELLED)) continue
     const attend = Attends[0]
     if(!scope.admin&&!owner){
-      const confirmed=getConfirmedSessionEnrollment(mergeSessionGrants(enrollments,grants,plain),startAt)
+      const confirmed=getConfirmedSessionEnrollment(mergeSessionGrants(periodsByCourse.get(plain.CourseId) || [],grantsByCalendar.get(id) || [],plain),startAt)
       if(!confirmed||Attends.length>1||(attend&&attend.EnrollmentId!==confirmed.id))continue
     }
     const isCancelled = sessionStatus === COURSE_SESSION_STATUS.CANCELLED
     if (!attend) {
       if (isCancelled || endAt.getTime() > now) continue
 
-      if (!getConfirmedSessionEnrollment(mergeSessionGrants(enrollments,grants,plain), startAt)) continue
+      if (!getConfirmedSessionEnrollment(mergeSessionGrants(periodsByCourse.get(plain.CourseId) || [],grantsByCalendar.get(id) || [],plain), startAt)) continue
     }
 
+    if (pendingOnly && (isCancelled || (attend && attend.status !== ATTEND_STATUS.UNMARKED))) continue
     attends.push({
       calendarId: id,
+      courseId: plain.CourseId,
       startAt,
       content,
       status: attend ? attend.status : ATTEND_STATUS.UNMARKED,
@@ -431,13 +449,31 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
     })
   }
 
-  if (!scope.admin && !owner && !attends.length) return null
-  return { student, course, attends, canReadProfile: require('../policies/resourceScope').canReadStudent(scope,studentId) }
+  return attends
+}
+
+async function getAdminWorkspaceAttendance({studentId, viewer, periods, courseIds, now = new Date(), pendingOnly = false}) {
+  if (!isEffectiveAdmin(viewer)) return null
+  if (!courseIds.length) return []
+  const eligiblePeriods = periods.filter(p => p.StudentId === studentId && courseIds.includes(p.CourseId) && [ENROLLMENT_STATUS.ACTIVE, ENROLLMENT_STATUS.ENDED].includes(p.status))
+  const calendars = await Calendar.findAll({
+    attributes: ['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','status',...(!pendingOnly ? ['content'] : [])],
+    where: {
+      CourseId: { [Op.in]: courseIds }, sessionKind: 'regular',
+      status: { [Op.in]: Object.values(COURSE_SESSION_STATUS).filter(status => !pendingOnly || status !== COURSE_SESSION_STATUS.CANCELLED) },
+      startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null }
+    },
+    include: [{model: Attend, attributes: ['id','EnrollmentId','status',...(!pendingOnly ? ['reason'] : [])], where: {StudentId: studentId}, required: false}],
+    order: [['startAt','DESC'],['id','DESC']]
+  })
+  const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId})
+  return collectAttendanceRows(calendars, eligiblePeriods, grants, {scope:{admin:true},now:now.getTime(),pendingOnly})
 }
 
 module.exports = {
   getStudentReference,
   getStudentAttendanceHistory,
+  getAdminWorkspaceAttendance,
   getStudentDetails,
   getStudentsPage,
   getAdminStudentsPage,

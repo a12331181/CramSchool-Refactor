@@ -2,7 +2,6 @@ const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 處理管理端學生資料、在學狀態及選課頁面。
 
 const STUDENT_STATUS = require('../constants/studentStatus')
-const { resourceScope } = require('../policies/resourceScope')
 const responses = require('../constants/messages/adminStudent')
 const { SEX_OPTIONS } = require('../constants/profileOptions')
 
@@ -17,6 +16,7 @@ const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
 const { readPositiveId } = require('../utils/formNumbers')
+const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { getPageOffset,getPagination,getPaginationLinks } = require('../utils/pagination')
 const { getTaipeiMonthRange } = require('../utils/date')
 const { readWorkspace,tabs,pageSize } = require('../services/studentWorkspaceService')
@@ -106,11 +106,18 @@ const adminStudentController = {
   },
 
   getStudentDetailsPage: async (req, res) => {
-    const studentId = Number(req.params.studentId)
-
-    if (!Number.isSafeInteger(studentId) || studentId < 1) {
+    if (!isEffectiveAdmin(req.user)) return sendPageError(res,403)
+    const studentId = readPositiveId(req.params.studentId)
+    if (!Number.isSafeInteger(studentId)) {
       return sendPageError(res, 400, responses.getStudentDetailsPageInvalidStudent)
     }
+    const tab = req.query.tab ?? 'profile'
+    const paging = getPageOffset(req.query.detailPage,pageSize)
+    const attendMonth = req.query.attendMonth ?? ''
+    const attendCourse = req.query.attendCourse === undefined || req.query.attendCourse === '' ? undefined : readPositiveId(req.query.attendCourse)
+    const makeupResolution = req.query.makeupResolution ?? ''
+    const makeupFilters = ['', 'unreviewed', 'pending', 'scheduled', 'completed', 'closed']
+    if (!tabs.includes(tab) || !paging || (attendMonth !== '' && !getTaipeiMonthRange(attendMonth)) || (attendCourse !== undefined && !Number.isSafeInteger(attendCourse)) || !makeupFilters.includes(makeupResolution)) return sendPageError(res,400,'學生工作台篩選條件不正確。')
 
     const student = await studentService.getAdminStudentDetails(
       studentId
@@ -121,25 +128,22 @@ const adminStudentController = {
     }
 
     const active = student.status === STUDENT_STATUS.ACTIVE
-    const tab=req.query.tab??'profile', paging=getPageOffset(req.query.detailPage,pageSize)
-    const attendMonth=req.query.attendMonth??'', attendCourse=req.query.attendCourse ? readPositiveId(req.query.attendCourse) : undefined
-    if(!tabs.includes(tab)||!paging||(attendMonth!==''&&!getTaipeiMonthRange(attendMonth))||(attendCourse!==undefined&&!Number.isSafeInteger(attendCourse)))return sendPageError(res,400,'學生工作台篩選條件不正確。')
-    const teaching = active ? await studentService.getStudentDetails(studentId, await resourceScope(req.user)) : null
-    const workspace = await readWorkspace(student,req.user,{tab,offset:paging.offset,attendMonth,attendCourse})
+    const workspace = await readWorkspace(student,req.user,{tab,offset:paging.offset,attendMonth,attendCourse,makeupResolution})
     if(!workspace)return sendPageError(res,403)
     const base=`/admin/students/${studentId}`
     const url=(nextTab,detailPage)=>{
-      const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}
+      const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}if(nextTab==='makeup'&&makeupResolution)params.set('makeupResolution',makeupResolution)
       return navigationUrl(res.locals?.workspaceNav,`${base}?${params}`)
     }
+    const makeupOptions = makeupFilters.map((value,i)=>({value,label:['全部紀錄','待管理員決定（未建立補課）','待安排','已安排','已完成','已結案'][i],selected:value===makeupResolution}))
     const labels=['基本資料','修課紀錄','出缺席','補課','帳務','異動紀錄']
     const tabLinks=tabs.map((key,i)=>({label:labels[i],url:url(key),selected:key===tab}))
     const pagination=getPagination({page:paging.page,pageSize,totalCount:workspace.count??0})
     if(paging.page>pagination.totalPages)return res.redirect(302,url(tab,pagination.totalPages))
     const viewFlags=Object.fromEntries(tabs.map(key=>[key+'Tab',key===tab]))
     return res.render('admin/students/detail', {
-      directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true, enrolledCourses: teaching?.enrolledCourses ?? [],
-      ...workspace,...viewFlags,tabLinks, ...getPaginationLinks(pagination,n=>url(tab,n)),attendanceUrl:url('attendance'),courseUrl:url('courses'),makeupUrl:url('makeup'),billingUrl:url('billing'),
+      directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true,
+      ...workspace,...viewFlags,tabLinks,makeupOptions, ...getPaginationLinks(pagination,n=>url(tab,n)),attendanceUrl:url('attendance'),courseUrl:url('courses'),makeupUrl:url('makeup'),billingUrl:url('billing'),
       filterNavFrom:res.locals?.workspaceNav?.root?.href
     })
   },

@@ -48,7 +48,7 @@ function sessionLabel(session) {
     .join(' · ')
 }
 
-async function list({ offset, limit, attendId, date, studentId, courseId, originalDate, status, resolution }) {
+async function list({ offset, limit, attendId, date, studentId, courseId, originalDate, status, resolution, readOnlySummary = false }) {
   const scope = { ...(attendId && { id: attendId }), ...(studentId && { StudentId: studentId }), ...(status && { status }) }
   const originalScope = { ...(courseId && { CourseId: courseId }), ...(originalDate && { startAt: { [Op.gte]: parseTaipeiDateTime(originalDate + 'T00:00'), [Op.lt]: new Date(parseTaipeiDateTime(originalDate + 'T00:00').getTime() + 86400000) } }) }
   if (resolution === 'unreviewed') scope['$MakeupLesson.id$'] = null
@@ -71,7 +71,7 @@ async function list({ offset, limit, attendId, date, studentId, courseId, origin
     ids.length
       ? TuitionLeaveReview.findAll({ where: { AttendId: ids }, order: [['id', 'DESC']], raw: true })
       : [],
-    Calendar.findAll({
+    readOnlySummary ? [] : Calendar.findAll({
       where: {
         status: 'scheduled',
         startAt: {
@@ -85,9 +85,9 @@ async function list({ offset, limit, attendId, date, studentId, courseId, origin
         ['id', 'ASC']
       ]
     }),
-    rows.some(a=>a.MakeupLesson) ? MakeupAttempt.findAll({ where:{MakeupLessonId:rows.filter(a=>a.MakeupLesson).map(a=>a.MakeupLesson.id)}, order:[['id','DESC']],raw:true }) : []
+    !readOnlySummary && rows.some(a=>a.MakeupLesson) ? MakeupAttempt.findAll({ where:{MakeupLessonId:rows.filter(a=>a.MakeupLesson).map(a=>a.MakeupLesson.id)}, order:[['id','DESC']],raw:true }) : []
   ])
-  const [teachers, rooms] = await Promise.all([Teacher.findAll({where:{status:1},attributes:['id','name'],order:[['name','ASC']],raw:true}), Classroom.findAll({where:{isActive:true},attributes:['id','name'],order:[['name','ASC']],raw:true})])
+  const [teachers, rooms] = readOnlySummary ? [[], []] : await Promise.all([Teacher.findAll({where:{status:1},attributes:['id','name'],order:[['name','ASC']],raw:true}), Classroom.findAll({where:{isActive:true},attributes:['id','name'],order:[['name','ASC']],raw:true})])
   return {
     count, teachers, rooms,
     targets: targets.map(s => ({ id: s.id, name: sessionLabel(s) })),

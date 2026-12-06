@@ -93,3 +93,12 @@ test('retained makeup uses ended original period for actual teacher marking and 
  const f=fixture({leftStudent:true,standalone:true,nowPhase:'current',admin:false});assert.equal(await f.mark(),true);assert.equal(f.attempts[0].attendanceStatus,'present');assert.equal(f.originals[0].status,'excused')
  const g=fixture({leftStudent:true,standalone:true,status:'present'});assert.equal((await g.complete()).ok,true);assert.equal(g.lessons[0].state,'completed');assert.equal(g.originals[0].status,'excused')
 })
+
+test('read-only student makeup summary skips schedule candidates, rooms, teachers and attempts but retains compensation labels',async()=>{
+ const calendar={id:11,CourseId:4,startAt:new Date('2026-11-01T01:00Z'),Course:{name:'數學'},Teacher:{name:'教師'}}
+ const attend={id:20,StudentId:30,CalendarId:11,Student:{name:'學生'},Calendar:calendar,version:2,status:'excused',MakeupLesson:{id:50,state:'scheduled',version:1,TargetCalendarId:12,target:{...calendar,id:12}}}
+ const reads=[];const impossible=async()=>{throw Error('unnecessary summary query')}
+ const models={Attend:{findAndCountAll:async q=>{reads.push(q);return {count:1,rows:[{...attend,toJSON:()=>attend}]}}},Calendar:{findAll:impossible},Teacher:{findAll:impossible},Classroom:{findAll:impossible},MakeupAttempt:{findAll:impossible},TuitionBillItem:{findAll:async()=>[]},TuitionLeaveReview:{findAll:async()=>[]}}
+ const makeup=load('makeupService',models);const result=await makeup.list({studentId:30,resolution:'scheduled',offset:20,limit:20,readOnlySummary:true})
+ assert.equal(reads[0].where.StudentId,30);assert.equal(reads[0].where['$MakeupLesson.state$'],'scheduled');assert.equal(reads[0].offset,20);assert.equal(result.count,1);assert.equal(result.rows[0].label,'已安排');assert.equal(result.rows[0].credit,'尚無折抵紀錄');assert.deepEqual(result.targets,[]);assert.deepEqual(result.teachers,[])
+})

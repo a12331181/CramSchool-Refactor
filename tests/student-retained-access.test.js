@@ -65,3 +65,17 @@ test('direct photo URL checks active scope and separately verified retained scop
  const a=response();await photo({user:viewer,params:{filename}},a);assert.equal(a.code,200);assert.ok(a.data);assert.deepEqual(seen.at(-1).id,[21]);assert.equal(seen.at(-1).status,2)
  time=shift(f.target.endAt,30);const b=response();await photo({user:viewer,params:{filename}},b);assert.equal(b.code,404)
 })
+
+test('admin workspace batches across courses without borrowing another course enrollment; summary and detail pending counts agree',async()=>{
+ const now=new Date('2026-12-01T00:00Z'), past={...original,startAt:new Date('2026-11-15T01:00Z'),endAt:new Date('2026-11-15T02:00Z')}
+ const periods=[period,{...period,id:18,CourseId:2,startsOn:'2026-11-25',endsOn:'2026-11-30'},{...period,id:19,StudentId:99,CourseId:2}]
+ const records=[{...past,id:1,Attends:[]},{...past,id:2,CourseId:2,Attends:[]},{...past,id:3,Attends:[{id:21,EnrollmentId:9,status:'present'}]},{...past,id:4,status:'cancelled',Attends:[{id:22,EnrollmentId:9,status:'unmarked'}]},{...past,id:5,Attends:[{id:23,EnrollmentId:9,status:'unmarked'}]},{...past,id:6,startAt:new Date('2099-01-01T01:00Z'),endAt:new Date('2099-01-01T02:00Z'),Attends:[]}]
+ const reads=[];const admin={id:1,isActive:true,isAdmin:true}
+ const service=loadStudent({Calendar:{findAll:async q=>{reads.push(['calendar',q]);assert.deepEqual(q.where.CourseId[Op.in],[1,2]);assert.equal(q.include[0].where.StudentId,21);return records.map(r=>({id:r.id,get:()=>r}))}},SessionEnrollmentGrant:{findAll:async q=>{reads.push(['grants',q]);assert.equal(q.where.StudentId,21);return []}}})
+ const args={studentId:21,viewer:admin,periods,courseIds:[1,2],now}
+ assert.equal(await service.getAdminWorkspaceAttendance({...args,viewer}),null);assert.equal(reads.length,0)
+ assert.deepEqual(await service.getAdminWorkspaceAttendance({...args,courseIds:[]}),[]);assert.equal(reads.length,0)
+ const full=await service.getAdminWorkspaceAttendance(args);assert.deepEqual(full.map(r=>r.calendarId),[1,3,4,5]);assert.equal(reads.length,2)
+ const pending=await service.getAdminWorkspaceAttendance({...args,pendingOnly:true});assert.deepEqual(pending.map(r=>r.calendarId),[1,5]);assert.equal(reads.length,4);assert.ok(!reads[2][1].attributes.includes('content'));assert.ok(!reads[2][1].include[0].attributes.includes('reason'))
+ assert.deepEqual(pending.map(r=>r.calendarId),full.filter(r=>r.status==='unmarked'&&!r.isCancelled).map(r=>r.calendarId))
+})

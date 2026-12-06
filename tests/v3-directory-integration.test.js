@@ -29,10 +29,10 @@ test('legacy student directory retains validated query; non-admin uses only scop
  const t=response();await controller.getStudentListPage({user:teacher,query:{}},t);assert.equal(t.view,'students/index');assert.equal(t.data.manageStudents,false)
  const b=response();await controller.getStudentListPage({user:admin,query:{q:['bad']}},b);assert.equal(b.code,400)
 })
-test('admin detail includes existing authorized teaching information only for active students',async()=>{
- let status=1,reads=0;const scope={admin:true},controller=load('adminStudentController',{'../services/profileImageService':{},'../utils/imageStorage':{},'../services/studentService':{getAdminStudentDetails:async id=>({id,status}),getStudentDetails:async(id,s)=>(assert.equal(s,scope),reads++,{enrolledCourses:[{id:3}]})},'../policies/resourceScope':{resourceScope:async v=>(assert.equal(v,admin),scope)}})
- const req={user:admin,params:{studentId:'2'},query:{page:'4'}},r=response();await controller.getStudentDetailsPage(req,r);assert.equal(r.data.active,true);assert.deepEqual(r.data.enrolledCourses,[{id:3}]);assert.equal(reads,1)
- status=2;const r2=response();await controller.getStudentDetailsPage(req,r2);assert.equal(r2.data.active,false);assert.deepEqual(r2.data.enrolledCourses,[]);assert.equal(reads,1)
+test('admin detail uses the workspace result without a redundant teaching-scope read',async()=>{
+ let status=1,reads=0;const controller=load('adminStudentController',{'../services/profileImageService':{},'../utils/imageStorage':{},'../services/studentService':{getAdminStudentDetails:async id=>({id,status}),getStudentDetails:async()=>{throw Error('redundant read')}},'../services/studentWorkspaceService':{readWorkspace:async(student,viewer,options)=>{reads++;assert.equal(viewer,admin);return {currentCourses:student.status===1?[{id:3}]:[]}},tabs:['profile','courses','attendance','makeup','billing','audit'],pageSize:20}})
+ const req={user:admin,params:{studentId:'2'},query:{page:'4'}},r=response();await controller.getStudentDetailsPage(req,r);assert.equal(r.data.active,true);assert.deepEqual(r.data.currentCourses,[{id:3}]);assert.equal(reads,1)
+ status=2;const r2=response();await controller.getStudentDetailsPage(req,r2);assert.equal(r2.data.active,false);assert.deepEqual(r2.data.currentCourses,[]);assert.equal(reads,2)
 })
 test('admin canonical lists keep return page through teaching details and never leak to teacher context',()=>{
  const courses='/admin/courses?page=3',students='/admin/students?page=2&courseId=7&q=Lee'
