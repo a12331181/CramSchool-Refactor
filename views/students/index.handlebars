@@ -1,20 +1,23 @@
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
-  {{#if user.isAdmin}}<div class="ws-tools">{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{> workspace/action-link href=(navHref @root "/admin/students/promotion") label="批次升年級" icon="users"}}</div>{{/if}}
+  {{#if manageStudents}}<div class="ws-tools">{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{> workspace/action-link href=(navHref @root "/admin/students/promotion") label="批次升年級" icon="users"}}</div>{{/if}}
   {{#unless manageStudents}}<a class="ws-btn" href="/cramschool/attend">本人授課及歷史紀錄</a>{{/unless}}
 </div>
 {{#if retainedMakeups}}
 <section class="ws-sheet"><h2>離校學生 · 指定保留補課</h2><p>僅顯示目前授權場次，與在學學生名單分開。</p><ul>{{#each retainedMakeups}}<li><a href="/cramschool/students/{{id}}">{{name}}（{{studentNo}}）</a> · {{grade}}<ul>{{#each sessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課名冊</a></li>{{/each}}</ul></li>{{/each}}</ul></section>
 {{/if}}
 
+{{#if manageStudents}}<nav class="stu-metrics" aria-label="全校學籍統計">{{#each statusCards}}<a class="stu-metric" href="{{url}}" {{#if selected}}aria-current="page"{{/if}}><span>{{label}}</span><strong>{{total}} 位</strong></a>{{/each}}</nav>{{/if}}
 <section class="ws-panel" aria-labelledby="students-title">
   <header class="ws-panel-head ws-directory-head">
-    <div class="ws-total"><h2 id="students-title">{{> workspace/icon name="users"}}{{#if courseId}}篩選結果{{else}}全部學生{{/if}}</h2><span>{{count}} 位</span></div>
+    <div class="ws-total"><h2 id="students-title">{{> workspace/icon name="users"}}查詢結果</h2><span>{{count}} 位</span></div>
     <form action="{{directoryPath}}" method="get" class="ws-filters">
+      {{#if manageStudents}}<input type="hidden" name="status" value="{{status}}">{{/if}}
       <label for="student-search">姓名或學號</label><input id="student-search" type="search" name="q" maxlength="80" value="{{query}}">
       <label for="courseId">{{> workspace/icon name="filter"}}依課程篩選</label>
       <select id="courseId" name="courseId">
         <option value=""{{#ifCond '' courseId}} selected{{/ifCond}}>全部課程</option>
+        {{#if manageStudents}}<option value="none"{{#ifCond courseId "none"}} selected{{/ifCond}}>無目前修課</option>{{/if}}
         {{#each courses}}<option value="{{id}}"{{#ifCond id ../courseId}} selected{{/ifCond}}>{{referenceLabel courseNo name}}</option>{{/each}}
       </select>
       <button class="ws-btn" type="submit">套用</button>
@@ -25,7 +28,7 @@
     <thead><tr>
       <th scope="col">序號</th><th scope="col">學生姓名</th><th scope="col">學號</th><th scope="col">學校</th><th scope="col">年級</th>
       {{#if manageStudents}}<th scope="col">性別</th>{{/if}}<th scope="col">學籍狀態</th>
-      {{#if manageStudents}}<th scope="col">操作</th>{{/if}}
+      {{#if manageStudents}}<th scope="col">目前修課</th>{{/if}}
     </tr></thead>
     <tbody>{{#each students}}
       <tr id="student-{{id}}">
@@ -38,18 +41,12 @@
         <td data-label="學籍狀態">
           {{#if ../manageStudents}}
             {{#ifCond status ../activeStatus}}<span class="ws-status">在學</span>
-            {{else}}{{#ifCond status ../leftStatus}}<span class="ws-status ws-inactive">離開</span>
+            {{else}}{{#ifCond status ../leftStatus}}<span class="ws-status ws-inactive">離校</span>
             {{else}}<span class="ws-status ws-inactive">待確認</span>{{/ifCond}}{{/ifCond}}
           {{else}}<span class="ws-status">在學</span>{{/if}}
         </td>
         {{#if ../manageStudents}}
-        <td class="ws-operations" data-label="操作"><div class="ws-actions">
-          <a class="ws-action" href="{{navHref @root "/admin/students/" id "/edit"}}">{{> workspace/icon name="edit"}}編輯</a>
-          {{#ifCond status ../activeStatus}}
-          <a class="ws-action" href="{{navHref @root "/admin/students/" id "/enrolls"}}">{{> workspace/icon name="book"}}選課</a>
-
-          {{/ifCond}}
-        </div></td>
+        <td data-label="目前修課">{{#each currentCourses}}<span class="stu-course-chip">{{this}}</span>{{else}}無目前修課{{/each}}</td>
         {{/if}}
       </tr>
     {{/each}}</tbody>

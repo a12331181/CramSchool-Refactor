@@ -4,16 +4,16 @@ const month = value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
 const studentTuitionStatus = require('../constants/studentTuitionStatus')
 // 導覽角色表示需與帳號授權接受的布林／數字格式一致；不取代 Route 授權。
 const hasAdminRole = user => user?.isAdmin === true || user?.isAdmin === 1
-const fields = { page: id, courseId: id, q: value => value.length <= 80,
+const fields = { page: id, courseId: value => id(value) || value === 'none', q: value => value.length <= 80,
   payKind: value => ['monthly','work_hour','lesson','teaching_hour','revenue_share','lecturer','monthly_coverage'].includes(value),
   workMode: value => ['fixed','flexible','teaching_only'].includes(value),
   month, history: value => ['0','1'].includes(value), billingMonth: month, filter: value => ['all', 'unpaid', 'review'].includes(value), totals: value => value === '1',
-  status: value => ['all','active','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
+  status: value => ['all','active','left','closed','1', '2', '3', 'scheduled', 'completed', 'cancelled', ...Object.keys(studentTuitionStatus)].includes(value) }
 const lists = [
   ['/cramschool/inventory','inventory','教材庫存',[]],
   ['/admin/course-prefixes', 'admin-course-prefixes', '課程編號設定', []],
   ['/admin/classrooms', 'admin-classrooms', '教室管理', []],
-  ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q']],
+  ['/admin/students', 'admin-students', '學生管理', ['page', 'courseId', 'q','status']],
   ['/admin/courses', 'admin-courses', '課程管理', ['page']],
   ['/admin/teachers/work-attendance', 'admin-attendance-review', '全校出勤核對', ['month']],
   ['/admin/teachers', 'admin-teachers', '員工管理', ['page', 'status', 'q', 'payKind', 'workMode']],
@@ -81,8 +81,9 @@ function cleanList(value, admin) {
   for (const key of info.keys) {
     const values = parsed.query.getAll(key)
     if (values.length !== 1 || !fields[key](values[0]) || /[\x00-\x1f\x7f]/.test(values[0])) continue
+    if (key === 'courseId' && values[0] === 'none' && info.tab !== 'admin-students') continue
     if (key === 'status') {
-      const allowed = info.tab === 'admin-teachers' ? ['1', '2', '3']
+      const allowed = info.tab === 'admin-students' ? ['all','active','left'] : info.tab === 'admin-teachers' ? ['1', '2', '3']
         : info.tab === 'billing' ? Object.keys(studentTuitionStatus) : info.path === '/cramschool/diaries' ? ['all','active','closed'] : ['scheduled', 'completed', 'cancelled']
       if (!allowed.includes(values[0])) continue
     }

@@ -80,7 +80,7 @@ async function getStudentsPage({ page, courseId, pageSize, query: search, scope 
     raw: true,
     distinct: true,
     where: { status: STUDENT_STATUS.ACTIVE, ...studentSearch(search), ...(scope.admin ? {} : { id: ids }) },
-    order: [['id', 'ASC']],
+    order: [['studentNo', 'ASC'], ['id', 'ASC']],
     limit: pageSize,
     offset
   }
@@ -112,40 +112,32 @@ async function getStudentsPage({ page, courseId, pageSize, query: search, scope 
   }
 }
 
-async function getAdminStudentsPage({ page, pageSize, courseId, query: search }) {
-  const query = {
-    attributes: ['id', 'studentNo', 'name', 'sex', 'school', 'grade', 'status'],
-    where: studentSearch(search),
-    order: [
-      ['status', 'ASC'],
-      ['id', 'ASC']
-    ],
-    limit: pageSize,
-    offset: (page - 1) * pageSize,
-    distinct: true
-  }
-
+async function getAdminStudentsPage({ page, pageSize, courseId, query: search, status = 'active' }) {
+  const now = new Date()
+  const where = { ...studentSearch(search), ...(status === 'active' ? {status: STUDENT_STATUS.ACTIVE} : status === 'left' ? {status: STUDENT_STATUS.LEFT} : {}) }
+  const courses = await Course.findAll({ attributes: ['id','courseNo','name'], where:{isActive:true}, order:[['id','ASC']], raw:true })
+  const courseIds = courses.map(c=>c.id)
   if (courseId !== undefined) {
-    const course = await Course.findByPk(courseId, { attributes: ['id', 'isActive'], raw: true })
-    const periods = course?.isActive ? await Enrollment.findAll({ where: { CourseId: courseId }, raw: true }) : []
-    query.where.id = currentMemberships(periods).map(row => row.StudentId)
-    query.where.status = STUDENT_STATUS.ACTIVE
+    const ids = courseId === 'none' ? courseIds : courseIds.filter(id=>id===courseId)
+    const periods = ids.length ? await Enrollment.findAll({where:{CourseId:ids},raw:true}) : []
+    const members = [...new Set(currentMemberships(periods,now).map(r=>r.StudentId))]
+    if(courseId==='none') {
+      // Left students have no current enrollment even when legacy data needs review.
+      if(members.length) where[Op.and] = [{[Op.or]:[{status:STUDENT_STATUS.LEFT},{id:{[Op.notIn]:members}}]}]
+    } else {
+      where.id=members
+      where[Op.and]=[{status:STUDENT_STATUS.ACTIVE}]
+    }
   }
-
-  const [result, courses] = await Promise.all([
-    Student.findAndCountAll(query),
-    Course.findAll({
-      attributes: ['id', 'courseNo', 'name'],
-      order: [['id', 'ASC']],
-      raw: true
-    })
+  const [result,all,active,left] = await Promise.all([
+    Student.findAndCountAll({attributes:['id','studentNo','name','sex','school','grade','status'],where,order:[['studentNo','ASC'],['id','ASC']],limit:pageSize,offset:(page-1)*pageSize,raw:true}),
+    Student.count(),Student.count({where:{status:STUDENT_STATUS.ACTIVE}}),Student.count({where:{status:STUDENT_STATUS.LEFT}})
   ])
-
-  return {
-    rows: result.rows.map(student => student.toJSON()),
-    count: result.count,
-    courses
-  }
+  const studentIds = result.rows.filter(r=>r.status===STUDENT_STATUS.ACTIVE).map(r=>r.id)
+  const periods = studentIds.length && courseIds.length ? await Enrollment.findAll({where:{StudentId:studentIds,CourseId:courseIds},raw:true}) : []
+  const current = currentMemberships(periods,now)
+  const names = new Map(courses.map(c=>[c.id,c.name]))
+  return {rows:result.rows.map(row=>({...row,currentCourses:current.filter(p=>p.StudentId===row.id).map(p=>names.get(p.CourseId))})),count:result.count,courses,totals:{all,active,left}}
 }
 
 async function getAdminStudentDetails(studentId) {

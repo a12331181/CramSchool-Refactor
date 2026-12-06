@@ -185,9 +185,17 @@ const adminStudentController = {
 
       if (!result.updated) {
         if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
-        if (result.reason === 'REASON_REQUIRED') return sendPageError(res, 400, '更正離校學生資料須填寫原因。')
-        if (result.reason === 'STALE_VERSION') return sendPageError(res, 409, '學生資料已由其他操作更新，請重新開啟表單確認。')
-        if (result.reason === 'INVALID_PROFILE' || result.reason === 'INVALID_VERSION') return sendPageError(res, 400, '學生基本資料或版本不正確。')
+        if (['REASON_REQUIRED','STALE_VERSION','INVALID_PROFILE','INVALID_VERSION'].includes(result.reason)) {
+          const current = await studentService.getAdminStudentDetails(studentId)
+          if (!current) return sendPageError(res,404)
+          const staleProfile = result.reason === 'STALE_VERSION' || current.version !== version
+          const values = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key=>[key,typeof body[key]==='string'?body[key]:'']))
+          return res.status(staleProfile?409:400).render('admin/students/form',{
+            student:{...current,...values,version}, sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,
+            staleProfile, reason:typeof body.reason==='string'?body.reason:'',photoReselect:Boolean(req.file),
+            formError:staleProfile?'資料已變更。下方保留本次輸入供核對，不能直接覆寫；請另開最新表單。':result.reason==='REASON_REQUIRED'?'更正離校學生資料須填寫原因。':'學生基本資料或版本不正確。'
+          })
+        }
         if (result.reason === 'LIFECYCLE_REQUIRED') return sendPageError(res, 400, '學籍異動請使用獨立操作。')
 
         req.flash('error_messages', responses.updateStudentNotFoundStudentProfile)

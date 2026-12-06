@@ -10,7 +10,8 @@ function harness({ confirm = true } = {}) {
   const calls = { confirmations: [], prints: 0, submits: 0 }
   const document = {
     addEventListener: (name, handler, options) => handlers.set(name, { handler, options }),
-    querySelector: () => null
+    querySelector: () => null,
+    querySelectorAll: () => []
   }
   const window = { confirm: message => { calls.confirmations.push(message); return confirm }, print: () => { calls.prints++ } }
   vm.runInNewContext(source, { document, window })

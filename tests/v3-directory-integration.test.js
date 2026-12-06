@@ -45,3 +45,14 @@ test('admin canonical lists keep return page through teaching details and never 
  const old=navigationFor('/cramschool/students/8?page=4&q=Lee',true)
  assert.equal(returnUrl(old,'/cramschool/students'),'/admin/students?page=4&q=Lee')
 })
+test('student admin directory uses 20 rows, independent totals, active default and validates filters',async()=>{
+ const controller=load('studentDirectoryController',{'../services/studentService':{getAdminStudentsPage:async q=>{
+  assert.equal(q.pageSize,20); assert.equal(q.status,'active'); assert.equal(q.courseId,'none');return {rows:[],count:0,courses:[],totals:{all:30,active:23,left:7}}
+ }},'../policies/resourceScope':{resourceScope:async()=>({admin:true})}})
+ const r=response();await controller.getAdminStudentListPage({user:admin,query:{courseId:'none',q:'王'}},r)
+ assert.equal(r.data.status,'active');assert.deepEqual(r.data.statusCards.map(c=>c.total),[30,23,7]);assert.equal(r.data.statusCards[1].selected,true);assert.match(r.data.statusCards[2].url,/status=left/)
+ const bad=response();await controller.getAdminStudentListPage({user:admin,query:{status:'bad'}},bad);assert.equal(bad.code,400)
+ const invalid=response();await controller.getStudentListPage({user:teacher,query:{courseId:'none'}},invalid);assert.equal(invalid.code,400)
+ const root='/admin/students?page=2&courseId=none&q=Lee&status=left'
+ assert.equal(returnUrl(navigationFor(navigationUrl(navigationFor(root,true),'/admin/students/8/edit'),true),'/admin/students'),root.replace('&status=left','&status=left'))
+})
