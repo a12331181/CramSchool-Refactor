@@ -19,6 +19,9 @@ router.post('/', upload.single('image'), verifyForm, adminStudentController.crea
 
 router.get('/:studentId', adminStudentController.getStudentDetailsPage)
 
+router.get('/:studentId/departure', adminStudentController.getDeparturePage)
+router.post('/:studentId/departure', verifyForm, adminStudentController.departStudent)
+
 router.get('/:studentId/reactivate', adminStudentController.getReactivateStudentPage)
 router.post('/:studentId/reactivate', verifyForm, adminStudentController.reactivateStudent)
 

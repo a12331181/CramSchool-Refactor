@@ -43,7 +43,7 @@ function fixture({ makeup = null, review = null, credit = null, actor = { id: 1,
   }
   const m = load('makeupService', models)
   const b = load('tuitionBillService', models, Object.fromEntries(['referenceNumberService','tuitionCourseChargeService','tuitionPaymentAllocationService','tuitionPaymentStateService','tuitionPricingService','tuitionRefundService','tuitionReportService'].map(s=>['./'+s,{}])))
-  return { calls, update: extra => m.update({ attendId:4, attendVersion:2, version:makeup?.version??0, state:'scheduled', targetId:6, actorId:1, actorSessionVersion:3, reason:'確認補課安排',confirmCrossClass:true,...extra }), review: extra=>b.recordPreviousMonthLeaveReview({ studentId:3,billingMonth:'2020-12',attendId:4,attendVersion:2,reviewId:review?.id??0,decision:'approved',reason:'核准',actorId:1,...extra }) }
+  return { calls, update: (extra,existingTransaction=null) => m.update({ attendId:4, attendVersion:2, version:makeup?.version??0, state:'scheduled', targetId:6, actorId:1, actorSessionVersion:3, reason:'確認補課安排',confirmCrossClass:true,...extra },existingTransaction), tx, review: extra=>b.recordPreviousMonthLeaveReview({ studentId:3,billingMonth:'2020-12',attendId:4,attendVersion:2,reviewId:review?.id??0,decision:'approved',reason:'核准',actorId:1,...extra }) }
 }
 test('pending, scheduled, completed and unknown makeup states reserve compensation; closed releases it', () => {
   for(const state of ['pending','scheduled','completed','unknown']) assert.equal(compensationState(a,{makeup:{state}}).makeupReserved,true)
@@ -117,4 +117,13 @@ test('standalone shared destination ignores anchor enrollment but still rejects 
  const f=fixture({...opts,targetMakeups:[{AttendId:99,state:'scheduled',Attend:{StudentId:99,status:'excused'}}]});assert.equal(await f.update(),true)
  for(const g of [fixture({...opts,targetMakeups:[{AttendId:99,state:'scheduled',Attend:{StudentId:3,status:'excused'}}]}),fixture({...opts,targetAttends:[{StudentId:3,EnrollmentId:13}]})]){assert.equal(await g.update(),false);assert.deepEqual(g.calls,['lock'])}
  assert.equal(await fixture(opts).update({confirmCrossClass:false}),false)
+})
+
+// The lifecycle service must compose the existing makeup transition, not open an independent transaction.
+test('departure can reuse validated cancellation in its own transaction',async()=>{
+ const f=fixture({makeup:reserved});assert.equal(await f.update({state:'pending'},f.tx),true)
+ assert.equal(f.calls.find(c=>c[0]==='attemptUpdate')[1].state,'cancelled')
+ assert.equal(f.calls.find(c=>c[0]==='update')[1].state,'pending')
+ assert.equal(f.calls.find(c=>c[0]==='update')[1].TargetCalendarId,null)
+ assert.equal(f.calls.at(-1)[0],'audit')
 })

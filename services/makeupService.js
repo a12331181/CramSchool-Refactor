@@ -136,11 +136,11 @@ async function list({ offset, limit, attendId, date, studentId, courseId, origin
   }
 }
 
-async function update({ attendId, attendVersion, version, state, targetId, actorId, actorSessionVersion, reason, approveUnexcused = false, confirmCrossClass = false, standalone = null, studentConflictKey, studentConflictReason }) {
+async function update({ attendId, attendVersion, version, state, targetId, actorId, actorSessionVersion, reason, approveUnexcused = false, confirmCrossClass = false, standalone = null, studentConflictKey, studentConflictReason }, existingTransaction = null) {
   const note = readReason(reason)
   if (standalone && (state !== 'scheduled' || targetId)) return false
   if (!['pending', 'scheduled', 'closed'].includes(state) || !Number.isSafeInteger(version) || version < 0 || version >= 2147483647 || !note) return false
-  return sequelize.transaction(async transaction => {
+  const apply = async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const lock = { transaction, lock: transaction.LOCK.UPDATE }
     const actor = await User.findByPk(actorId, lock)
@@ -234,7 +234,9 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
     await AuditLog.create({ actorId, entityType: 'MakeupLesson', entityId: current?.id ?? saved.id,
       action: 'decide', before, after: { ...data, AttendId: attendId, confirmCrossClass, studentConflictOverride: acceptedStudentConflicts }, reason: note }, { transaction })
     return true
-  })
+  }
+  // Internal callers can compose a decision inside an already locked lifecycle transaction.
+  return existingTransaction ? apply(existingTransaction) : sequelize.transaction(apply)
 }
 // 補課點名不是普通 Attend；保存來源、目的課堂及版本，供完成交易核對。
 async function markAttempt({ courseId, calendarId, makeupId, assignmentVersion, attemptVersion, calendarStartAt, calendarEndAt, rosterKey: suppliedRosterKey, actorId, actorSessionVersion, status, reason='', correctionReason }) {

@@ -11,6 +11,7 @@ const { discardUnusedProfileImage } = require('../services/profileImageService')
 const studentService = require('../services/studentService')
 // Lazy load keeps directory-only controller tests independent of database models.
 const gradePromotion = () => require('../services/studentGradePromotionService')
+const departure = () => require('../services/studentDepartureService')
 
 const imageStorage = require('../utils/imageStorage')
 const { sendPageError } = require('../utils/pageError')
@@ -208,6 +209,34 @@ const adminStudentController = {
         )
       }
     }
+  },
+
+  getDeparturePage: async (req,res) => {
+    const id=Number(req.params.studentId)
+    if(!Number.isSafeInteger(id)||id<1)return sendPageError(res,400)
+    const result=await departure().previewDeparture(id,actorIdentity(req))
+    if(result.reason==='FORBIDDEN')return sendPageError(res,403)
+    if(result.reason==='STUDENT_NOT_FOUND')return sendPageError(res,404)
+    if(!result.ok)return sendPageError(res,409,'學籍或資料版本不允許辦理離校。')
+    return res.render('admin/students/departure',result.preview)
+  },
+  departStudent: async (req,res) => {
+    const id=Number(req.params.studentId)
+    if(!Number.isSafeInteger(id)||id<1)return sendPageError(res,400)
+    const body=req.body??{}
+    const result=await departure().departStudent(id,body,actorIdentity(req))
+    if(result.ok){
+      req.flash('success_messages','已辦理離校。歷史、帳務及選定保留的補課資格未刪除。')
+      return res.redirect(navigationUrl(res.locals.workspaceNav,`/admin/students/${id}`))
+    }
+    if(result.reason==='FORBIDDEN')return sendPageError(res,403)
+    if(result.reason==='STUDENT_NOT_FOUND')return sendPageError(res,404)
+    const retry=result.preview?{ok:true,preview:result.preview}:await departure().previewDeparture(id,actorIdentity(req))
+    if(!retry.ok)return sendPageError(res,retry.reason==='FORBIDDEN'?403:409,'學籍或資料版本已變更。')
+    const formError=result.reason==='CONFIRMATION_REQUIRED'?'請選擇離校原因、逐筆補課處理方式並確認。取消或結案須另填原因。':result.reason==='ENROLLMENT_REVIEW'?'存在異常選課期間，請先核對。':result.reason==='DECISION_CONFLICT'?'補課或選課處理未通過，整批未儲存，請重新核對。':'資料已變更，請重新確認離校影響。'
+    return res.status(result.reason==='CONFIRMATION_REQUIRED'?400:409).render('admin/students/departure',{
+      ...retry.preview,formError,categoryValue:typeof body.category==='string'?body.category:'',detailValue:typeof body.detail==='string'?body.detail:''
+    })
   },
 
   getReactivateStudentPage: async (req, res) => {
