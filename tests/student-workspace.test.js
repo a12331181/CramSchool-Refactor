@@ -36,3 +36,9 @@ test('workspace requests a lightweight makeup summary and preserves resolution f
  assert.equal(f.calls.find(c=>c[0]==='history')[1].pendingOnly,true)
  const g=fixture();await g.read('attendance');assert.equal(g.calls.find(c=>c[0]==='history')[1].pendingOnly,false)
 })
+
+test('student audit displays promotion year and teaching-note operation without exposing the note',()=>{
+ const row={id:1,actorId:1,entityType:'Student',entityId:8,occurredAt:new Date(),action:'grade_promotion',before:{grade:'六年級',lastGradePromotionSchoolYear:null},after:{grade:'七年級',lastGradePromotionSchoolYear:115}}
+ const grade=presentAudit(row);assert.ok(grade.changes.some(c=>c.label==='最近批次升級學年度'&&c.after==='115'))
+ const note=presentAudit({...row,action:'update_teaching_note',before:{teachingNote:'old secret'},after:{teachingNote:'new secret',fields:['teachingNote']}});assert.equal(note.action,'修改教學備註');assert.doesNotMatch(JSON.stringify(note),/secret/)
+})

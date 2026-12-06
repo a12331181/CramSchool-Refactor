@@ -57,3 +57,22 @@ test('student admin directory uses 20 rows, independent totals, active default a
  const root='/admin/students?page=2&courseId=none&q=Lee&status=left'
  assert.equal(returnUrl(navigationFor(navigationUrl(navigationFor(root,true),'/admin/students/8/edit'),true),'/admin/students'),root.replace('&status=left','&status=left'))
 })
+
+test('admin workspace denies non-admin and disabled admin and rejects malformed ids and filters before profile read',async()=>{
+ let reads=0
+ const c=load('adminStudentController',{'../services/profileImageService':{},'../utils/imageStorage':{},'../services/studentService':{getAdminStudentDetails:async()=>{reads++;throw Error('must not read')}},'../services/studentWorkspaceService':{readWorkspace:async()=>{throw Error('must not read')},tabs:['profile','courses','attendance','makeup','billing','audit'],pageSize:20}})
+ const res=()=>({...response(),sendStatus(code){this.code=code;return this}})
+ for(const user of [teacher,{...admin,isActive:false},null]){
+  const r=res();await c.getStudentDetailsPage({user,params:{studentId:'2'},query:{}},r);assert.equal(r.code,403)
+ }
+ for(const [studentId,query] of [['02',{}],['2e1',{}],['2147483648',{}],['2',{tab:['profile','audit']}],['2',{detailPage:'0'}],['2',{attendMonth:'2026-13'}],['2',{attendCourse:['7']}],['2',{makeupResolution:'invalid'}],['2',{makeupResolution:['pending']}]]){
+  const r=res();await c.getStudentDetailsPage({user:admin,params:{studentId},query},r);assert.equal(r.code,400)
+ }
+ assert.equal(reads,0)
+})
+test('makeup workspace filter and page survive pagination and navigation; out-of-range page returns to last valid page',async()=>{
+ const calls=[];const c=load('adminStudentController',{'../services/profileImageService':{},'../utils/imageStorage':{},'../services/studentService':{getAdminStudentDetails:async id=>({id,status:1})},'../services/studentWorkspaceService':{readWorkspace:async(s,v,q)=>(calls.push(q),{count:45}),tabs:['profile','courses','attendance','makeup','billing','audit'],pageSize:20}})
+ const req={user:admin,params:{studentId:'2'},query:{tab:'makeup',makeupResolution:'scheduled',detailPage:'2'}}
+ const r=response();await c.getStudentDetailsPage(req,r);assert.equal(r.view,'admin/students/detail');assert.equal(calls[0].offset,20);assert.equal(calls[0].makeupResolution,'scheduled');assert.equal(r.data.makeupOptions.find(o=>o.selected).value,'scheduled');assert.match(r.data.nextUrl,/detailPage=3&makeupResolution=scheduled/);assert.match(r.data.prevUrl,/detailPage=1&makeupResolution=scheduled/)
+ const x=response();await c.getStudentDetailsPage({...req,query:{...req.query,detailPage:'99'}},x);assert.equal(x.code,302);assert.match(x.url,/detailPage=3&makeupResolution=scheduled/)
+})

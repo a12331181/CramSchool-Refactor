@@ -135,7 +135,7 @@ const adminStudentController = {
       const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}if(nextTab==='makeup'&&makeupResolution)params.set('makeupResolution',makeupResolution)
       return navigationUrl(res.locals?.workspaceNav,`${base}?${params}`)
     }
-    const makeupOptions = makeupFilters.map((value,i)=>({value,label:['全部紀錄','待管理員決定（未建立補課）','待安排','已安排','已完成','已結案'][i],selected:value===makeupResolution}))
+    const makeupOptions = makeupFilters.map((value,i)=>({value,label:['全部紀錄','未建立補課紀錄（含折抵）','待安排','已安排','已完成','已結案'][i],selected:value===makeupResolution}))
     const labels=['基本資料','修課紀錄','出缺席','補課','帳務','異動紀錄']
     const tabLinks=tabs.map((key,i)=>({label:labels[i],url:url(key),selected:key===tab}))
     const pagination=getPagination({page:paging.page,pageSize,totalCount:workspace.count??0})

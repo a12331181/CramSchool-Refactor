@@ -14,6 +14,8 @@
     "db:test:check-v3": "node scripts/local-env.js test check-v3",
     "db:test:check-core": "node scripts/local-env.js test check-core",
     "test:student": "node --test tests/input-validation.test.js tests/enrollment-effective-time.test.js tests/resource-scope.test.js tests/student-attendance-analysis.test.js tests/schedule-conflicts.test.js tests/substitute-access.test.js tests/tuition-course-claims.test.js tests/tuition-draft-rules.test.js tests/tuition-issued-snapshot.test.js tests/makeup-attempt.test.js tests/standalone-makeup.test.js tests/student-schema.test.js tests/student-profile-rules.test.js tests/student-profile-service.test.js tests/v3-directory-integration.test.js tests/student-access.test.js tests/student-timetable-access.test.js tests/student-grade-promotion.test.js tests/current-enrollment.test.js tests/student-departure.test.js tests/student-retained-access.test.js tests/student-workspace.test.js",
+    "test:student:render": "node scripts/student-render-smoke.js",
+    "db:test:check-student": "node scripts/local-env.js test check-student",
     "test": "echo \"Error: no test specified\" && exit 1",
     "admin:init": "node scripts/admin-init.js",
     "db:check-core": "node scripts/check-core-relationships.js",
