@@ -11,6 +11,7 @@ const { readPositiveId } = require('../utils/formNumbers')
 const { readStudentVersion } = require('../services/studentProfileRules')
 const { sendPageError } = require('../utils/pageError')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
+const { navigationUrl } = require('../utils/workspaceNavigation')
 
 const studentController = {
   getStudentDetailsPage: async (req, res) => {
@@ -42,7 +43,7 @@ const studentController = {
       return sendPageError(res, 400, '教學備註或資料版本不正確。')
     }
     req.flash('success_messages', '已儲存教學備註。')
-    return res.redirect(303, `/cramschool/students/${studentId}`)
+    return res.redirect(303, navigationUrl(res.locals?.workspaceNav, `/cramschool/students/${studentId}`)+'#teacher-note')
   },
 
   getStudentAttendanceHistoryPage: async (req, res) => {

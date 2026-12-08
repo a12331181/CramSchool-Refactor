@@ -16,4 +16,7 @@ function monthGrid(day, sessions, showCancelled = false) {
 function adjacentMonth(day, delta) {
   const d=new Date(day.slice(0,7)+'-01T12:00Z'); d.setUTCMonth(d.getUTCMonth()+delta);return d.toISOString().slice(0,10)
 }
-module.exports={monthRange,monthGrid,adjacentMonth}
+function scheduleUrl({date,mode,viewScope,filters={},showCancelled=false}) {
+  return '/cramschool/timetable?' + new URLSearchParams({date,mode,viewScope,...filters,...(showCancelled&&{cancelled:1})})
+}
+module.exports={monthRange,monthGrid,adjacentMonth,scheduleUrl}

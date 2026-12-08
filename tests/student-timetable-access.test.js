@@ -47,3 +47,10 @@ test('student filter never replaces selected teaching or class scope, including 
   assert.equal(canReadTimetableSession(scope,row(12,2,7),{...q,viewScope:'classes'}),false)
  }
 })
+
+test('student mobile date links preserve every validated filter and selected teacher scope',()=>{
+ const {scheduleUrl}=require('../utils/monthCalendar')
+ const url=new URL(scheduleUrl({date:'2026-12-12',mode:'day',viewScope:'classes',filters:{studentId:21,courseId:1,teacherId:8,classroomId:2},showCancelled:true}),'https://example.invalid')
+ assert.equal(url.pathname,'/cramschool/timetable');assert.deepEqual(Object.fromEntries(url.searchParams),{date:'2026-12-12',mode:'day',viewScope:'classes',studentId:'21',courseId:'1',teacherId:'8',classroomId:'2',cancelled:'1'})
+ const hidden=new URL(scheduleUrl({date:'2026-12-12',mode:'day',viewScope:'teaching',filters:{studentId:21}}),'https://example.invalid');assert.equal(hidden.searchParams.has('cancelled'),false)
+})

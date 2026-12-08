@@ -1,3 +1,4 @@
+<div class="{{#if studentId}}stu-scope stu-student-timetable{{/if}}">
 {{> workspace/page-heading}}
 <button type="button" data-print class="btn btn-outline-secondary ws-no-print">列印 A4 橫式／儲存 PDF</button>
 <p class="ws-print-heading">校務課表 · {{day}}（{{mode}}）</p>
@@ -20,6 +21,7 @@
 <form class="ws-no-print" action="/cramschool/timetable" method="get"><input type="hidden" name="mode" value="month"><input type="hidden" name="viewScope" value="{{viewScope}}">{{#if showCancelled}}<input type="hidden" name="cancelled" value="1">{{/if}}<input type="hidden" name="courseId" value="{{courseId}}"><input type="hidden" name="teacherId" value="{{teacherId}}"><input type="hidden" name="classroomId" value="{{classroomId}}"><input type="hidden" name="studentId" value="{{studentId}}"><label>跳至月份 <input type="month" name="month" value="{{month}}" required></label><button class="btn btn-secondary">查詢歷史月份</button></form>
 <nav class="ws-schedule-paging" aria-label="課表日期"><a class="btn btn-outline-secondary" href="{{previous}}">上一期</a><a class="btn btn-outline-secondary" href="{{today}}">今天</a><a class="btn btn-outline-secondary" href="{{next}}">下一期</a></nav>
 {{#if monthView}}{{> workspace/month-calendar}}{{else}}
+{{#if studentId}}<div class="stu-mobile-schedule ws-content" aria-label="學生課堂日程">{{#each columns}}<section class="ws-sheet"><h2>{{name}}</h2>{{#each rows}}<article class="stu-record-card{{#if cancelled}} ws-cancelled{{/if}}"><time>{{time}}</time><h3>{{courseName}}</h3><p>{{teacherName}}{{#if substitute}}（代課）{{/if}} · {{roomName}} · {{label}}</p>{{#if @root.user.isAdmin}}{{#if canMove}}<a class="ws-btn" href="/admin/courses/{{CourseId}}/sessions/{{id}}/move">調整課堂</a>{{/if}}{{/if}}</article>{{else}}<p class="ws-muted">無已排課堂</p>{{/each}}</section>{{/each}}</div>{{/if}}
 <div class="ws-timeline-scroll" tabindex="0" aria-label="課表時間軸">
 <div class="ws-timeline" style="--hours:{{hours.length}}">
   <div class="ws-time-axis"><h2>時間</h2><div>{{#each hours}}<time>{{this}}</time>{{/each}}</div></div>
@@ -35,3 +37,5 @@
 <section class="ws-schedule-print-list"><h2>完整課堂清單</h2><table class="ws-table"><thead><tr><th>日期</th><th>時間</th><th>課程</th><th>實際授課教師</th><th>教室</th><th>狀態</th></tr></thead><tbody>{{#each printSessions}}<tr><td>{{startDay}}</td><td>{{time}}</td><td>{{courseName}}</td><td>{{teacherName}} {{teacherNo}}{{#if substitute}}（代課）{{/if}}</td><td>{{roomName}}</td><td>{{label}}</td></tr>{{else}}<tr><td colspan="6">無課堂</td></tr>{{/each}}</tbody></table></section>
 {{#if legacy}}<section class="ws-sheet mt-3"><h2>時間待補</h2><ul>{{#each legacy}}<li>{{date}} · {{courseName}} · {{teacherName}}</li>{{/each}}</ul></section>{{/if}}
 {{#if user.isAdmin}}{{> workspace/action-link href="/admin/classrooms" label="教室管理"}}{{/if}}
+
+</div>

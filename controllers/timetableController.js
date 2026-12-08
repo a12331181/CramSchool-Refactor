@@ -11,7 +11,7 @@ const { readPositiveId } = require('../utils/formNumbers')
 
 const { getTaipeiDate, parseTaipeiDateTime, formatTaipeiDateTime } = require('../utils/date')
 const { sendPageError } = require('../utils/pageError')
-const { monthGrid, adjacentMonth } = require('../utils/monthCalendar')
+const { monthGrid, adjacentMonth, scheduleUrl } = require('../utils/monthCalendar')
 const { layoutTimetable } = require('../utils/timetableLayout')
 
 const { showWarnings } = require('./adminCalendarController')
@@ -68,7 +68,7 @@ async function timetable(req, res) {
               row.endAt > parseTaipeiDateTime(date + 'T00:00')
           )
         }))
-  const link = date => '/cramschool/timetable?' + new URLSearchParams({ date, mode, viewScope, ...filters, ...(showCancelled && {cancelled:1}) })
+  const link = (date, targetMode=mode) => scheduleUrl({date,mode:targetMode,viewScope,filters,showCancelled})
   return res.render('school/schedule/index', {
     workspaceTitle: '校務課表',
     activeNav: 'timetable',
@@ -77,7 +77,7 @@ async function timetable(req, res) {
     mode, viewScope, canSelectTeacherScope: !scope.admin,
     ...filters,
     ...options,
-    ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions, showCancelled) } : layoutTimetable(columns)),
+    ...(mode === 'month' ? { monthView: true, monthCells: monthGrid(day, data.sessions, showCancelled).map(cell=>({...cell,dayUrl:link(cell.date,'day'),selected:cell.date===day})) } : layoutTimetable(columns)),
     legacy: data.legacy.filter(row => showCancelled || !row.cancelled),
     printSessions:data.sessions,
     previous: link(mode === 'month' ? adjacentMonth(day,-1) : schedule.shiftDay(day, -days.length)),

@@ -5,12 +5,12 @@
 {{/workspace/page-heading}}
 
 <div class="ws-content stu-workspace">
-<nav class="stu-tabs" aria-label="教師學生工作台"><a href="#teacher-profile">基本資料</a><a href="#teacher-note">教學備註</a><a href="#teacher-courses">合法課程</a><a href="/cramschool/attend">本人歷史紀錄</a></nav>
+<nav class="stu-tabs stu-teacher-tabs" aria-label="教師學生工作台"><a href="#teacher-profile">基本資料</a><a href="#teacher-note">教學備註</a><a href="#teacher-courses">合法課程</a><a href="/cramschool/attend">本人歷史紀錄</a></nav>
 <div id="teacher-profile">
 {{> workspace/student-profile}}</div>
 <section class="ws-sheet" id="teacher-note"><h2>教學備註</h2>
 {{#if ownerProfile}}{{#unless @root.user.isAdmin}}
-{{#if staleNote}}<p role="alert">資料已更新，以下保留未送出的文字。請核對目前備註後另開最新頁面。</p><p class="stu-note">目前備註：{{student.teachingNote}}</p><label for="noteDraft">未儲存文字</label><textarea id="noteDraft" class="form-control" rows="4" readonly>{{noteDraft}}</textarea><a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}" target="_blank" rel="noopener">另開最新資料</a>{{else}}<form method="post" data-student-dirty action="/cramschool/students/{{student.id}}/teaching-note">
+{{#if staleNote}}<p role="alert">資料已更新，以下保留未送出的文字。請核對目前備註後另開最新頁面。</p><p class="stu-note">目前備註：{{student.teachingNote}}</p><label for="noteDraft">未儲存文字</label><textarea id="noteDraft" class="form-control" rows="4" readonly>{{noteDraft}}</textarea><a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}" target="_blank" rel="noopener">另開最新資料</a>{{else}}<form method="post" data-student-dirty action="{{navHref @root "/cramschool/students/" student.id "/teaching-note"}}">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{student.version}}">
   <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="4000" data-student-note-limit="2000">{{student.teachingNote}}</textarea>
   <button type="submit" class="ws-btn">儲存教學備註</button>
@@ -20,7 +20,7 @@
 
 <div id="teacher-courses">
 {{#unless retainedMakeup}}{{> workspace/student-courses}}{{/unless}}
-{{#if makeupSessions.length}}<section class="ws-sheet"><h2>{{#if retainedMakeup}}指定保留補課{{else}}指定補課場次{{/if}}</h2><p>僅開放本人目前授權場次，並非恢復正式修課或完整學生權限。</p><ul>{{#each makeupSessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課點名</a></li>{{/each}}</ul></section>{{/if}}
+{{#if makeupSessions.length}}<section class="ws-sheet"><h2>{{#if retainedMakeup}}指定保留補課{{else}}指定補課場次{{/if}}</h2><p>僅開放本人目前授權場次，並非恢復正式修課或完整學生權限。</p><div class="stu-records">{{#each makeupSessions}}<article><h3>{{start}}</h3><a class="ws-btn" href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">指定補課點名</a></article>{{/each}}</div></section>{{/if}}
 </div>
 
 </div>

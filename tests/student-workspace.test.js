@@ -70,3 +70,12 @@ test('makeup groups preserve each paginated row exactly once, distinguish undeci
  assert.deepEqual(group(rows).flatMap(g=>g.rows.map(r=>r.id)),[1,2,3,4,5,6])
  assert.deepEqual(group([rows[2]],'scheduled').map(g=>g.key),['scheduled'])
 })
+
+test('student detail and mobile calendar keep sensitive controls and desktop/print data separate',()=>{
+ const fs=require('node:fs'),path=require('node:path'),read=p=>fs.readFileSync(path.resolve(__dirname,'..',p),'utf8')
+ const detail=read('views/admin/students/detail.handlebars'),profile=read('views/partials/workspace/student-profile.handlebars'),teacher=read('views/students/detail.handlebars'),calendar=read('views/school/schedule/index.handlebars')
+ assert.match(detail,/student-profile hideProfileIdentity=true/);assert.match(profile,/\{\{#unless hideProfileIdentity\}\}/);assert.match(profile,/\{\{#if @root.ownerProfile\}\}/)
+ assert.match(teacher,/\{\{#if ownerProfile\}\}\{\{#unless @root.user.isAdmin\}\}/)
+ assert.match(calendar,/\{\{#if studentId\}\}<div class="stu-mobile-schedule/);assert.match(calendar,/\{\{#each printSessions\}\}/)
+ assert.match(read('views/partials/workspace/month-calendar.handlebars'),/\{\{#if @root.studentId\}\}<a class="stu-mobile-date" href="\{\{dayUrl\}\}"/)
+})

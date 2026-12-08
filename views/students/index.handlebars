@@ -38,33 +38,13 @@
     {{/each}}</tbody>
   </table></div>
   {{else}}
-  <div class="ws-scroll"><table class="ws-table ws-directory">
-    <thead><tr>
-      <th scope="col">序號</th><th scope="col">學生姓名</th><th scope="col">學號</th><th scope="col">學校</th><th scope="col">年級</th>
-      {{#if manageStudents}}<th scope="col">性別</th>{{/if}}<th scope="col">學籍狀態</th>
-      {{#if manageStudents}}<th scope="col">目前修課</th>{{/if}}
-    </tr></thead>
-    <tbody>{{#each students}}
-      <tr id="student-{{id}}">
-        <td data-label="序號" class="ws-num">{{rowNumber}}</td>
-        <th scope="row" class="ws-name"><a href="{{../directoryPath}}/{{id}}?{{../detailQuery}}"><span class="ws-student-dot" aria-hidden="true">{{initial name}}</span>{{#if name}}{{name}}{{else}}查看學生資料{{/if}}</a></th>
-        <td data-label="學號" class="ws-num">{{#if studentNo}}{{studentNo}}{{else}}—{{/if}}</td>
-        <td data-label="學校">{{#if school}}{{school}}{{else}}—{{/if}}</td>
-        <td data-label="年級">{{studentGradeLabel grade}}</td>
-        {{#if ../manageStudents}}<td data-label="性別">{{#if sex}}{{sex}}{{else}}—{{/if}}</td>{{/if}}
-        <td data-label="學籍狀態">
-          {{#if ../manageStudents}}
-            {{#ifCond status ../activeStatus}}<span class="ws-status">在學</span>
-            {{else}}{{#ifCond status ../leftStatus}}<span class="ws-status ws-inactive">離校</span>
-            {{else}}<span class="ws-status ws-inactive">待確認</span>{{/ifCond}}{{/ifCond}}
-          {{else}}<span class="ws-status">在學</span>{{/if}}
-        </td>
-        {{#if ../manageStudents}}
-        <td data-label="目前修課">{{#each currentCourses}}<span class="stu-course-chip">{{this}}</span>{{else}}無目前修課{{/each}}</td>
-        {{/if}}
-      </tr>
-    {{/each}}</tbody>
-  </table></div>
+  <div class="ws-scroll"><table class="ws-table ws-directory stu-teacher-directory">
+    <thead><tr><th scope="col">學生／學號</th><th scope="col">年級／學校（依授權）</th><th scope="col">學籍</th></tr></thead>
+    <tbody>{{#each students}}<tr id="student-{{id}}">
+      <th scope="row" class="ws-name"><a href="{{../directoryPath}}/{{id}}?{{../detailQuery}}"><span class="ws-student-dot" aria-hidden="true">{{initial name}}</span><span class="stu-student-name">{{name}}<small>{{studentNo}}</small></span></a></th>
+      <td data-label="年級" class="stu-directory-grade">{{studentGradeLabel grade}}{{#if school}}<small>{{school}}</small>{{/if}}</td>
+      <td data-label="學籍" class="stu-directory-status"><span class="ws-status">在學</span></td>
+    </tr>{{/each}}</tbody></table></div>
   {{/if}}
   {{else}}
   <p class="ws-empty">沒有符合條件的學生。 <a class="ws-link" href="{{clearFilterUrl}}">清除搜尋與課程篩選</a></p>
