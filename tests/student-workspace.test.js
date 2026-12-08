@@ -7,7 +7,8 @@ function fixture({rows, bills, audit, pending=2}={}) {
  const models={Enrollment:{findAll:async q=>(calls.push(['period',q]),[period])},Course:{findAll:async()=>[{id:7,name:'數學',isActive:true}]},Attend:{},MakeupLesson:{count:async q=>(calls.push(['makeup',q]),pending)},AuditLog:{findAndCountAll:async q=>(calls.push(['audit',q]),{rows:audit??[],count:audit?.length??0})},User:{findAll:async()=>[{id:1,name:'管理員'}]}}
  const issued={bill:{id:1,billNo:'B1',status:'issued',billingMonth:'2025-02'},amount:6400,paymentStatus:{ok:true,paidAmount:2000,remainingAmount:4400,totalAmount:6400},refunds:{ok:true,refundedAmount:0}}
  const draft={bill:{id:2,draftNo:'D1',status:'draft'},amount:10000}
- const deps={'../models':models,'./studentService':{getAdminWorkspaceAttendance:async q=>(calls.push(['history',q]),(rows??[{calendarId:1,startAt:new Date('2025-02-01T00:00:00Z'),status:'unmarked'},{calendarId:2,startAt:new Date('2025-02-02T00:00:00Z'),status:'unmarked',isCancelled:true}]).map(r=>({...r,courseId:7})))},'./makeupService':{list:async q=>(calls.push(['makeupList',q]),{rows:[],count:0})},'./tuitionReportService':{getStudentTuitionHistory:async q=>(calls.push(['billing',q]),{ok:true,rows:bills??[issued,draft]})},'./tuitionBillFinancialService':{combinePaymentStatuses:statuses=>(calls.push(['paymentStatuses',statuses]),statuses[0]??null)}}
+ const deps={'../models':models,'./studentService':{getAdminWorkspaceAttendancePage:async q=>{calls.push(['history',q]);const page=require('../services/studentAttendancePageRules').createAttendancePage({offset:q.offset,limit:q.limit,month:q.month,courseId:q.courseId,includeRows:!q.pendingOnly});page.add((rows??[{calendarId:1,startAt:new Date('2025-02-01T00:00:00Z'),status:'unmarked'},{calendarId:2,startAt:new Date('2025-02-02T00:00:00Z'),status:'unmarked',isCancelled:true}]).map(r=>({...r,courseId:7})));return page.result()}},'./makeupService':{list:async q=>(calls.push(['makeupList',q]),{rows:[],count:0})},'./tuitionReportService':{getStudentWorkspaceBilling:async q=>{calls.push(['billing',q]);const all=bills??[issued,draft],states=all.filter(r=>r.bill.status==='issued').map(r=>r.paymentStatus);calls.push(['paymentStatuses',states]);return {ok:true,balance:states.some(x=>!x?.ok)?null:states.reduce((n,x)=>n+x.remainingAmount,0),rows:q.includeRows?all.slice(q.offset,q.offset+q.limit):[],count:q.includeRows?all.length:0}}}}
+
  const file=require.resolve('../services/studentWorkspaceService'), original=Module._load;delete require.cache[file]
  Module._load=function(request,parent,...rest){if(parent?.filename===file&&Object.hasOwn(deps,request))return deps[request];return original.call(this,request,parent,...rest)}
  let service;try{service=require(file)}finally{Module._load=original;delete require.cache[file]}
@@ -34,11 +35,29 @@ test('student audit is scoped to exact Student entity and masks old raw personal
 test('workspace requests a lightweight makeup summary and preserves resolution filter',async()=>{
  const f=fixture();await f.read('makeup',admin,{offset:20,makeupResolution:'scheduled'});const q=f.calls.find(c=>c[0]==='makeupList')[1];assert.equal(q.studentId,8);assert.equal(q.resolution,'scheduled');assert.equal(q.offset,20);assert.equal(q.limit,20);assert.equal(q.readOnlySummary,true)
  assert.equal(f.calls.find(c=>c[0]==='history')[1].pendingOnly,true)
- const g=fixture();await g.read('attendance');assert.equal(g.calls.find(c=>c[0]==='history')[1].pendingOnly,false)
+ const g=fixture();await g.read('attendance');assert.equal(g.calls.find(c=>c[0]==='history')[1].pendingOnly,false);assert.equal(g.calls.find(c=>c[0]==='billing')[1].includeRows,false);assert.equal(f.calls.find(c=>c[0]==='billing')[1].includeRows,false)
 })
 
 test('student audit displays promotion year and teaching-note operation without exposing the note',()=>{
  const row={id:1,actorId:1,entityType:'Student',entityId:8,occurredAt:new Date(),action:'grade_promotion',before:{grade:'六年級',lastGradePromotionSchoolYear:null},after:{grade:'七年級',lastGradePromotionSchoolYear:115}}
  const grade=presentAudit(row);assert.ok(grade.changes.some(c=>c.label==='最近批次升級學年度'&&c.after==='115'))
  const note=presentAudit({...row,action:'update_teaching_note',before:{teachingNote:'old secret'},after:{teachingNote:'new secret',fields:['teachingNote']}});assert.equal(note.action,'修改教學備註');assert.doesNotMatch(JSON.stringify(note),/secret/)
+})
+
+// Exercise the actual report Service with mocked storage and financial readers.
+test('workspace billing uses SQL page bounds and preserves verified global issued balance without reading historical ledgers',async()=>{
+ const Op={gt:Symbol('gt'),in:Symbol('in')},tx={},calls=[]
+ const issued=Array.from({length:205},(_,i)=>({id:i+1,status:'issued',totalAmount:500,billingMonth:'2026-11'}))
+ const rows=[...issued,{id:206,status:'draft',totalAmount:99999,billingMonth:'2026-12'},{id:207,status:'void',totalAmount:1000,billingMonth:'2026-12'}]
+ let invalid=false
+ const TuitionBill={findAll:async q=>{assert.equal(q.transaction,tx);assert.equal(q.where.StudentId,8);calls.push(q);if(q.raw)return issued.filter(r=>r.id>q.where.id[Op.gt]).slice(0,q.limit);return rows.slice().sort((a,b)=>b.billingMonth.localeCompare(a.billingMonth)||b.id-a.id).slice(q.offset,q.offset+q.limit).map(r=>({toJSON:()=>r}))},count:async q=>{assert.equal(q.transaction,tx);assert.equal(q.where.StudentId,8);return rows.length}}
+ const status=b=>invalid&&b.id===103?{ok:false}:{ok:true,totalAmount:b.totalAmount,paidAmount:200,remainingAmount:300}
+ const {sumKnownAmounts}=(()=>{const file=require.resolve('../services/tuitionBillFinancialService'),old=Module._load;Module._load=function(r,p,...a){if(p?.filename===file){if(r==='sequelize')return{Op};if(r==='../models'||r.startsWith('./tuitionPayment')||r==='./tuitionRefundLedgerService')return{}}return old.call(this,r,p,...a)};try{return require(file)}finally{Module._load=old;delete require.cache[file]}})()
+ const file=require.resolve('../services/tuitionReportService'),old=Module._load
+ const deps={'sequelize':{Op,Transaction:{ISOLATION_LEVELS:{REPEATABLE_READ:'REPEATABLE READ'}}},'../models':{TuitionBill,sequelize:{transaction:async(opts,fn)=>{assert.equal(opts.readOnly,true);return fn(tx)}}},'./studentService':{getStudentReference:async(id,t)=>{assert.equal(t,tx);return {id}}},'./tuitionBillFinancialService':{sumKnownAmounts,getIssuedTuitionBillFinancialData:async(bills,t)=>{assert.equal(t,tx);assert.ok(bills.length<=20);calls.push(['ledger',bills.length]);return new Map(bills.filter(b=>b.status==='issued').map(b=>[b.id,{paymentStatus:status(b)}]))},getBillRefundAmounts:()=>({ok:true,refundedAmount:0})},'./tuitionPaymentStateService':{getIssuedTuitionBillPaymentStatuses:async(bills,t)=>{assert.equal(t,tx);assert.ok(bills.length<=100);return new Map(bills.map(b=>[b.id,status(b)]))}},'./tuitionCoursePaymentService':{},'./tuitionPaymentService':{},'./tuitionPricingService':{}}
+ delete require.cache[file];Module._load=function(r,p,...a){return p?.filename===file&&Object.hasOwn(deps,r)?deps[r]:old.call(this,r,p,...a)}
+ let service;try{service=require(file)}finally{Module._load=old;delete require.cache[file]}
+ const header=await service.getStudentWorkspaceBilling({studentId:8});assert.equal(header.balance,205*300);assert.equal(header.rows.length,0);assert.equal(calls.length,3);assert.ok(calls.every(q=>q.raw&&q.limit===100))
+ calls.length=0;const page=await service.getStudentWorkspaceBilling({studentId:8,offset:20,limit:20,includeRows:true});assert.equal(page.balance,header.balance);assert.equal(page.count,207);assert.equal(page.rows.length,20);assert.equal(calls[3].offset,20);assert.equal(calls[3].limit,20);assert.deepEqual(calls[4],['ledger',20]);assert.equal(page.rows[0].bill.id,187)
+ invalid=true;assert.equal((await service.getStudentWorkspaceBilling({studentId:8})).balance,null)
 })

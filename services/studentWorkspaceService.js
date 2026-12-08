@@ -1,10 +1,9 @@
 // Read-only administrator workspace: reuse authoritative enrollment, attendance and billing readers.
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
-const { getAdminWorkspaceAttendance } = require('./studentService')
-const { getStudentTuitionHistory } = require('./tuitionReportService')
+const { getAdminWorkspaceAttendancePage } = require('./studentService')
+const { getStudentWorkspaceBilling } = require('./tuitionReportService')
 const { list: listMakeups } = require('./makeupService')
-const { combinePaymentStatuses } = require('./tuitionBillFinancialService')
 const { currentMemberships } = require('./currentEnrollmentRules')
 const { presentAudit } = require('./auditQueryService')
 const { accountLabel } = require('../utils/accountLabel')
@@ -27,29 +26,24 @@ async function readWorkspace(student, viewer, options) {
   const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:p.status==='ended'?'已結束':'待核對'}))
   const currentCourses = current.map(p=>({...courseMap.get(p.CourseId),enrollmentId:p.id,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對'}))
   // Include all known course histories for the pending count, not only currently enrolled courses.
-  const [attendanceRows, billing, pendingMakeups] = await Promise.all([
-    getAdminWorkspaceAttendance({studentId:student.id,viewer,periods,courseIds:courses.map(c=>c.id),now,pendingOnly:options.tab!=='attendance'}),
-    getStudentTuitionHistory({studentId:student.id}),
+  const [attendancePage, billing, pendingMakeups] = await Promise.all([
+    getAdminWorkspaceAttendancePage({studentId:student.id,viewer,periods,courseIds:courses.map(c=>c.id),now,pendingOnly:options.tab!=='attendance',offset:options.offset,limit:pageSize,month:options.attendMonth,courseId:options.attendCourse}),
+    getStudentWorkspaceBilling({studentId:student.id,offset:options.offset,limit:pageSize,includeRows:options.tab==='billing'}),
     MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
   ])
-  const attendance = attendanceRows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,time:formatTaipeiDateTime(a.startAt)||(a.legacyDate?`${a.legacyDate}（時間待核對）`:'時間待核對'),statusText:a.isCancelled?'課堂已取消':a.isOverdue?'逾期待點名':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')})).sort((a,b)=>b.time.localeCompare(a.time)||b.calendarId-a.calendarId)
-  const pendingCount = attendance.filter(a=>!a.isCancelled&&a.status==='unmarked').length
-  const issued = billing.ok ? billing.rows.filter(r=>r.bill.status==='issued') : []
-  const payment = combinePaymentStatuses(issued.map(r=>r.paymentStatus))
-  const balance = billing.ok ? issued.length===0 ? 0 : payment?.ok ? payment.remainingAmount : null : null
-  const result={currentCourses,history,pendingCount,pendingMakeups,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
-  const slice=rows=>({rows:rows.slice(options.offset,options.offset+pageSize),count:rows.length})
+  const balance = billing.ok ? billing.balance : null
+  const result={currentCourses,history,pendingCount:attendancePage.pendingCount,pendingMakeups,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
   if(options.tab==='attendance'){
-    const filtered=attendance.filter(a=>(!options.attendMonth||a.time?.startsWith(options.attendMonth))&&(!options.attendCourse||a.courseId===options.attendCourse))
-    const eligible=filtered.filter(a=>!a.isCancelled)
-    result.attendanceSummary=[['出席','present'],['請假','excused'],['曠課','absent'],['待點名','unmarked'],['授課中','in_progress'],['尚未開始','not_started'],['待核對','review']].map(([label,status])=>({label,count:eligible.filter(a=>a.status===status).length}))
-    Object.assign(result,slice(filtered))
+    result.rows=attendancePage.rows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,statusText:a.isCancelled?'課堂已取消':a.isOverdue?'逾期待點名':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')}))
+    result.count=attendancePage.count
+    result.attendanceSummary=attendancePage.attendanceSummary
   } else if(options.tab==='makeup'){
     const data=await listMakeups({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize,resolution:options.makeupResolution || undefined,readOnlySummary:true})
     result.rows=data.rows;result.count=data.count
   } else if(options.tab==='billing'){
     result.billingUnavailable=!billing.ok
-    Object.assign(result,slice(billing.ok?billing.rows.map(r=>({id:r.bill.id,number:r.bill.billNo||r.bill.draftNo,month:r.bill.billingMonth,status:({issued:'正式帳單',draft:'草稿',void:'已作廢'})[r.bill.status]||'待核對',total:amount(r.amount),paid:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.paidAmount:null):'—',remaining:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.remainingAmount:null):'—',refund:r.bill.status==='issued'?amount(r.refunds?.ok?r.refunds.refundedAmount:null):'—'})):[]))
+    result.rows=billing.ok?billing.rows.map(r=>({id:r.bill.id,number:r.bill.billNo||r.bill.draftNo,month:r.bill.billingMonth,status:({issued:'正式帳單',draft:'草稿',void:'已作廢'})[r.bill.status]||'待核對',total:amount(r.amount),paid:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.paidAmount:null):'—',remaining:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.remainingAmount:null):'—',refund:r.bill.status==='issued'?amount(r.refunds?.ok?r.refunds.refundedAmount:null):'—'})):[]
+    result.count=billing.ok?billing.count:0
   } else if(options.tab==='audit'){
     const data=await AuditLog.findAndCountAll({where:{entityType:'Student',entityId:student.id},raw:true,order:[['occurredAt','DESC'],['id','DESC']],limit:pageSize,offset:options.offset})
     const actorIds=[...new Set(data.rows.map(r=>r.actorId))]

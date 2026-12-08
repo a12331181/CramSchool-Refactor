@@ -236,29 +236,62 @@ async function getStudentTuitionHistory({ courseId, studentId } = {}) {
       transaction
     })
 
-    const bills = savedBills.map(bill => bill.toJSON())
-    const coursePayments = byCourse ? await getIssuedCoursePaymentStatuses(bills, transaction) : null
-    const billFinancialData = byCourse ? null : await getIssuedTuitionBillFinancialData(bills, transaction)
-    const rows = bills.map(({ items, ...bill }) => {
-      const isIssued = bill.status === TUITION_BILL_STATUS.ISSUED
-      const billData = billFinancialData?.get(bill.id)
-      const paymentStatus = byCourse ? coursePayments.get(bill.id)?.get(courseId) : billData?.paymentStatus
-      const amount = bill.status === TUITION_BILL_STATUS.VOID
-        ? null
-        : !byCourse ? bill.totalAmount
-          : isIssued ? paymentStatus?.totalAmount ?? null : sumCourseFeeAmounts(items.map(item => item.amount))
-
-      const refunds = !isIssued ? null : byCourse
-        ? {
-            ok: paymentStatus?.ok === true,
-            refundedAmount: paymentStatus?.refundedAmount,
-            netReceivedAmount: paymentStatus?.netReceivedAmount
-          }
-        : getBillRefundAmounts(billData?.refundLedger)
-      return { bill, amount, paymentStatus: paymentStatus ?? null, refunds }
-    })
-
+    const rows = await projectHistoryRows(savedBills, courseId, transaction)
     return { ok: true, course, student, rows }
+  })
+}
+
+async function projectHistoryRows(savedBills, courseId, transaction) {
+  const byCourse = courseId !== undefined
+  const bills = savedBills.map(bill => bill.toJSON())
+  const coursePayments = byCourse ? await getIssuedCoursePaymentStatuses(bills, transaction) : null
+  const billFinancialData = byCourse ? null : await getIssuedTuitionBillFinancialData(bills, transaction)
+  return bills.map(({ items, ...bill }) => {
+    const isIssued = bill.status === TUITION_BILL_STATUS.ISSUED
+    const billData = billFinancialData?.get(bill.id)
+    const paymentStatus = byCourse ? coursePayments.get(bill.id)?.get(courseId) : billData?.paymentStatus
+    const amount = bill.status === TUITION_BILL_STATUS.VOID
+      ? null
+      : !byCourse ? bill.totalAmount
+        : isIssued ? paymentStatus?.totalAmount ?? null : sumCourseFeeAmounts(items.map(item => item.amount))
+
+    const refunds = !isIssued ? null : byCourse
+      ? {
+          ok: paymentStatus?.ok === true,
+          refundedAmount: paymentStatus?.refundedAmount,
+          netReceivedAmount: paymentStatus?.netReceivedAmount
+        }
+      : getBillRefundAmounts(billData?.refundLedger)
+    return { bill, amount, paymentStatus: paymentStatus ?? null, refunds }
+  })
+}
+
+// Workspace summaries use the same verified payment states, but never load every
+// draft, refund ledger or display row just to render the header.
+async function getStudentWorkspaceBilling({ studentId, offset = 0, limit = 20, includeRows = false } = {}) {
+  if (!Number.isSafeInteger(studentId) || studentId < 1 || !Number.isSafeInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) return {ok:false,code:'INVALID_INPUT'}
+  return readTuitionSnapshot(async transaction => {
+    const student = await getStudentReference(studentId, transaction)
+    if (!student) return {ok:false,code:'STUDENT_NOT_FOUND'}
+    let balance = 0, cursor = 0
+    const batchSize = 100
+    for (;;) {
+      const batch = await TuitionBill.findAll({attributes:['id','status','totalAmount'],where:{StudentId:studentId,status:TUITION_BILL_STATUS.ISSUED,id:{[Op.gt]:cursor}},order:[['id','ASC']],limit:batchSize,raw:true,transaction})
+      if (!batch.length) break
+      const states = await getIssuedTuitionBillPaymentStatuses(batch,transaction)
+      const subtotal = sumKnownAmounts(batch.map(b=>states.get(b.id)?.ok===true?states.get(b.id).remainingAmount:null))
+      balance = sumKnownAmounts([balance,subtotal])
+      const next = batch.at(-1).id
+      if (!Number.isSafeInteger(next) || next<=cursor) throw new Error('Invalid tuition history cursor')
+      cursor=next
+      if (batch.length<batchSize) break
+    }
+    if (!includeRows) return {ok:true,balance,rows:[],count:0}
+    const where={StudentId:studentId,status:{[Op.in]:[TUITION_BILL_STATUS.DRAFT,TUITION_BILL_STATUS.ISSUED,TUITION_BILL_STATUS.VOID]}}
+    const count=await TuitionBill.count({where,transaction})
+    if (offset>=count) return {ok:true,balance,rows:[],count}
+    const savedBills=await TuitionBill.findAll({attributes:['id','draftNo','billNo','billingMonth','status','issuedAt','totalAmount','SupplementCourseId','isExtraSupplement'],where,order:[['billingMonth','DESC'],['id','DESC']],limit,offset,transaction})
+    return {ok:true,balance,rows:await projectHistoryRows(savedBills,undefined,transaction),count}
   })
 }
 
@@ -523,6 +556,7 @@ module.exports = {
   getStudentTuitionBillsForMonth,
   getStudentTuitionList,
   getStudentTuitionHistory,
+  getStudentWorkspaceBilling,
   getCoursePaymentOverview,
   getCourseMonthlyTuitionList,
   readTuitionSnapshot

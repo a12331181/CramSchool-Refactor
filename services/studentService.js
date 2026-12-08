@@ -455,10 +455,40 @@ async function getAdminWorkspaceAttendance({studentId, viewer, periods, courseId
   return collectAttendanceRows(calendars, eligiblePeriods, grants, {scope:{admin:true},now:now.getTime(),pendingOnly})
 }
 
+// Keyset scan with bounded SQL batches. All calendar rows of a batch are loaded
+// with their full student attendance relation, preserving duplicate detection.
+async function getAdminWorkspaceAttendancePage({studentId,viewer,periods,courseIds,now=new Date(),pendingOnly=false,offset=0,limit=20,month='',courseId}={}) {
+  if(!isEffectiveAdmin(viewer))return null
+  const page=require('./studentAttendancePageRules').createAttendancePage({offset,limit,month,courseId,includeRows:!pendingOnly})
+  if(!courseIds.length)return page.result()
+  const eligiblePeriods=periods.filter(p=>p.StudentId===studentId&&courseIds.includes(p.CourseId)&&[ENROLLMENT_STATUS.ACTIVE,ENROLLMENT_STATUS.ENDED].includes(p.status))
+  return sequelize.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async transaction=>{
+    let cursor=null
+    const batchSize=100
+    for(;;){
+      const calendars=await Calendar.findAll({
+        attributes:['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status',...(!pendingOnly?['content']:[])],
+        where:{CourseId:{[Op.in]:courseIds},sessionKind:'regular',...(cursor!==null?{id:{[Op.lt]:cursor}}:{}),...(pendingOnly?{status:{[Op.in]:['scheduled','completed']},endAt:{[Op.lte]:now}}:{})},
+        include:[{model:Attend,attributes:['id','EnrollmentId','status',...(!pendingOnly?['reason']:[])],where:{StudentId:studentId},required:false}],
+        limit:batchSize,subQuery:true,order:[['id','DESC']],transaction
+      })
+      if(!calendars.length)break
+      const grants=await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId,transaction})
+      page.add(collectAttendanceRows(calendars,eligiblePeriods,grants,{scope:{admin:true},now:now.getTime(),pendingOnly}))
+      const next=calendars.at(-1).id
+      if(!Number.isSafeInteger(next)||next<1||(cursor!==null&&next>=cursor))throw new Error('Invalid attendance history cursor')
+      cursor=next
+      if(calendars.length<batchSize)break
+    }
+    return page.result()
+  })
+}
+
 module.exports = {
   getStudentReference,
   getStudentAttendanceHistory,
   getAdminWorkspaceAttendance,
+  getAdminWorkspaceAttendancePage,
   getStudentDetails,
   getStudentsPage,
   getAdminStudentsPage,

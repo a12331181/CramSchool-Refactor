@@ -120,3 +120,16 @@ test('owner history excludes mismatched and duplicate attendance instead of expo
  const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope:{admin:false,teacherId:7,pairs:[{StudentId:21,CourseId:1,access:'owner'}]}})
  assert.deepEqual(result.attends.map(r=>[r.calendarId,r.status]),[[1,'present']])
 })
+
+
+test('workspace calendar scan keeps complete Attend rows, bounded query batches and global pending count across filtered pages',async()=>{
+ const records=Array.from({length:205},(_,i)=>({...original,id:i+1,Attends:i===100?[{id:1,EnrollmentId:9,status:'present'},{id:2,EnrollmentId:9,status:'absent'}]:[]}))
+ // Different course/time rows are filtered only after eligibility, never borrowed.
+ records[0]={...records[0],startAt:new Date('2026-11-16T01:00Z'),endAt:new Date('2026-11-16T02:00Z')}
+ const now=new Date('2026-12-01T00:00Z'),tx={},reads=[]
+ const service=loadStudent({sequelize:{transaction:async(opts,fn)=>{assert.equal(opts.readOnly,true);return fn(tx)}},Calendar:{findAll:async q=>{assert.equal(q.transaction,tx);assert.equal(q.subQuery,true);assert.equal(q.limit,100);assert.equal(q.include[0].required,false);const cursor=q.where.id?.[Op.lt]??Infinity;reads.push(cursor);return records.filter(r=>r.id<cursor).sort((a,b)=>b.id-a.id).slice(0,q.limit).map(r=>({id:r.id,get:()=>r}))}},SessionEnrollmentGrant:{findAll:async q=>{assert.equal(q.transaction,tx);assert.ok(q.where.CalendarId[Op.in].length<=100);return []}}})
+ const args={studentId:21,viewer:{id:1,isActive:true,isAdmin:true},periods:[period],courseIds:[1],now}
+ const page=await service.getAdminWorkspaceAttendancePage({...args,offset:100,limit:20,month:'2026-11'})
+ assert.deepEqual(reads,[Infinity,106,6]);assert.equal(page.count,205);assert.equal(page.pendingCount,204);assert.equal(page.rows.length,20);assert.ok(page.rows.some(r=>r.calendarId===101&&r.status==='review'));assert.equal(page.attendanceSummary.find(r=>r.label==='待核對').count,1)
+ const filtered=await service.getAdminWorkspaceAttendancePage({...args,month:'2025-01'});assert.equal(filtered.count,0);assert.equal(filtered.pendingCount,204)
+})
