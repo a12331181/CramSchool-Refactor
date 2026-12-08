@@ -578,3 +578,36 @@
   .stu-teacher-course-table .ws-tools>*{flex:1 1 8rem}
 }
 @media print{.stu-mobile-date,.stu-mobile-schedule{display:none!important}}
+
+/* Student UI finishing pass: the generic content-link selector has higher
+   specificity than the original tile/tab rules. Scope the correction here. */
+.stu-scope .stu-metrics a.stu-metric:not(.btn):not(.page-link):not(.ws-btn),
+.stu-scope .stu-tabs a:not(.btn):not(.page-link):not(.ws-btn),
+.stu-scope .ws-month-cell a.stu-mobile-date:not(.btn):not(.page-link):not(.ws-btn) {
+  text-decoration: none; color: var(--ink);
+}
+.stu-scope .stu-metric span { font-weight: 500; color: var(--muted); }
+.stu-scope .stu-metric strong { font-variant-numeric: tabular-nums; align-self: end; }
+.stu-scope .stu-metrics a.stu-metric:hover, .stu-scope .stu-tabs a:hover { border-color: var(--accent); background: var(--soft); }
+.stu-scope .stu-decision-course { font-size: .95rem; margin: 0 0 .45rem; overflow-wrap: anywhere; }
+.stu-scope .stu-decision legend { width: auto; max-width: 100%; }
+.stu-scope .stu-confirm-actions form { margin: 0; }
+@media screen and (max-width:700px) {
+  .stu-student-timetable .ws-schedule-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
+  .stu-student-timetable .ws-schedule-filters > :is(small,button,label:has(input[type=checkbox])) { grid-column: 1/-1; }
+  .stu-student-timetable .ws-schedule-filters :is(select,input:not([type=checkbox]),button) { min-height: 44px; max-width: 100%; }
+  .stu-student-timetable .ws-schedule-paging a { flex: 1 1 0; min-height: 44px; }
+}
+@media screen and (max-width:359px) {
+  .stu-scope .stu-workspace .stu-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .stu-workspace .stu-metrics > :last-child { grid-column: 1/-1; }
+  .stu-scope .stu-tabs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+.stu-scope .stu-detail-filters { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.stu-detail-filters .stu-filter-field { flex: 1 1 12rem; min-width: 0; }
+.stu-detail-filters .stu-filter-field :is(input,select) { width: 100%; }
+@media screen and (max-width:700px) {
+  .stu-scope .stu-detail-filters { display: grid; grid-template-columns: minmax(0,1fr); }
+  .stu-scope .stu-detail-filters .stu-filter-field :is(input,select) { min-height: 44px; }
+  .stu-scope .stu-detail-filters button { width: 100%; }
+}

@@ -17,7 +17,7 @@
     <h3>補課與缺課補償</h3>
     <p>保留不會刪除既有安排；取消安排將回到待安排；合法結案不等於完成補課，須有明確原因。折抵不會自動撤銷。</p>
     {{#each compensation}}
-      <fieldset class="stu-decision"><legend>{{courseName}} · 缺課 #{{attendId}}</legend><p>{{sourceTime}} · {{label}}</p>{{#if targetTime}}<p>補課場次：{{targetTime}}</p>{{/if}}
+      <fieldset class="stu-decision"><legend>缺課 #{{attendId}}</legend><h4 class="stu-decision-course">{{courseName}}</h4><p>{{sourceTime}} · {{label}}</p>{{#if targetTime}}<p>補課場次：{{targetTime}}</p>{{/if}}
       {{#if needsDecision}}<label>處理方式<select class="form-control" name="decisions[{{attendId}}]" required><option value="" selected disabled>請選擇</option>{{#each choices}}<option value="{{value}}">{{label}}</option>{{/each}}</select></label>{{/if}}
       {{#if needsReason}}<label>取消安排或結案原因<input class="form-control" name="decisionReasons[{{attendId}}]" maxlength="255"></label>{{/if}}
       </fieldset>

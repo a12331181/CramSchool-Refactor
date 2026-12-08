@@ -1,53 +1,73 @@
-// Real Handlebars rendering, synthetic fixtures only. Does not start Express or touch a DB.
+// Real express-handlebars rendering of synthetic fixtures only. No DB or HTTP.
+// Optional: --out <new-directory> exports the actual full-layout HTML for browser checks.
 const path = require('node:path')
+const fs = require('node:fs')
 const assert = require('node:assert/strict')
-const { create } = require('express-handlebars')
 const { STUDENT_GRADE_OPTIONS } = require('../services/studentProfileRules')
 const { SEX_OPTIONS } = require('../constants/profileOptions')
 const views = path.resolve(__dirname, '../views')
-const hbs = create({ helpers: require('../config/handlebars-helpers'), partialsDir: path.join(views, 'partials'), layoutsDir: path.join(views,'layouts'), defaultLayout: 'workspace' })
 const admin = {id:1,name:'驗收管理員',isAdmin:true,isActive:true}
 const teacher = {id:2,name:'驗收教師',isAdmin:false,isActive:true}
 const unsafe = '<script>studentRenderSentinel()</script>'
-const student = {id:8,studentNo:'S2026000008',name:unsafe,sex:'男',grade:'一年級',school:'測試學校',tel:'0900000000',address:'測試地址',birth:'2020-01-01',status:1,version:4,teachingNote:unsafe,administrativeNote:'ADMIN_NOTE_SENTINEL'}
-const common = {user:admin,student,active:true,ownerProfile:true,csrfToken:'fixture-csrf',sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,allowed:true,course:{id:7,name:'測試數學',price:500,type:'session'},sessions:{past:[],future:[],pending:[],review:[]},currentCourses:[],history:[],rows:[],balanceText:'NT$ 0',pendingCount:0,pendingMakeups:0,tabLinks:[],courseOptions:[],makeupOptions:[],enrolledCourses:[]}
-const teacherCtx = {user:teacher,restrictedProfile:true,ownerProfile:false,student:{id:8,studentNo:student.studentNo,name:unsafe,grade:student.grade,teachingNote:unsafe}}
-const cases = [
- ['01','students/index',{manageStudents:true,workspaceTitle:'學生管理',students:[student],directoryPath:'/admin/students'},'新增學生'],
- ['02','admin/students/form',{student:null,formValues:{name:unsafe}},'name="_csrf"'],
- ['03','admin/students/detail',{profileTab:true},'待辦及核對事項'],
- ['03-courses','admin/students/detail',{coursesTab:true},'目前修課'],
- ['04','admin/students/form',{},'name="version"'],
- ['05','admin/students/enrollment',{availableCourses:[common.course]},'可加入課程'],
- ['05-add','admin/students/enrollment-add',{},'確認選課'],
- ['06','admin/students/enrollment-withdraw',{},'確認退選'],
- ['07','admin/students/detail',{attendanceTab:true},'缺課率及完整分析'],
- ['08','admin/students/detail',{makeupTab:true},'makeupResolution'],
- ['09','admin/students/detail',{billingTab:true},'草稿不計入正式應收'],
- ['10','admin/students/departure',{},'離校立即生效'],
- ['11','admin/students/reactivate',{student:{...student,status:2}},'確認重新入校'],
- ['12','admin/students/delete',{},'確認刪除'],
- ['12-blocked','admin/students/delete',{allowed:false,reasons:['已有選課']},'無法刪除'],
- ['13','admin/students/promotion',{year:115,candidates:[]},'學年度升級預覽'],
- ['14','admin/students/detail',{auditTab:true},'學生異動紀錄'],
- ['15','students/index',{...teacherCtx,manageStudents:false,students:[teacherCtx.student],directoryPath:'/cramschool/students'},'本人授課及歷史紀錄'],
- ['16','students/detail',teacherCtx,'教學備註'],
- ['16-owner','students/detail',{...teacherCtx,ownerProfile:true,student:{...teacherCtx.student,version:4,school:student.school,tel:student.tel}},'name="teachingNote"'],
- ['16-history','students/attendance',{...teacherCtx,attends:[]},'出席狀況'],
- ['17','school/schedule/index',{day:'2026-12-07',mode:'month'},'月曆課表']
+const long = '珠心算適性數學課程' + 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.repeat(6)
+const student = {id:8,studentNo:'S0000000008',name:unsafe,sex:'男',grade:'一年級',school:'SCHOOL_SENTINEL',tel:'0900000000',address:'ADDRESS_SENTINEL',birth:'2020-01-01',status:1,version:4,teachingNote:unsafe,administrativeNote:'ADMIN_NOTE_SENTINEL'}
+const course={id:7,courseNo:'CR0000001',name:long,teacherName:'TEACHER_SENTINEL',time:'週一16:00–17:00',price:500,type:'依堂數計費',start:'2026-12-01',effectiveStart:'2026-12-01',enrollmentId:9}
+const attendance={courseName:'ATTENDANCE_ROW_SENTINEL',time:'2026-12-07 16:00',content:long,statusText:'待核對',reason:'REASON_SENTINEL',courseId:7,calendarId:4}
+const makeup={id:17,original:'MAKEUP_ROW_SENTINEL',label:'已安排',originalStatus:'請假',target:'2026-12-12 16:00',credit:'尚無折抵',originalUrl:'/cramschool/attend/courses/7/calendar/4/students'}
+const session={id:4,CourseId:7,startDay:'2026-12-12',time:'16:00–17:00',courseName:long,teacherName:'老師 A',roomName:'小教室',label:'已排定',offset:60,duration:60,leftPercent:0,widthPercent:100}
+const tabKeys=['profile','courses','attendance','makeup','billing','audit']
+const tabLabels=['基本資料','修課紀錄','出缺席','補課','帳務','異動紀錄']
+const common={user:admin,student,active:true,ownerProfile:true,csrfToken:'fixture-csrf',sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,allowed:true,course,sessions:{past:[],future:[],ongoing:[],pending:[],review:[]},currentCourses:[course],history:[],rows:[],balanceText:'NT$ 123,456,789',pendingCount:1,pendingMakeups:1,hasPending:true,courseUrl:'/admin/students/8?tab=courses',makeupUrl:'/admin/students/8?tab=makeup',attendanceUrl:'/admin/students/8?tab=attendance',billingUrl:'/admin/students/8?tab=billing',tabLinks:[],courseOptions:[{id:7,name:long,selected:true}],makeupOptions:[{value:'',label:'全部紀錄',selected:true}],enrolledCourses:[course],students:[{...student,currentCourses:[long]}],activeStatus:1,leftStatus:2,status:1,directoryPath:'/admin/students',clearFilterUrl:'/admin/students?status=1',detailQuery:'status=1',count:1,statusCards:[{label:'在學',total:1,url:'/admin/students?status=1',selected:true}],courses:[course],imageAccept:'image/png,image/jpeg,image/webp,image/gif',today:'2026-12-08',selectedSex:'男',selectedGrade:'一年級',token:'fixture-confirmation',confirmation:'fixture-confirmation',enrollmentId:9}
+const teacherStudent={id:8,studentNo:student.studentNo,name:unsafe,grade:student.grade,teachingNote:unsafe}
+const teacherCtx={user:teacher,restrictedProfile:true,ownerProfile:false,student:teacherStudent,enrolledCourses:[course],makeupSessions:[{courseId:7,calendarId:4,start:'2026-12-12 16:00'}]}
+const tab=key=>({...Object.fromEntries(tabKeys.map(k=>[k+'Tab',k===key])),tabLinks:tabKeys.map((k,i)=>({label:tabLabels[i],url:'/admin/students/8?tab='+k,selected:k===key}))})
+const calendar={studentId:8,day:'2026-12-12',month:'2026-12',mode:'month',viewScope:'classes',canSelectTeacherScope:true,monthView:true,monthCells:[{inMonth:true,date:'2026-12-12',number:12,selected:true,rows:[session],dayUrl:'/cramschool/timetable?date=2026-12-12&mode=day&studentId=8&viewScope=classes'}],columns:[{name:'12/12（六）',rows:[session]}],hours:['15:00','16:00','17:00'],printSessions:[session],teachers:[teacher],rooms:[{id:1,name:'小教室',isActive:true}],previous:'?date=2026-11-12',today:'?date=2026-12-08',next:'?date=2027-01-12'}
+// Each case has independent data markers, not just a common title or select option.
+const cases=[
+ ['01','students/index',{manageStudents:true,workspaceTitle:'學生管理'},['新增學生',long,'/admin/students/8?status=1'],['?_method=DELETE']],
+ ['01-empty','students/index',{manageStudents:true,workspaceTitle:'學生管理',students:[]},['沒有符合條件的學生']],
+ ['02','admin/students/form',{student:null,selectedSex:'',selectedGrade:'',formValues:{name:unsafe},duplicateCandidates:[{...student,match:'姓名相同'}],duplicateConfirmation:'duplicate-fixture'},['name="_csrf"','name="duplicateConfirmation"','duplicate-fixture'],['name="version"']],
+ ['03','admin/students/detail',{...tab('profile')},['id="profile-name"','ADMIN_NOTE_SENTINEL','檢查刪除資格','學籍管理']],
+ ['03-unknown','admin/students/detail',{...tab('profile'),active:false,student:{...student,status:99}},['學籍資料待核對'],['/admin/students/8/reactivate','/admin/students/8/departure','/admin/students/8/enrolls']],
+ ['03-courses','admin/students/detail',{...tab('courses')},[long,'/admin/students/8/courses/7/enrolls/9/withdraw']],
+ ['04','admin/students/form',{student:{...student,image:'/upload/fixture.png'}},['name="version"','name="removeImage"','name="teachingNote"']],
+ ['04-stale','admin/students/form',{staleProfile:true,formError:'過期資料'},['另開最新資料核對','過期資料'],['儲存資料']],
+ ['05','admin/students/enrollment',{availableCourses:[course],existingCourses:[]},[long,'TEACHER_SENTINEL','週一16:00–17:00','/admin/students/8/courses/7/enrolls/add']],
+ ['05-add','admin/students/enrollment-add',{scheduledCount:1,upcomingSessions:[{start:'2026-12-12 16:00',end:'2026-12-12 17:00'}]},['name="confirmation"','fixture-confirmation','確認加入','2026-12-12 16:00']],
+ ['05-blocked','admin/students/enrollment-add',{allowed:false,conflicts:[{course:'衝堂課程',start:'16:00',end:'17:00'}]},['衝堂課程'],['確認加入','name="confirmation"']],
+ ['06','admin/students/enrollment-withdraw',{lastCourse:true},['name="enrollmentId"','name="confirmation"','最後一筆有效選課','確認退選']],
+ ['07','admin/students/detail',{...tab('attendance'),rows:[attendance],attendanceSummary:[{label:'待核對',count:1}],prevUrl:'/admin/students/8?tab=attendance',nextUrl:'/admin/students/8?tab=attendance&detailPage=3',pageLinks:[{number:2,isCurrent:true}]},['ATTENDANCE_ROW_SENTINEL','REASON_SENTINEL','/cramschool/attend/courses/7/calendar/4/students','name="attendMonth"'],['stu-makeup-groups','name="makeupResolution"']],
+ ['07-empty','admin/students/detail',{...tab('attendance')},['目前沒有符合條件的正式課堂紀錄。'],['stu-makeup-groups']],
+ ['08','admin/students/detail',{...tab('makeup'),makeupGroups:[{label:'已安排',rows:[makeup]},{label:'已結案',rows:[]}]},['stu-makeup-groups','MAKEUP_ROW_SENTINEL','本頁 1 筆','本頁 0 筆','attendId=17'],['name="attendMonth"','ATTENDANCE_ROW_SENTINEL']],
+ ['09','admin/students/detail',{...tab('billing'),rows:[{id:23,month:'2026-12',number:'BILL_SENTINEL',status:'正式帳單',total:'NT$ 500',paid:'NT$ 0',remaining:'NT$ 500',refund:'NT$ 0'}]},['BILL_SENTINEL','草稿不計入正式應收','/cramschool/tuition/bills/23']],
+ ['10','admin/students/departure',{activeCourses:[course],compensation:[{courseName:long,attendId:17,needsDecision:true,needsReason:true,label:'已安排',choices:[{value:'retain',label:'保留原安排'},{value:'cancel',label:'取消安排'}]}],categories:['家庭因素','其他']},['離校立即生效','name="decisions[17]"','name="decisionReasons[17]"','name="confirmation"']],
+ ['11','admin/students/reactivate',{student:{...student,status:2}},['確認重新入校','name="version"','不自動恢復選課']],
+ ['12','admin/students/delete',{deletionChecks:[{label:'學籍歷史',blocked:false}]},['確認刪除','name="confirm"','學籍歷史']],
+ ['12-blocked','admin/students/delete',{allowed:false,blockers:['已有選課'],deletionChecks:[{label:'選課及單堂資格',blocked:true}]},['已有選課','不符合'],['name="confirm"','確認刪除</button>']],
+ ['13','admin/students/promotion',{year:115,batchLimit:500,candidateCount:1,candidates:[{name:'PROMOTION_SENTINEL',studentNo:student.studentNo,from:'國小六年級',to:'國中一年級',selection:'8:4'}]},['PROMOTION_SENTINEL','name="selected"','value="8:4"','data-promotion-limit="500"']],
+ ['14','admin/students/detail',{...tab('audit'),rows:[{action:'批次升年級',time:'2026-12-07',actor:'驗收管理員',changes:[{label:'最近批次升級學年度',before:'—',after:'115'}]}]},['最近批次升級學年度','批次升年級']],
+ ['15','students/index',{...teacherCtx,manageStudents:false,workspaceTitle:'學生名單',students:[teacherStudent],directoryPath:'/cramschool/students'},['本人授課及歷史紀錄','/cramschool/students/8'],['SCHOOL_SENTINEL','0900000000','新增學生']],
+ ['16','students/detail',teacherCtx,['教學備註','指定補課點名','/cramschool/attend/courses/7/calendar/4/students'],['name="teachingNote"','ADMIN_NOTE_SENTINEL','SCHOOL_SENTINEL','0900000000','ADDRESS_SENTINEL']],
+ ['16-owner','students/detail',{...teacherCtx,ownerProfile:true,student:{...teacherStudent,version:4,school:student.school,tel:student.tel}},['name="teachingNote"','SCHOOL_SENTINEL','0900000000'],['ADMIN_NOTE_SENTINEL','ADDRESS_SENTINEL']],
+ ['16-history','students/attendance',{...teacherCtx,attends:[{calendarId:4,startAtText:'2026-12-07 16:00',content:'HISTORY_SENTINEL',statusText:'出席'}]},['HISTORY_SENTINEL','出席狀況'],['ADMIN_NOTE_SENTINEL']],
+ ['17','school/schedule/index',calendar,['class="stu-mobile-date"','studentId=8','viewScope=classes','ws-schedule-print-list',long]],
+ ['17-day','school/schedule/index',{...calendar,mode:'day',monthView:false},['stu-mobile-schedule','ws-schedule-print-list',long]]
 ]
 async function main(){
- for(const [id,view,overrides,marker] of cases){
+ const args=process.argv.slice(2)
+ assert.ok(args.length===0||(args.length===2&&args[0]==='--out'),'Usage: node scripts/student-render-smoke.js [--out new-directory]')
+ const {create}=require('express-handlebars')
+ const hbs=create({helpers:require('../config/handlebars-helpers'),partialsDir:path.join(views,'partials'),layoutsDir:path.join(views,'layouts'),defaultLayout:'workspace'})
+ const results=[]
+ for(const [id,view,overrides,required,forbidden=[]] of cases){
   const html=await hbs.renderView(path.join(views,view+'.handlebars'),{...common,...overrides,layout:'workspace',settings:{views},cache:false})
-  assert.ok(html.includes(marker),`${id}: missing expected marker`)
+  for(const marker of required)assert.ok(html.includes(marker),`${id}: missing ${marker}`)
+  for(const marker of forbidden)assert.ok(!html.includes(marker),`${id}: unexpected ${marker}`)
   assert.ok(!html.includes(unsafe),`${id}: unescaped student input`)
-  if(id==='16'){
-   assert.ok(!html.includes('name="teachingNote"'),'substitute must not receive edit form')
-   assert.ok(!html.includes('ADMIN_NOTE_SENTINEL'),'substitute must not receive administrative note')
-  }
-  if(id==='12-blocked')assert.ok(!html.includes('name="confirm"'),'blocked deletion must not receive submit form')
-  console.log(`VIEW-${id}: render passed`)
+  results.push([id,html]);console.log(`VIEW-${id}: render passed`)
  }
+ if(args.length){const out=path.resolve(args[1]);fs.mkdirSync(out,{recursive:false});for(const [id,html] of results)fs.writeFileSync(path.join(out,id+'.html'),html,{flag:'wx'});console.log('Synthetic HTML exported for browser testing.')}
  console.log(`Template fixture checks: ${cases.length}/${cases.length}`)
 }
-main().catch(error=>{console.error('Student template smoke failed:',error.message);process.exitCode=1})
+if(require.main===module)main().catch(error=>{console.error('Student template smoke failed:',error.message);process.exitCode=1})
+module.exports={cases,common}
