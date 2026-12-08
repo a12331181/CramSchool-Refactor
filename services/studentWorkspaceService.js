@@ -4,7 +4,7 @@ const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
 const { getAdminWorkspaceAttendancePage } = require('./studentService')
 const { getStudentWorkspaceBilling } = require('./tuitionReportService')
 const { list: listMakeups } = require('./makeupService')
-const { currentMemberships } = require('./currentEnrollmentRules')
+const { currentMemberships, historicalMembershipStates } = require('./currentEnrollmentRules')
 const { presentAudit } = require('./auditQueryService')
 const { accountLabel } = require('../utils/accountLabel')
 const {studentAttendanceLabels:labels}=require('./studentAttendanceState')
@@ -23,7 +23,8 @@ async function readWorkspace(student, viewer, options) {
   const courseMap = new Map(courses.map(c=>[c.id,c]))
   const current = student.status===STATUS.ACTIVE ? currentMemberships(periods,now).filter(p=>courseMap.get(p.CourseId)?.isActive) : []
   const currentIds = new Set(current.map(p=>p.id))
-  const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:p.status==='ended'?'已結束':'待核對'}))
+  const historicalStates = historicalMembershipStates(periods,now)
+  const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:courseMap.has(p.CourseId)&&historicalStates.get(p.id)==='ended'?'已結束':'待核對'}))
   const currentCourses = current.map(p=>({...courseMap.get(p.CourseId),enrollmentId:p.id,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對'}))
   // Include all known course histories for the pending count, not only currently enrolled courses.
   const [attendancePage, billing, pendingMakeups] = await Promise.all([

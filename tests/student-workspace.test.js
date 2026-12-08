@@ -1,10 +1,10 @@
 const test=require('node:test'), assert=require('node:assert/strict'), Module=require('node:module')
 const {presentAudit}=require('../services/auditQueryService')
 const admin={id:1,isAdmin:true,isActive:true}, teacher={id:2,isAdmin:false,isActive:true}
-function fixture({rows, bills, audit, pending=2}={}) {
+function fixture({rows, bills, audit, periods, pending=2}={}) {
  const student={id:8,status:2}, calls=[]
  const period={id:1,StudentId:8,CourseId:7,startsAt:new Date('2025-01-01T00:00:00Z'),endsAt:new Date('2025-03-01T00:00:00Z'),startsOn:'2025-01-01',endsOn:'2025-03-01',status:'ended'}
- const models={Enrollment:{findAll:async q=>(calls.push(['period',q]),[period])},Course:{findAll:async()=>[{id:7,name:'數學',isActive:true}]},Attend:{},MakeupLesson:{count:async q=>(calls.push(['makeup',q]),pending)},AuditLog:{findAndCountAll:async q=>(calls.push(['audit',q]),{rows:audit??[],count:audit?.length??0})},User:{findAll:async()=>[{id:1,name:'管理員'}]}}
+ const models={Enrollment:{findAll:async q=>(calls.push(['period',q]),periods??[period])},Course:{findAll:async()=>[{id:7,name:'數學',isActive:true}]},Attend:{},MakeupLesson:{count:async q=>(calls.push(['makeup',q]),pending)},AuditLog:{findAndCountAll:async q=>(calls.push(['audit',q]),{rows:audit??[],count:audit?.length??0})},User:{findAll:async()=>[{id:1,name:'管理員'}]}}
  const issued={bill:{id:1,billNo:'B1',status:'issued',billingMonth:'2025-02'},amount:6400,paymentStatus:{ok:true,paidAmount:2000,remainingAmount:4400,totalAmount:6400},refunds:{ok:true,refundedAmount:0}}
  const draft={bill:{id:2,draftNo:'D1',status:'draft'},amount:10000}
  const deps={'../models':models,'./studentService':{getAdminWorkspaceAttendancePage:async q=>{calls.push(['history',q]);const page=require('../services/studentAttendancePageRules').createAttendancePage({offset:q.offset,limit:q.limit,month:q.month,courseId:q.courseId,includeRows:!q.pendingOnly});page.add((rows??[{calendarId:1,startAt:new Date('2025-02-01T00:00:00Z'),status:'unmarked'},{calendarId:2,startAt:new Date('2025-02-02T00:00:00Z'),status:'unmarked',isCancelled:true}]).map(r=>({...r,courseId:7})));return page.result()}},'./makeupService':{list:async q=>(calls.push(['makeupList',q]),{rows:[],count:0})},'./tuitionReportService':{getStudentWorkspaceBilling:async q=>{calls.push(['billing',q]);const all=bills??[issued,draft],states=all.filter(r=>r.bill.status==='issued').map(r=>r.paymentStatus);calls.push(['paymentStatuses',states]);return {ok:true,balance:states.some(x=>!x?.ok)?null:states.reduce((n,x)=>n+x.remainingAmount,0),rows:q.includeRows?all.slice(q.offset,q.offset+q.limit):[],count:q.includeRows?all.length:0}}}}
@@ -78,4 +78,28 @@ test('student detail and mobile calendar keep sensitive controls and desktop/pri
  assert.match(teacher,/\{\{#if ownerProfile\}\}\{\{#unless @root.user.isAdmin\}\}/)
  assert.match(calendar,/\{\{#if studentId\}\}<div class="stu-mobile-schedule/);assert.match(calendar,/\{\{#each printSessions\}\}/)
  assert.match(read('views/partials/workspace/month-calendar.handlebars'),/\{\{#if @root.studentId\}\}<a class="stu-mobile-date" href="\{\{dayUrl\}\}"/)
+})
+
+ test('workspace distinguishes malformed, future and overlapping ended periods from valid historical periods',async()=>{
+ const row=(id,startsOn,endsOn)=>({id,StudentId:8,CourseId:7,status:'ended',startsOn,endsOn})
+ const periods=[row(1,'2020-01-01','2020-02-01'),row(2,'2020-02-01','2020-03-01'),row(3,'2020-04-01',null),row(4,'2020-05-01','2099-01-01'),row(5,'2020-06-01','2020-07-01'),row(6,'2019-01-01','2019-02-01')]
+ const result=await fixture({periods}).read('courses');assert.deepEqual(result.history.map(r=>r.status),['已結束','已結束','待核對','待核對','待核對','已結束'])
+})
+
+test('database acceptance comparator catches dropped attendance rows and wrong global pending count',()=>{
+ const {assertAttendancePage}=require('../scripts/check-student')
+ const {createAttendancePage}=require('../services/studentAttendancePageRules')
+ const rows=Array.from({length:21},(_,i)=>({calendarId:i+1,courseId:7,startAt:new Date('2025-02-01T00:00:00Z'),status:i===0?'unmarked':'present'}))
+ const options={offset:20,limit:20,includeRows:true};const page=createAttendancePage(options);page.add(rows);const result=page.result()
+ assert.doesNotThrow(()=>assertAttendancePage(rows,result,options))
+ assert.throws(()=>assertAttendancePage(rows,{...result,rows:[]},options),/Attendance page/)
+ assert.throws(()=>assertAttendancePage(rows,{...result,pendingCount:0},options),/Global pending/)
+ assert.throws(()=>assertAttendancePage([...rows,rows[0]],result,options),/Duplicate calendar/)
+})
+test('database acceptance comparator excludes draft from global issued balance and detects pagination mismatch',()=>{
+ const {assertBillingPage}=require('../scripts/check-student')
+ const rows=[{bill:{id:2,status:'draft'},amount:999},{bill:{id:1,status:'issued'},paymentStatus:{ok:true,remainingAmount:500}}]
+ const full={ok:true,rows},page={ok:true,rows:[rows[1]],count:2,balance:500}
+ assert.doesNotThrow(()=>assertBillingPage(full,page,1,1));assert.throws(()=>assertBillingPage(full,{...page,balance:1499},1,1),/Global issued balance/)
+ assert.throws(()=>assertBillingPage(full,{...page,rows:[rows[0]]},1,1),/Billing page/)
 })
