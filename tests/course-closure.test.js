@@ -17,7 +17,7 @@ function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,r
   const file=require.resolve('../services/courseService');delete require.cache[file];const load=Module._load
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op};if(request==='../models')return models;if(['./referenceNumberService','./teacherService'].includes(request))return {}}return load.call(this,request,parent,...rest)}
   let service;try{service=require(file)}finally{Module._load=load;delete require.cache[file]}
-  return {calls,course,enrollments,remove:()=>service.deleteCourse(3),check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
+  return {calls,course,enrollments,candidates:extra=>service.getCourseReenrollmentCandidates(3,{actorId:7,actorSessionVersion:3,...extra}),remove:()=>service.deleteCourse(3),check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
 }
 test('only completely legacy or valid terminal sessions permit closure',()=>{
   assert.equal(sessionBlocksClosure({status:null,startAt:null,endAt:null,TeacherId:null}),false)
@@ -96,4 +96,16 @@ test('closure confirmation cannot be reused after the roster changes, even with 
  const f=fixture({sessions:[],records:[]});const preview=await f.close();f.enrollments.push({id:10,StudentId:5,CourseId:3,status:'active',startsOn:'2020-01-01'})
  const stale=await f.close({draftKey:preview.key});assert.equal(stale.code,'CLOSE_CONFIRMATION_REQUIRED');assert.equal(stale.enrollments.length,2);assert.equal(f.course.isActive,true);assert.ok(f.enrollments.every(r=>r.status==='active'))
  assert.equal((await f.close({draftKey:stale.key})).changed,true);assert.ok(f.enrollments.every(r=>r.status==='ended'))
+})
+
+
+test('historical student chooser includes only valid ended history and never writes an enrollment',async()=>{
+ const ended={id:9,StudentId:4,CourseId:3,status:'ended',startsOn:'2020-01-01',endsOn:'2020-02-01'}
+ const f=fixture({enrollments:[ended,{...ended,id:10,startsOn:'2020-03-01',endsOn:'2020-04-01'},{...ended,id:11,StudentId:5,endsOn:null},{...ended,id:12,StudentId:6,status:'active',endsOn:null}]})
+ const result=await f.candidates();assert.equal(result.ok,true);assert.deepEqual(result.rows.map(r=>[r.id,r.allowed,r.label]),[[4,true,'可重新選課'],[5,false,'修課資料待核對']]);assert.deepEqual(f.calls,[])
+ const left=await fixture({enrollments:[ended],studentStatus:2}).candidates();assert.equal(left.rows[0].allowed,false);assert.equal(left.rows[0].label,'學生已離校')
+ const current=await fixture({enrollments:[ended,{...ended,id:13,status:'active',startsOn:'2020-03-01',endsOn:null}]}).candidates();assert.equal(current.rows[0].label,'目前已修課');assert.equal(current.rows[0].allowed,false)
+ assert.equal((await fixture({active:false,enrollments:[ended]}).candidates()).code,'COURSE_CLOSED')
+ assert.equal((await fixture({enrollments:[ended]}).candidates({actorSessionVersion:4})).code,'FORBIDDEN')
+ const overlapping=await fixture({enrollments:[ended,{...ended,id:14,startsOn:'2020-01-15',endsOn:'2020-03-01'}]}).candidates();assert.equal(overlapping.rows[0].label,'修課資料待核對');assert.equal(overlapping.rows[0].allowed,false)
 })

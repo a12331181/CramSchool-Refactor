@@ -461,6 +461,37 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
   })
 }
 
+// Read-only historical chooser. Actual enrollment always uses the existing
+// locked preview/confirmation path; no historical period is ever reactivated.
+async function getCourseReenrollmentCandidates(courseId, {actorId,actorSessionVersion} = {}) {
+  const {currentMembership,historicalMembershipStates} = require('./currentEnrollmentRules')
+  return sequelize.transaction(async transaction => {
+    const actor=await User.findByPk(actorId,{transaction})
+    if(!isEffectiveAdmin(actor)||!Number.isSafeInteger(actorSessionVersion)||actorSessionVersion<1||actor.sessionVersion!==actorSessionVersion)return {ok:false,code:'FORBIDDEN'}
+    const course=await Course.findByPk(courseId,{attributes:['id','name','courseNo','isActive'],raw:true,transaction})
+    if(!course)return {ok:false,code:'COURSE_NOT_FOUND'}
+    if(course.isActive!==true)return {ok:false,code:'COURSE_CLOSED'}
+    const periods=await Enrollment.findAll({where:{CourseId:courseId},attributes:['id','StudentId','CourseId',...ENROLLMENT_PERIOD_FIELDS],raw:true,transaction,order:[['id','ASC']]})
+    const groups=new Map(),now=new Date(),states=historicalMembershipStates(periods,now)
+    for(const period of periods){
+      if(!Number.isSafeInteger(period.StudentId)||period.StudentId<1)continue
+      if(!groups.has(period.StudentId))groups.set(period.StudentId,[])
+      groups.get(period.StudentId).push(period)
+    }
+    const ids=[...groups].filter(([,group])=>group.some(p=>p.status==='ended')).map(([id])=>id)
+    const students=ids.length?await Student.findAll({where:{id:ids},attributes:['id','name','studentNo','status'],raw:true,transaction}):[]
+    const byId=new Map(students.map(s=>[s.id,s]))
+    const rows=ids.map(id=>{
+      const group=groups.get(id),student=byId.get(id),membership=currentMembership(group,now)
+      const history=group.filter(p=>p.status==='ended')
+      const review=membership.state==='review'||history.some(p=>states.get(p.id)!=='ended')||!student
+      const label=review?'修課資料待核對':membership.state==='active'?'目前已修課':Number(student.status)===STUDENT_STATUS.ACTIVE?'可重新選課':Number(student.status)===STUDENT_STATUS.LEFT?'學生已離校':'學籍資料待核對'
+      return {id,name:student?.name??'學生資料待核對',studentNo:student?.studentNo??'—',historyCount:history.length,label,allowed:label==='可重新選課'}
+    }).sort((a,b)=>a.studentNo.localeCompare(b.studentNo)||a.id-b.id)
+    return {ok:true,course,rows,candidateCount:rows.filter(r=>r.allowed).length}
+  })
+}
+
 module.exports = {
   getCourseDirectoryPage,
   getCourseEnrolledStudents,
@@ -470,5 +501,6 @@ module.exports = {
   getCourseEditData,
   updateCourse,
   deleteCourse,
-  setCourseActive
+  setCourseActive,
+  getCourseReenrollmentCandidates
 }

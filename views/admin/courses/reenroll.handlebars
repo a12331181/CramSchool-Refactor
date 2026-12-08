@@ -1,0 +1,18 @@
+<div class="stu-scope">
+{{> workspace/page-heading}}
+<div class="ws-content"><section class="ws-sheet">
+  <h2>歷史學生重新選課</h2>
+  <div class="stu-confirm-context"><strong>{{referenceLabel course.courseNo course.name}}</strong></div>
+  <p class="stu-notice">重新開課不會自動恢復原修課。可逐位選取歷史學生，重新核對價格、排課及衝堂；確認後建立新的修課期間，原歷史及正式帳單不變。</p>
+  <p>歷史學生 {{rows.length}} 位 · 可重新選課 {{candidateCount}} 位（仍須逐位核對選課資格）</p>
+  <div class="table-responsive"><table class="table ws-mobile-cards stu-reenroll-table">
+    <thead><tr><th scope="col">學生／學號</th><th scope="col">歷史修課</th><th scope="col">目前狀態</th><th scope="col">操作</th></tr></thead>
+    <tbody>{{#each rows}}<tr>
+      <th scope="row" data-label="學生／學號" class="ws-cell-title text-break">{{name}}<div class="text-muted">{{studentNo}}</div></th>
+      <td data-label="歷史修課">{{historyCount}} 筆</td><td data-label="目前狀態">{{label}}</td>
+      <td data-label="操作" class="ws-cell-actions">{{#if allowed}}<a class="ws-btn" href="/admin/students/{{id}}/courses/{{@root.course.id}}/enrolls/add?fromHistory=1">核對選課</a>{{else}}<span class="text-muted">不可直接加入</span>{{/if}}</td>
+    </tr>{{else}}<tr><td colspan="4">沒有歷史學生可供選取。</td></tr>{{/each}}</tbody>
+  </table></div>
+  <div class="stu-confirm-actions"><a class="ws-btn" href="{{navBack @root "/admin/courses"}}">返回課程管理</a></div>
+</section></div>
+</div>

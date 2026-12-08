@@ -10,10 +10,11 @@
 <section class="stu-confirm-section"><h3>未來正式課堂（{{scheduledCount}} 堂）</h3>{{#each upcomingSessions}}<p>{{start}} 至 {{end}}</p>{{else}}<p>目前沒有未來已排定的正式課堂。</p>{{/each}}{{#if moreSessions}}<p>以上顯示最近10堂；全部已納入衝堂核對。</p>{{/if}}</section>
 <div class="stu-confirm-actions">{{#if allowed}}
 <form method="post" action="{{navHref @root "/admin/students/" student.id "/courses/" course.id "/enrolls"}}">
+{{#if fromHistory}}<input type="hidden" name="fromHistory" value="1">{{/if}}
 <input type="hidden" name="confirmation" value="{{token}}">
 <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button class="ws-btn ws-primary" type="submit">確認加入</button>
 </form>
 {{/if}}
-<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">返回選課</a></div>
+{{#if fromHistory}}<a class="ws-btn" href="/admin/courses/{{course.id}}/reenroll">返回歷史學生名單</a>{{else}}<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">返回選課</a>{{/if}}</div>
 </section></div>
 </div>

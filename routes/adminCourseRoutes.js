@@ -16,6 +16,7 @@ router.get('/create', authenticatedAdmin, adminCourseController.getCreateCourseP
 router.post('/', authenticatedAdmin, adminCourseController.createCourse)
 router.get('/:courseId/edit', authenticatedAdmin, adminCourseController.getEditCoursePage)
 router.put('/:courseId/close', authenticatedAdmin, adminCourseController.closeCourse)
+router.get('/:courseId/reenroll', authenticatedAdmin, adminCourseController.getReenrollmentPage)
 router.put('/:courseId/open', authenticatedAdmin, adminCourseController.openCourse)
 router.put('/:courseId', authenticatedAdmin, adminCourseController.updateCourse)
 router.delete('/:courseId', authenticatedAdmin, adminCourseController.deleteCourse)

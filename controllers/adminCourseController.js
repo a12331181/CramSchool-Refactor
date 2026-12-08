@@ -1,4 +1,4 @@
-const { returnUrl } = require('../utils/workspaceNavigation')
+const { returnUrl, navigationUrl } = require('../utils/workspaceNavigation')
 // 管理課程基本資料、計費方式及開關課狀態。
 
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
@@ -208,6 +208,15 @@ const adminCourseController = {
     return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
   },
 
+  getReenrollmentPage: async (req,res) => {
+    const courseId=Number(req.params.courseId)
+    if(!Number.isSafeInteger(courseId)||courseId<1)return sendPageError(res,400,responses.openCourseInvalidCourse)
+    const result=await courseService.getCourseReenrollmentCandidates(courseId,{actorId:req.user.id,actorSessionVersion:req.user.sessionVersion})
+    if(!result.ok)return sendPageError(res,result.code==='FORBIDDEN'?403:result.code==='COURSE_NOT_FOUND'?404:409,'無法取得歷史學生名單，請確認課程狀態及管理權限。')
+    res.set('Cache-Control','no-store')
+    return res.render('admin/courses/reenroll',result)
+  },
+
   openCourse: async (req, res) => {
     const courseId = Number(req.params.courseId)
 
@@ -232,7 +241,7 @@ const adminCourseController = {
         : responses.openCourseUnchangedCourseStatus
     )
 
-    return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
+    return res.redirect(303, navigationUrl(res.locals.workspaceNav, `/admin/courses/${courseId}/reenroll`))
   },
 }
 

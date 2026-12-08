@@ -55,6 +55,7 @@ const cases=[
  ['16-history-roster','students/attendance',{...teacherCtx,canReadProfile:true,canReadRoster:true,attends:[{calendarId:4,startAtText:'2026-12-07 16:00',content:'HISTORY_SENTINEL',statusText:'出席'}]},['HISTORY_SENTINEL','回課程學生名單','回學生資料'],['ADMIN_NOTE_SENTINEL']],
  ['17','school/schedule/index',calendar,['class="stu-mobile-date"','studentId=8','viewScope=classes','ws-schedule-print-list',long]],
  ['17-day','school/schedule/index',{...calendar,mode:'day',monthView:false},['stu-mobile-schedule','ws-schedule-print-list',long]],
+ ['course-reenroll','admin/courses/reenroll',{rows:[{id:8,name:unsafe,studentNo:student.studentNo,historyCount:2,label:'可重新選課',allowed:true},{id:9,name:'排除學生',studentNo:'S0000000009',historyCount:1,label:'學生已離校',allowed:false}],candidateCount:1},[long,'S0000000008','學生已離校','/admin/students/8/courses/7/enrolls/add?fromHistory=1'],['/admin/students/9/courses/7/enrolls/add',unsafe]],
  ['course-close','admin/courses/close-confirm',{courseId:7,enrollmentCount:1,enrollments:[{studentId:8,studentNo:student.studentNo,name:unsafe}],drafts:[{id:23,version:4}],draftKey:'fixture-close-key',reason:'結束課程'},[long,'S0000000008','將結束的修課（1 位）','草稿 #23','fixture-close-key','確認結束修課並關課'],[unsafe]]
 ]
 async function main(){

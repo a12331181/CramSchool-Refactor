@@ -621,3 +621,13 @@
 @media screen and (max-width: 700px) {
   .stu-course-closure .ws-form-actions .btn { min-block-size: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: normal; flex: 1 1 9rem; }
 }
+/* Historical enrollment chooser: keep status and action columns usable even
+   when a student's name is very long. Mobile retains existing cards. */
+@media screen and (min-width: 701px) {
+  .stu-scope .stu-reenroll-table { table-layout: fixed; width: 100%; }
+  .stu-scope .stu-reenroll-table thead th:nth-child(1) { width: 40%; }
+  .stu-scope .stu-reenroll-table thead th:nth-child(2) { width: 16%; }
+  .stu-scope .stu-reenroll-table thead th:nth-child(3) { width: 24%; }
+  .stu-scope .stu-reenroll-table thead th:nth-child(4) { width: 20%; }
+  .stu-scope .stu-reenroll-table .ws-btn { max-width: 100%; }
+}

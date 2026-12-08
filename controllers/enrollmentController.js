@@ -32,7 +32,7 @@ const enrollmentController = {
     const result=await enrollmentService.getAddEnrollmentPreview(studentId,courseId,actorIdentity(req))
     if(result.reason==='FORBIDDEN')return sendPageError(res,403)
     if (!result.ok) return sendPageError(res,409,'學生或課程狀態已變更，請重新確認選課。')
-    return res.render('admin/students/enrollment-add',result.preview)
+    return res.render('admin/students/enrollment-add',{...result.preview,fromHistory:req.query?.fromHistory==='1'})
   },
 
   addEnrollment: async (req, res) => {
@@ -54,7 +54,7 @@ const enrollmentController = {
     
     if (!allowed) {
       if(reason==='FORBIDDEN')return sendPageError(res,403)
-      if(reason==='STALE_PREVIEW')return res.status(409).render('admin/students/enrollment-add',{...preview,formError:'學生、價格或排課資料已變更，請重新核對後提交。'})
+      if(reason==='STALE_PREVIEW')return res.status(409).render('admin/students/enrollment-add',{...preview,fromHistory:req.body?.fromHistory==='1',formError:'學生、價格或排課資料已變更，請重新核對後提交。'})
       const errorMessages = responses.addEnrollmentErrors
 
       req.flash(
@@ -62,6 +62,7 @@ const enrollmentController = {
         (errorMessages[reason] ?? responses.addEnrollmentUnavailableCourse) + (conflicts?.length ? `：${conflicts.map(c=>`${c.course} ${c.start}–${c.end}（候選 ${c.requested}）`).join("；")}` : "")
       )
 
+      if(req.body?.fromHistory==='1')return res.redirect(303,`/admin/courses/${courseId}/reenroll`)
       const redirectUrl = reason === 'STUDENT_UNAVAILABLE'
         ? '/admin/students'
         : `/admin/students/${studentId}/enrolls`
@@ -74,6 +75,7 @@ const enrollmentController = {
       created ? responses.addEnrollmentSavedCourse : responses.addEnrollmentUnchangedStudentCourse
     )
 
+    if(req.body?.fromHistory==='1')return res.redirect(303,`/admin/courses/${courseId}/reenroll`)
     return res.redirect(
       navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}?tab=courses`)
     )
@@ -109,7 +111,7 @@ const enrollmentController = {
       studentId,courseId,enrollmentId,confirmation:req.body?.confirmation,reason:req.body?.reason,confirmed:req.body?.confirmed
     },actorIdentity(req))
     if(reason==='FORBIDDEN')return sendPageError(res,403)
-    if(reason==='STALE_PREVIEW')return res.status(409).render('admin/students/enrollment-withdraw',{...preview,formError:'課堂、補課或帳務等資料已變更，請重新核對後提交。',reasonValue:req.body?.reason})
+    if(reason==='STALE_PREVIEW')return res.status(409).render('admin/students/enrollment-withdraw',{...preview,fromHistory:req.body?.fromHistory==='1',formError:'課堂、補課或帳務等資料已變更，請重新核對後提交。',reasonValue:req.body?.reason})
     if(reason==='CONFIRMATION_REQUIRED')return sendPageError(res,400,'請先核對退選影響，並填寫原因及確認。')
     if(removed&&lastCourse){
       req.flash('success_messages','已退選最後一門課程，目前保留在學狀態。請確認是否另行辦理離校。')
