@@ -6,7 +6,10 @@ const { Op } = require('sequelize')
 const {Course, CoursePrefix, Teacher, Student, Calendar, Enrollment, SessionEnrollmentGrant, LegacyTuition, TuitionBill, TuitionBillItem, TuitionLeaveReview, MakeupLesson, MakeupAttempt, User, AuditLog, Diary, Attend, CourseInventory, sequelize} = require('../models')
 
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
-const { checkClosure } = require('./courseClosureRules')
+const { checkClosure, planCourseEnrollmentClosure } = require('./courseClosureRules')
+const { ENROLLMENT_PERIOD_FIELDS, assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
+const { withdrawalToken, acceptedToken } = require('./enrollmentWithdrawalRules')
+const { getTaipeiDate } = require('../utils/date')
 const { COURSE_TIMES, COURSE_TYPES, MAX_COURSE_PRICE } = require('../constants/courseOptions')
 const STUDENT_STATUS = require('../constants/studentStatus')
 const TEACHER_STATUS = require('../constants/teacherStatus')
@@ -414,13 +417,35 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
       }
     }
 
-    let drafts=[]
+    const now = new Date()
+    let drafts=[], ended=[], closureEvidence=null
     if(!isActive){
       if(await CourseInventory.findOne({where:{CourseId:courseId,quantity:{[Op.ne]:0}},transaction,lock:transaction.LOCK.UPDATE}))return {ok:false,code:'INVENTORY_NONZERO'}
-      const check=await checkClosure({Calendar,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction)
+      const check=await checkClosure({Calendar,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBill,TuitionBillItem},Op,courseId,transaction,now)
       if(!check.ok)return check
-      if(check.drafts.length&&draftKey!==check.key)return {ok:false,code:'DRAFT_CONFIRMATION_REQUIRED',drafts:check.drafts,key:check.key}
       drafts=check.drafts
+      closureEvidence=check.key
+    }
+    const periods=await Enrollment.findAll({where:{CourseId:courseId},attributes:['id','StudentId','CourseId',...ENROLLMENT_PERIOD_FIELDS],transaction,lock:transaction.LOCK.UPDATE,raw:true,order:[['id','ASC']]})
+    const plan=planCourseEnrollmentClosure(periods,now)
+    // A legacy closed course with remaining active or ambiguous intervals must
+    // be reconciled explicitly; reopening must never revive those students.
+    if(!plan || (isActive && plan.length)) return {ok:false,code:'ENROLLMENT_REQUIRES_REVIEW'}
+    if(!isActive){
+      const students=plan.length?await Student.findAll({where:{id:plan.map(p=>p.StudentId)},attributes:['id','studentNo','name','status'],transaction,lock:transaction.LOCK.UPDATE,raw:true,order:[['id','ASC']]}):[]
+      const byId=new Map(students.map(s=>[s.id,s]))
+      if(plan.some(p=>Number(byId.get(p.StudentId)?.status)!==STUDENT_STATUS.ACTIVE))return {ok:false,code:'ENROLLMENT_REQUIRES_REVIEW'}
+      const enrollments=plan.map(p=>({id:p.id,studentId:p.StudentId,studentNo:byId.get(p.StudentId).studentNo,name:byId.get(p.StudentId).name}))
+      const key=withdrawalToken(actorId,['course-close',courseId,note,course.name,course.courseNo,closureEvidence,periods,students])
+      if((plan.length||drafts.length||draftKey!==undefined)&&!acceptedToken(draftKey,key))return {ok:false,code:'CLOSE_CONFIRMATION_REQUIRED',course:{id:courseId,name:course.name,courseNo:course.courseNo},drafts,enrollments,key}
+      if(plan.length)assertEnrollmentUtc(sequelize)
+      const changes={status:'ended',endsAt:now,endsOn:getTaipeiDate(now)}
+      for(const p of plan){
+        const [count]=await Enrollment.update(changes,{where:{id:p.id,StudentId:p.StudentId,CourseId:courseId,status:'active'},transaction})
+        if(count!==1)throw new Error('Enrollment changed inside course closure transaction')
+        await AuditLog.create({actorId,entityType:'Student',entityId:p.StudentId,action:'enrollment_end',before:{enrollmentId:p.id,courseId,status:p.status,startsOn:p.startsOn,startsAt:p.startsAt},after:{enrollmentId:p.id,courseId,...changes},reason:note},{transaction})
+        ended.push(p.id)
+      }
     }
     const before={isActive:course.isActive}
     await course.update(
@@ -428,7 +453,7 @@ async function setCourseActive(courseId, isActive, { actorId, actorSessionVersio
       { transaction }
     )
 
-    await AuditLog.create({actorId,entityType:'Course',entityId:courseId,action:isActive?'reopen':'close',before,after:{isActive,drafts},reason:note},{transaction})
+    await AuditLog.create({actorId,entityType:'Course',entityId:courseId,action:isActive?'reopen':'close',before,after:{isActive,drafts,endedEnrollmentIds:ended},reason:note},{transaction})
     return {
       ok: true,
       changed: true

@@ -1,13 +1,19 @@
 {{> workspace/page-heading}}
-<div class="ws-content"><section class="ws-sheet">
-  <h2>關課前核對草稿</h2>
-  <p class="alert alert-warning">此課程尚有以下學費草稿。關課不會刪除或正式出帳，仍須依帳務流程核對。</p>
-  <ul>{{#each drafts}}<li>草稿 #{{id}}（版本 {{version}}）</li>{{/each}}</ul>
+<div class="ws-content stu-scope stu-course-closure"><section class="ws-sheet">
+  <h2>本次關課資料</h2>
+  <p><strong>課程：</strong>{{course.courseNo}} · {{course.name}}</p>
+  <p><strong>關課原因：</strong>{{reason}}</p>
+  <p class="alert alert-warning">關課將結束本課程所有有效修課期間；不會辦理學生離校、刪除歷史或自動修改正式帳單。重新開課時須重新選課。</p>
+  <h3>將結束的修課（{{enrollmentCount}} 位）</h3>
+  <ul class="list-group mb-3">{{#each enrollments}}<li class="list-group-item text-break">{{studentNo}} · {{name}}</li>{{else}}<li class="list-group-item text-muted">無有效修課</li>{{/each}}</ul>
+  <h3>待核對學費草稿</h3>
+  <p>關課不會刪除或正式出帳，仍須依帳務流程核對。</p>
+  <ul>{{#each drafts}}<li>草稿 #{{id}}（版本 {{version}}）</li>{{else}}<li>無相關草稿</li>{{/each}}</ul>
   <form method="post" action="{{navHref @root "/admin/courses/" courseId "/close?_method=PUT"}}">
     <input type="hidden" name="_csrf" value="{{csrfToken}}">
     <input type="hidden" name="draftKey" value="{{draftKey}}">
     <input type="hidden" name="reason" value="{{reason}}">
-    <div class="ws-form-actions"><button class="btn btn-primary">確認保留草稿並關課</button>
+    <div class="ws-form-actions"><button class="btn btn-primary">確認結束修課並關課</button>
     <a class="btn btn-secondary" href="{{navBack @root "/admin/courses"}}">取消</a></div>
   </form>
 </section></div>

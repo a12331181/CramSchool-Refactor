@@ -193,7 +193,7 @@ const adminCourseController = {
     )
 
     if (!result.ok) {
-      if(result.code==='DRAFT_CONFIRMATION_REQUIRED')return res.status(409).render('admin/courses/close-confirm',{courseId,reason:req.body?.reason,drafts:result.drafts.map(([id,version])=>({id,version})),draftKey:result.key,workspaceTitle:'關課草稿確認'})
+      if(result.code==='CLOSE_CONFIRMATION_REQUIRED')return res.status(409).render('admin/courses/close-confirm',{courseId,course:result.course,reason:req.body?.reason,drafts:result.drafts.map(([id,version])=>({id,version})),enrollments:result.enrollments,enrollmentCount:result.enrollments.length,draftKey:result.key,workspaceTitle:'關課影響確認'})
       req.flash('error_messages', responses.courseLifecycleErrors[result.code] || responses.closeCourseNotFoundCourseProfile)
       return res.redirect(returnUrl(res.locals.workspaceNav, '/admin/courses'))
     }

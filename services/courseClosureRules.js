@@ -5,6 +5,8 @@ const { isStandaloneMakeup } = require('../utils/sessionKind')
 const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRules')
 const { loadSessionEnrollments } = require('./sessionEnrollmentGrantRules')
 const { validSession } = require('../policies/sessionAccess')
+const { currentMembership } = require('./currentEnrollmentRules')
+const { enrollmentPeriod } = require('./courseSessionEnrollmentRules')
 
 // 完全舊式行事曆不是正式場次；部分缺漏的正式資料須先核對。
 function sessionBlocksClosure(row) {
@@ -14,11 +16,11 @@ function sessionBlocksClosure(row) {
 function completedMakeupEvidence(lesson, attempt, source, target) {
   return lesson?.state === 'completed' && validResolvedEvidence(lesson, attempt, source, target)
 }
-async function checkClosure(models, Op, courseId, transaction) {
+async function checkClosure(models, Op, courseId, transaction, now = new Date()) {
   const {Calendar,Attend,MakeupAttempt,TuitionBill,TuitionBillItem}=models
   const locked={transaction,lock:transaction.LOCK.UPDATE,raw:true}
   const calendars=await Calendar.findAll({...locked,where:{CourseId:courseId}})
-  if(calendars.some(sessionBlocksClosure))return {ok:false,code:'UNFINISHED_SESSIONS'}
+  if(calendars.some(row=>sessionBlocksClosure(row)||(row.status==='completed'&&row.endAt>now)))return {ok:false,code:'UNFINISHED_SESSIONS'}
   const byId=new Map(calendars.map(row=>[row.id,row]))
   const ids=[...byId.keys()]
   const records=ids.length?await Attend.findAll({...locked,where:{CalendarId:ids}}):[]
@@ -59,4 +61,20 @@ async function checkClosure(models, Op, courseId, transaction) {
   const drafts=[...versions].sort((a,b)=>a[0]-b[0])
   return {ok:true,drafts,key:digestOrderedRequest([courseId,drafts])}
 }
-module.exports={sessionBlocksClosure,completedMakeupEvidence,checkClosure}
+// Never invent an end date for inconsistent legacy records. Only end a uniquely
+// effective active interval; any future or malformed relation requires review.
+function planCourseEnrollmentClosure(rows, now) {
+  const groups = new Map(), end = []
+  for (const row of rows) {
+    if (!Number.isSafeInteger(row.StudentId) || row.StudentId < 1 || !Number.isSafeInteger(row.id) || row.id < 1 || enrollmentPeriod(row).invalid) return null
+    if (!groups.has(row.StudentId)) groups.set(row.StudentId, [])
+    groups.get(row.StudentId).push(row)
+  }
+  for (const group of groups.values()) {
+    const membership = currentMembership(group, now)
+    if (membership.state === 'review' || group.some(r => r.status === 'ended' && enrollmentPeriod(r).end.at > now)) return null
+    if (membership.state === 'active') end.push(membership.enrollment)
+  }
+  return end.sort((a,b)=>a.id-b.id)
+}
+module.exports={sessionBlocksClosure,completedMakeupEvidence,checkClosure,planCourseEnrollmentClosure}

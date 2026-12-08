@@ -10,7 +10,7 @@ const courseSettings = Object.freeze({
 
 module.exports = Object.freeze({
   courseSettings,
-  courseLifecycleErrors: { INVENTORY_NONZERO: '教材庫存尚未歸零，請先合法處理剩餘庫存。', REASON_REQUIRED:'請填寫關課或重新開課的原因。', FORBIDDEN:'管理員授權已失效，請重新登入。', UNFINISHED_SESSIONS:'尚有未完成、未取消或資格待核對的課堂。', ATTEND_REQUIRES_REVIEW:'已完成課堂的點名與選課資格仍須核對。', UNRESOLVED_ABSENCES:'尚有缺課補償未處理、衝突或歷史補課證據待核對。' },
+  courseLifecycleErrors: { INVENTORY_NONZERO: '教材庫存尚未歸零，請先合法處理剩餘庫存。', REASON_REQUIRED:'請填寫關課或重新開課的原因。', FORBIDDEN:'管理員授權已失效，請重新登入。', UNFINISHED_SESSIONS:'尚有未完成、未取消或資格待核對的課堂。', ATTEND_REQUIRES_REVIEW:'已完成課堂的點名與選課資格仍須核對。', ENROLLMENT_REQUIRES_REVIEW:'學生修課期間尚有異常或舊關課遺留的有效選課，請先核對並透過學生退選流程處理，系統不會自動恢復或猜測歷史。', UNRESOLVED_ABSENCES:'尚有缺課補償未處理、衝突或歷史補課證據待核對。' },
   createCourseErrors: {
     INVALID_NAME: '課程名稱必填，且不可超過 255 字',
     COURSE_PREFIX_UNAVAILABLE: '課程前綴尚未建立或已停用，請重新選擇。',
@@ -51,6 +51,6 @@ module.exports = Object.freeze({
   closeCourseUnchangedCourseStatus: '課程已經是關閉狀態',
   openCourseInvalidCourse: common.INVALID_COURSE,
   openCourseNotFoundCourseProfile: '找不到課程資料',
-  openCourseSavedCourse: '已成功開啟課程',
+  openCourseSavedCourse: '已成功開啟課程。原修課歷史保留，請由學生管理重新選課，不會自動恢復原學生。',
   openCourseUnchangedCourseStatus: '課程已經是開啟狀態'
 })

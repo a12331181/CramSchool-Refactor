@@ -10,14 +10,14 @@ const source={id:3,CalendarId:1,StudentId:4,status:'excused',EnrollmentId:9,vers
 const lesson={id:5,AttendId:3,TargetCalendarId:2,state:'completed',version:4}
 const attempt={...attemptData({...lesson,version:3},source,target,'assignment'),state:'completed',activeMarker:1,attendanceStatus:'present',recordedBy:7,recordedAt:endAt}
 const Op=Object.fromEntries(['in','and','or','lte','gte','ne'].map(k=>[k,Symbol(k)]))
-function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,review=null,evidence=null,drafts=[],enrollments=[{id:9,StudentId:4,status:'active',startsOn:'2020-01-01'}],billStatus='draft',actor={isActive:true,isAdmin:true,sessionVersion:3},active=true,inventory=null}={}){
+function fixture({sessions=[calendar],records=[source],makeup=null,credit=null,review=null,evidence=null,drafts=[],enrollments=[{id:9,StudentId:4,CourseId:3,status:'active',startsOn:'2020-01-01'}],billStatus='draft',actor={isActive:true,isAdmin:true,sessionVersion:3},active=true,inventory=null,studentStatus=1}={}){
   const tx={LOCK:{UPDATE:'UPDATE'}},calls=[]
   const course={id:3,isActive:active,update:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['course',v]);Object.assign(course,v)}}
-  const models={CourseInventory:{findOne:async q=>{assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return inventory}},SessionEnrollmentGrant:{findAll:async()=>[]},Calendar:{findAll:async()=>sessions,findByPk:async()=>target},Attend:{findAll:async()=>records},Enrollment:{findAll:async()=>enrollments},MakeupLesson:{findOne:async()=>makeup,findAll:async()=>[]},MakeupAttempt:{findOne:async()=>evidence},TuitionLeaveReview:{findOne:async()=>review},TuitionBillItem:{findOne:async()=>credit,findAll:async()=>drafts.map(b=>({TuitionBill:b}))},TuitionBill:{findByPk:async()=>({status:billStatus}),findAll:async()=>[]},User:{findByPk:async()=>actor},Course:{findByPk:async()=>course},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}},sequelize:{transaction:fn=>fn(tx),query:async()=>{calls.push(['lock']);return [[{id:1}]]}}}
+  const models={CourseInventory:{findOne:async q=>{assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return inventory}},SessionEnrollmentGrant:{findAll:async()=>[]},Calendar:{findAll:async()=>sessions,findByPk:async()=>target},Attend:{findAll:async()=>records},Enrollment:{findAll:async()=>enrollments.map(r=>({...r})),update:async(v,o)=>{assert.equal(o.transaction,tx);assert.equal(o.where.status,'active');const row=enrollments.find(r=>r.id===o.where.id&&r.CourseId===o.where.CourseId&&r.StudentId===o.where.StudentId&&r.status==='active');if(!row)return[0];calls.push(['enrollment',v]);Object.assign(row,v);return[1]}},Student:{findAll:async q=>{assert.equal(q.transaction,tx);return q.where.id.map(id=>({id,status:studentStatus,name:'測試學生',studentNo:'S0000000001'}))}},MakeupLesson:{findOne:async()=>makeup,findAll:async()=>[]},MakeupAttempt:{findOne:async()=>evidence},TuitionLeaveReview:{findOne:async()=>review},TuitionBillItem:{findOne:async()=>credit,findAll:async()=>drafts.map(b=>({TuitionBill:b}))},TuitionBill:{findByPk:async()=>({status:billStatus}),findAll:async()=>[]},User:{findByPk:async()=>actor},Course:{findByPk:async()=>course},AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);calls.push(['audit',v])}},sequelize:{options:{timezone:'+00:00'},transaction:fn=>fn(tx),query:async()=>{calls.push(['lock']);return [[{id:1}]]}}}
   const file=require.resolve('../services/courseService');delete require.cache[file];const load=Module._load
   Module._load=function(request,parent,...rest){if(parent?.filename===file){if(request==='sequelize')return {Op};if(request==='../models')return models;if(['./referenceNumberService','./teacherService'].includes(request))return {}}return load.call(this,request,parent,...rest)}
   let service;try{service=require(file)}finally{Module._load=load;delete require.cache[file]}
-  return {calls,course,remove:()=>service.deleteCourse(3),check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
+  return {calls,course,enrollments,remove:()=>service.deleteCourse(3),check:()=>checkClosure(models,Op,3,tx),close:extra=>service.setCourseActive(3,false,{actorId:7,actorSessionVersion:3,reason:'結束課程',...extra}),open:extra=>service.setCourseActive(3,true,{actorId:7,actorSessionVersion:3,reason:'重新開課',...extra})}
 }
 test('only completely legacy or valid terminal sessions permit closure',()=>{
   assert.equal(sessionBlocksClosure({status:null,startAt:null,endAt:null,TeacherId:null}),false)
@@ -36,14 +36,14 @@ test('closure blocks unfinished sessions, missing decisions, ambiguous legacy ma
 })
 test('legal no-makeup decision, approved deferred credit or verified completed makeup allow closing without altering attendance',async()=>{
   for(const options of [{makeup:{state:'closed'}},{review:{decision:'approved',attendVersion:2}},{makeup:lesson,evidence:attempt}]){
-    const f=fixture(options);assert.equal((await f.close()).changed,true);assert.equal(f.course.isActive,false);assert.equal(f.calls.at(-1)[1].action,'close')
+    const f=fixture(options);const preview=await f.close();assert.equal(preview.code,'CLOSE_CONFIRMATION_REQUIRED');assert.equal((await f.close({draftKey:preview.key})).changed,true);assert.equal(f.course.isActive,false);assert.equal(f.calls.at(-1)[1].action,'close')
   }
 })
 test('draft warning binds the currently observed version, reopening needs current admin and reason',async()=>{
   const drafts=[{id:10,version:1}], f=fixture({makeup:{state:'closed'},drafts})
-  const warn=await f.close();assert.equal(warn.code,'DRAFT_CONFIRMATION_REQUIRED');assert.equal(f.course.isActive,true)
-  drafts[0].version=2;assert.equal((await f.close({draftKey:warn.key})).code,'DRAFT_CONFIRMATION_REQUIRED')
-  const current=await f.check();assert.equal((await f.close({draftKey:current.key})).changed,true)
+  const warn=await f.close();assert.equal(warn.code,'CLOSE_CONFIRMATION_REQUIRED');assert.equal(f.course.isActive,true)
+  drafts[0].version=2;assert.equal((await f.close({draftKey:warn.key})).code,'CLOSE_CONFIRMATION_REQUIRED')
+  const current=await f.close();assert.equal((await f.close({draftKey:current.key})).changed,true)
   assert.equal((await f.open({reason:''})).code,'REASON_REQUIRED');assert.equal((await f.open()).changed,true);assert.equal(f.calls.at(-1)[1].action,'reopen')
   assert.equal((await fixture({actor:{isAdmin:false,isActive:true,sessionVersion:3}}).close()).code,'FORBIDDEN')
 })
@@ -52,7 +52,7 @@ test('standalone scheduled anchor session prevents closure and completed shared 
  const standalone={...target,sessionKind:'standalone_makeup',CourseId:3}
  assert.equal((await fixture({sessions:[calendar,{...standalone,status:'scheduled'}],makeup:lesson,evidence:attempt}).close()).code,'UNFINISHED_SESSIONS')
  assert.equal(completedMakeupEvidence(lesson,attempt,source,standalone),true)
- assert.equal((await fixture({sessions:[calendar,standalone],makeup:lesson,evidence:attempt}).close()).changed,true)
+ const f=fixture({sessions:[calendar,standalone],makeup:lesson,evidence:attempt});const preview=await f.close();assert.equal((await f.close({draftKey:preview.key})).changed,true)
 })
 
 test('closure revalidates completed regular roster, including missing or contradictory attendance',async()=>{
@@ -70,4 +70,30 @@ test('course closure rejects nonzero inventory before changing course or billing
 
 test('course deletion refuses any remaining inventory master, including zero stock',async()=>{
  const f=fixture({inventory:{id:1,quantity:0}});assert.equal((await f.remove()).code,'COURSE_HAS_INVENTORY');assert.deepEqual(f.calls,[['lock']])
+})
+
+
+test('course closure requires confirmed enrollment impact, ends current intervals and never revives them on reopen',async()=>{
+ const f=fixture({makeup:{state:'closed'}})
+ const preview=await f.close();assert.equal(preview.code,'CLOSE_CONFIRMATION_REQUIRED');assert.equal(preview.enrollments.length,1);assert.equal(f.course.isActive,true);assert.equal(f.enrollments[0].status,'active')
+ const result=await f.close({draftKey:preview.key});assert.equal(result.changed,true);assert.equal(f.course.isActive,false);assert.equal(f.enrollments[0].status,'ended');assert.ok(f.enrollments[0].endsAt instanceof Date);assert.equal(f.enrollments[0].endsOn,require('../utils/date').getTaipeiDate(f.enrollments[0].endsAt));assert.equal(f.enrollments[0].startsOn,'2020-01-01')
+ assert.ok(f.calls.some(([kind,v])=>kind==='audit'&&v.entityType==='Student'&&v.action==='enrollment_end'&&v.entityId===4))
+ assert.equal((await f.open()).changed,true);assert.equal(f.enrollments[0].status,'ended')
+})
+test('reopening legacy closed courses with active enrollments must not reactivate historical relationships',async()=>{
+ const f=fixture({active:false,makeup:{state:'closed'}})
+ assert.equal((await f.open()).code,'ENROLLMENT_REQUIRES_REVIEW');assert.equal(f.course.isActive,false);assert.equal(f.enrollments[0].status,'active');assert.deepEqual(f.calls,[['lock']])
+})
+
+
+test('closure rejects future, duplicate, malformed or left-student active intervals without writing history',async()=>{
+ const base={id:9,StudentId:4,CourseId:3,status:'active',startsOn:'2020-01-01'}
+ for(const options of [{enrollments:[{...base,startsOn:'2099-01-01'}]},{enrollments:[base,{...base,id:10}]},{enrollments:[{...base,startsOn:null}]},{studentStatus:2}]){
+  const f=fixture({...options,sessions:[],records:[]});assert.equal((await f.close()).code,'ENROLLMENT_REQUIRES_REVIEW');assert.deepEqual(f.calls,[['lock']]);assert.equal(f.course.isActive,true)
+ }
+})
+test('closure confirmation cannot be reused after the roster changes, even with no drafts',async()=>{
+ const f=fixture({sessions:[],records:[]});const preview=await f.close();f.enrollments.push({id:10,StudentId:5,CourseId:3,status:'active',startsOn:'2020-01-01'})
+ const stale=await f.close({draftKey:preview.key});assert.equal(stale.code,'CLOSE_CONFIRMATION_REQUIRED');assert.equal(stale.enrollments.length,2);assert.equal(f.course.isActive,true);assert.ok(f.enrollments.every(r=>r.status==='active'))
+ assert.equal((await f.close({draftKey:stale.key})).changed,true);assert.ok(f.enrollments.every(r=>r.status==='ended'))
 })

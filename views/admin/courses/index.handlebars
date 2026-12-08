@@ -23,10 +23,10 @@
         <form method="POST" action="{{navHref @root "/admin/courses/" id "?_method=DELETE"}}" data-confirm="確定刪除這門課程嗎？系統仍會檢查是否允許刪除。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><button type="submit" class="btn btn-sm btn-outline-danger">刪除</button></form>
         {{#if isActive}}
-        <form method="POST" action="{{navHref @root "/admin/courses/" id "/close?_method=PUT"}}" data-confirm="確定關閉這門課程嗎？">
+        <form method="POST" action="{{navHref @root "/admin/courses/" id "/close?_method=PUT"}}" data-confirm="關課將結束有效修課，並保留歷史；請核對後繼續。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>關課原因<input name="reason" maxlength="255" class="form-control form-control-sm" required></label><button type="submit" class="btn btn-sm btn-outline-secondary">關閉課程</button></form>
         {{else}}
-        <form method="POST" action="{{navHref @root "/admin/courses/" id "/open?_method=PUT"}}">
+        <form method="POST" action="{{navHref @root "/admin/courses/" id "/open?_method=PUT"}}" data-confirm="重新開課不會恢復原選課，請由學生管理重新選課。">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><label>重新開課原因<input name="reason" maxlength="255" class="form-control form-control-sm" required></label><button type="submit" class="btn btn-sm btn-outline-primary">開啟課程</button></form>
         {{/if}}
       </div></td>

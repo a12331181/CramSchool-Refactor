@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 repo = Path(__file__).resolve().parent.parent
 root = (repo / 'public/workspace').resolve()
 widths = (320, 375, 390, 430, 768, 1024, 1440)
-expected = ('01','01-empty','02','03','03-unknown','03-courses','04','04-stale','05','05-add','05-blocked','06','07','07-empty','08','09','10','11','12','12-blocked','13','14','15','16','16-owner','16-note-error','16-note-stale','16-history','16-history-roster','17','17-day')
+expected = ('01','01-empty','02','03','03-unknown','03-courses','04','04-stale','05','05-add','05-blocked','06','07','07-empty','08','09','10','11','12','12-blocked','13','14','15','16','16-owner','16-note-error','16-note-stale','16-history','16-history-roster','17','17-day','course-close')
 
 def main():
     if len(sys.argv) not in (2,3):
@@ -78,6 +78,9 @@ def main():
                 assert page.locator('.ws-schedule-print-list').is_visible()
                 assert not page.locator('.stu-mobile-date').first.is_visible()
                 page.emulate_media(media='screen')
+            if name=='course-close':
+                assert page.locator('main input[name=draftKey]').input_value()=='fixture-close-key'
+                assert page.get_by_role('button',name='確認結束修課並關課').count()==1
             if name=='13':
                 page.locator('[data-promotion-all]').click()
                 assert page.locator('input[name=selected]:checked').count()==1
