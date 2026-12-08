@@ -1,100 +1,56 @@
 <div class="stu-scope">
 {{> workspace/page-heading}}
-
 <div class="ws-content">
 {{#if student}}
 <form class="ws-form stu-profile-form" data-student-dirty action="{{navHref @root "/admin/students/" student.id "?_method=PUT"}}" method="POST" enctype="multipart/form-data">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-      <input type="hidden" name="version" value="{{student.version}}">
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+  <input type="hidden" name="version" value="{{student.version}}">
 {{else}}
 <form class="ws-form stu-profile-form" data-student-dirty action="{{navHref @root "/admin/students"}}" method="POST" enctype="multipart/form-data">
-      <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
-  {{/if}}
-  {{#if formError}}<p role="alert" class="text-danger">{{formError}}</p>{{/if}}
+  <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
+{{/if}}
+  {{#if formError}}<p role="alert" class="stu-notice">{{formError}}</p>{{/if}}
   {{#if staleProfile}}<p><a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/edit"}}" target="_blank" rel="noopener">另開最新資料核對</a></p>{{/if}}
-  {{#if photoReselect}}<p role="alert">為保護照片安全，請重新選取原本的照片。</p>{{/if}}
+  {{#if photoReselect}}<p role="alert" class="stu-notice">未儲存的照片不會保留，請重新選取。原有照片不受影響。</p>{{/if}}
   {{#if duplicateCandidates}}
-  <section class="ws-sheet" aria-label="可能重複建檔">
-    <h2>可能重複建檔</h2>
-    <p>請先核對既有學生。若確認為不同學生，可繼續建立。</p>
-    {{#each duplicateCandidates}}
-      <p><a href="{{navHref @root "/admin/students/" id}}" target="_blank" rel="noopener">{{name}}（{{studentNo}}）</a> · {{grade}} · {{#ifCond status 2}}離校{{else}}在學{{/ifCond}} · {{match}}</p>
-    {{/each}}
-    <label><input type="checkbox" name="duplicateConfirmation" value="{{duplicateConfirmation}}" required> 已確認為不同學生</label>
+  <section class="stu-notice" aria-label="可能重複建檔">
+    <h2>可能重複建檔</h2><p>請先核對既有學生。若確認為不同學生，可繼續建立。</p>
+    <ul class="stu-duplicate-list">{{#each duplicateCandidates}}<li><a href="{{navHref @root "/admin/students/" id}}" target="_blank" rel="noopener">{{name}}（{{studentNo}}）</a> · {{studentGradeLabel grade}} · {{#ifCond status 2}}離校{{else}}在學{{/ifCond}} · {{match}}</li>{{/each}}</ul>
+    <label class="stu-check"><input type="checkbox" name="duplicateConfirmation" value="{{duplicateConfirmation}}" required> 已確認為不同學生</label>
   </section>
   {{/if}}
-  <div class="mb-3">
-    <label for="image">照片（選填）</label>
-    {{#if student.image}}<p><img src="{{student.image}}" alt="目前學生照片" width="72" height="72" style="object-fit:cover"></p>
-    <label><input type="checkbox" name="removeImage" value="1"> 移除目前照片</label>{{/if}}
-    <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}">
-    <p>替換照片請選取新檔，勿同時勾選移除。</p>
+  <div class="stu-photo-panel" data-student-photo>
+    <div class="stu-photo-frame"><img data-student-photo-image {{#if student.image}}src="{{student.image}}"{{else}}hidden{{/if}} alt="學生照片預覽"><span data-student-photo-placeholder {{#if student.image}}hidden{{/if}}>照</span></div>
+    <div class="stu-field"><label for="image">照片（選填）</label>
+      <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" aria-describedby="image-help">
+      <small id="image-help" class="ws-muted">JPG、PNG、GIF 或 WebP，最大10 MB。照片變更於儲存後生效。</small>
+      {{#if student.image}}<label class="stu-check"><input type="checkbox" name="removeImage" value="1" {{#if removeImageRequested}}checked{{/if}}> 移除目前照片</label>{{/if}}
+      <small data-student-photo-message role="status" class="ws-muted"></small>
+    </div>
   </div>
-  <div class="stu-form-grid"><div class="mb-3">
-    <label for="name">學生名稱</label>
-    <input type="text" class="form-control" name="name" id="name" placeholder="輸入學生名稱.." value="{{#if student}}{{student.name}}{{else}}{{formValues.name}}{{/if}}" required>
+  <h2 class="stu-section-heading">基本與就學資料</h2><p class="ws-muted">標示 * 為必填欄位。學號由系統產生。</p>
+  <div class="stu-form-grid">
+    {{#if student}}<div class="stu-field"><label for="readonly-student-no">學號（唯讀）</label><input id="readonly-student-no" class="form-control" value="{{student.studentNo}}" readonly></div><div class="stu-field"><label for="readonly-student-status">學籍（唯讀）</label><input id="readonly-student-status" class="form-control" value="{{#ifCond student.status 2}}離校{{else}}{{#ifCond student.status 1}}在學{{else}}待核對{{/ifCond}}{{/ifCond}}" readonly></div>{{/if}}
+    <div class="stu-field"><label for="name">姓名 *</label><input type="text" class="form-control" name="name" id="name" value="{{#if student}}{{student.name}}{{else}}{{formValues.name}}{{/if}}" required maxlength="100" {{#if fieldErrors.name}}aria-invalid="true" aria-describedby="name-error"{{/if}}>{{#if fieldErrors.name}}<span class="stu-field-error" id="name-error">{{fieldErrors.name}}</span>{{/if}}</div>
+    <div class="stu-field"><label for="sex">性別 *</label><select class="form-control" name="sex" id="sex" required {{#if fieldErrors.sex}}aria-invalid="true" aria-describedby="sex-error"{{/if}}>
+      <option value="" disabled {{#unless selectedSex}}selected{{/unless}}>請選擇性別</option>{{#each sexList}}<option value="{{this}}" {{#ifCond ../selectedSex this}}selected{{/ifCond}}>{{this}}</option>{{/each}}
+    </select>{{#if fieldErrors.sex}}<span class="stu-field-error" id="sex-error">{{fieldErrors.sex}}</span>{{/if}}</div>
+    <div class="stu-field"><label for="birth">生日 *</label><input type="date" class="form-control" name="birth" id="birth" value="{{#if student}}{{student.birth}}{{else}}{{formValues.birth}}{{/if}}" max="{{today}}" required {{#if fieldErrors.birth}}aria-invalid="true" aria-describedby="birth-error"{{/if}}>{{#if fieldErrors.birth}}<span class="stu-field-error" id="birth-error">{{fieldErrors.birth}}</span>{{/if}}</div>
+    <div class="stu-field"><label for="school">學校 *</label><input type="text" class="form-control" name="school" id="school" value="{{#if student}}{{student.school}}{{else}}{{formValues.school}}{{/if}}" required maxlength="200" aria-describedby="school-help{{#if fieldErrors.school}} school-error{{/if}}" {{#if fieldErrors.school}}aria-invalid="true"{{/if}}><small id="school-help" class="ws-muted">未入學可填「尚未入學」。</small>{{#if fieldErrors.school}}<span class="stu-field-error" id="school-error">{{fieldErrors.school}}</span>{{/if}}</div>
+    <div class="stu-field"><label for="grade">年級 *</label><select class="form-control" name="grade" id="grade" required {{#if fieldErrors.grade}}aria-invalid="true" aria-describedby="grade-error"{{/if}}>
+      <option value="" disabled {{#unless selectedGrade}}selected{{/unless}}>請選擇年級</option>{{#each gradeList}}<option value="{{value}}" {{#ifCond ../selectedGrade value}}selected{{/ifCond}}>{{label}}</option>{{/each}}
+    </select>{{#if fieldErrors.grade}}<span class="stu-field-error" id="grade-error">{{fieldErrors.grade}}</span>{{/if}}</div>
+    <div class="stu-field"><label for="tel">聯絡電話 *</label><input type="tel" class="form-control" name="tel" id="tel" value="{{#if student}}{{student.tel}}{{else}}{{formValues.tel}}{{/if}}" required maxlength="30" {{#if fieldErrors.tel}}aria-invalid="true" aria-describedby="tel-error"{{/if}}>{{#if fieldErrors.tel}}<span class="stu-field-error" id="tel-error">{{fieldErrors.tel}}</span>{{/if}}</div>
+    <div class="stu-field stu-field-full"><label for="address">地址 *</label><input type="text" class="form-control" name="address" id="address" value="{{#if student}}{{student.address}}{{else}}{{formValues.address}}{{/if}}" required maxlength="510" {{#if fieldErrors.address}}aria-invalid="true" aria-describedby="address-error"{{/if}}>{{#if fieldErrors.address}}<span class="stu-field-error" id="address-error">{{fieldErrors.address}}</span>{{/if}}</div>
+    <details class="stu-field-full stu-form-notes" {{#if fieldErrors.teachingNote}}open{{else}}{{#if fieldErrors.administrativeNote}}open{{/if}}{{/if}}><summary>學生備註（選填）</summary>
+      <div class="stu-field"><label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="4000" data-student-note-limit="2000" rows="4" {{#if fieldErrors.teachingNote}}aria-invalid="true" aria-describedby="teachingNote-error"{{/if}}>{{#if student}}{{student.teachingNote}}{{else}}{{formValues.teachingNote}}{{/if}}</textarea><small class="ws-muted">最多2,000字元；僅管理員及合法教師可查看。</small>{{#if fieldErrors.teachingNote}}<span class="stu-field-error" id="teachingNote-error">{{fieldErrors.teachingNote}}</span>{{/if}}</div>
+      <div class="stu-field"><label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="4000" data-student-note-limit="2000" rows="4" {{#if fieldErrors.administrativeNote}}aria-invalid="true" aria-describedby="administrativeNote-error"{{/if}}>{{#if student}}{{student.administrativeNote}}{{else}}{{formValues.administrativeNote}}{{/if}}</textarea><small class="ws-muted">最多2,000字元；僅管理員可查看。</small>{{#if fieldErrors.administrativeNote}}<span class="stu-field-error" id="administrativeNote-error">{{fieldErrors.administrativeNote}}</span>{{/if}}</div>
+    </details>
+    {{#if student}}<div class="stu-field stu-field-full"><label for="reason">異動原因（更正離校資料必填）</label><input type="text" class="form-control" id="reason" name="reason" maxlength="255" value="{{reason}}" {{#if reasonError}}aria-invalid="true" aria-describedby="reason-error"{{/if}}>{{#if reasonError}}<span class="stu-field-error" id="reason-error">更正離校學生資料須填寫原因。</span>{{/if}}</div>{{/if}}
   </div>
-
-  <div class="mb-3">
-    <label for="sex">性別</label>
-    <select class="form-control" name="sex" id="sex" required>
-      <option value="" disabled {{#unless student.sex}}{{#unless formValues.sex}}selected{{/unless}}{{/unless}}>請選擇性別</option>
-      {{#each sexList}}
-      <option value="{{this}}"
-        {{#ifCond ../student.sex this}}
-          selected 
-        {{else}}{{#ifCond ../formValues.sex this}}selected{{/ifCond}}{{/ifCond}}>{{this}}
-      </option>
-      {{/each}}
-    </select>
-  </div>
-
-  <div class="mb-3">
-    <label for="birth">生日</label>
-    <input type="date" class="form-control" name="birth" id="birth" placeholder="輸入出生年月日.." value="{{#if student}}{{student.birth}}{{else}}{{formValues.birth}}{{/if}}" required>
-  </div>
-
-  <div class="mb-3">
-    <label for="school">學校</label>
-    <input type="text" class="form-control" name="school" id="school" placeholder="輸入學校.." value="{{#if student}}{{student.school}}{{else}}{{formValues.school}}{{/if}}" required>
-  </div>
-
-  <div class="mb-3">
-    <label for="grade">年級</label>
-    <select class="form-control" name="grade" id="grade" required>
-      <option value="" disabled {{#unless student.grade}}{{#unless formValues.grade}}selected{{/unless}}{{/unless}}>請選擇年級</option>
-      {{#each gradeList}}
-      <option value="{{value}}"
-        {{#ifCond ../student.grade value}}
-          selected 
-        {{else}}{{#ifCond ../formValues.grade value}}selected{{/ifCond}}{{/ifCond}}>{{label}}
-      </option>
-      {{/each}}
-    </select>
-  </div>
-
-  <div class="mb-3">
-    <label for="tel">聯絡電話</label>
-    <input type="tel" class="form-control" name="tel" id="tel" placeholder="輸入電話號碼.." value="{{#if student}}{{student.tel}}{{else}}{{formValues.tel}}{{/if}}" required>
-  </div>
-
-  <div class="mb-3">
-    <label for="address">地址</label>
-    <input type="text" class="form-control" name="address" id="address" placeholder="輸入地址.." value="{{#if student}}{{student.address}}{{else}}{{formValues.address}}{{/if}}" required>
-  </div>
-
-
-
-  </div>
-  {{#if student}}<p>學號：{{student.studentNo}} · 學籍：{{#ifCond student.status 2}}離校{{else}}在學{{/ifCond}}（唯讀）</p>{{/if}}
-  <details class="mb-3"><summary>學生備註（選填）</summary>
-    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="4000" data-student-note-limit="2000" rows="3">{{#if student}}{{student.teachingNote}}{{else}}{{formValues.teachingNote}}{{/if}}</textarea>
-    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="4000" data-student-note-limit="2000" rows="3">{{#if student}}{{student.administrativeNote}}{{else}}{{formValues.administrativeNote}}{{/if}}</textarea>
-  </details>
-  {{#if student}}<div class="mb-3"><label for="reason">異動原因（更正離校資料必填）</label><input type="text" class="form-control" id="reason" name="reason" maxlength="255" value="{{reason}}"></div>{{/if}}
-  <div class="ws-form-actions">
+  <div class="ws-form-actions stu-profile-actions">
     {{#unless staleProfile}}{{> workspace/action-button label="儲存資料" primary=true submit=true}}{{/unless}}
-    {{> workspace/action-link href=(navBack @root "/admin/students") label="取消" icon="chevron"}}
+    {{#if student}}{{> workspace/action-link href=(navHref @root "/admin/students/" student.id) label="取消" icon="chevron"}}{{else}}{{> workspace/action-link href=(navBack @root "/admin/students") label="取消" icon="chevron"}}{{/if}}
   </div>
 </form>
 </div>

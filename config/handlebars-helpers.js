@@ -14,6 +14,7 @@ module.exports = {
   workspaceMenu: require('./workspace-menu'),
   workspaceSection: require('./workspace-menu').workspaceSection,
   referenceLabel: formatReferenceLabel,
+  studentGradeLabel: require('../services/studentProfileRules').studentGradeLabel,
   initial: value => Array.from(String(value ?? '').trim())[0] ?? '・',
   ifCond: function (a, b, options) {
     if (a === b) {

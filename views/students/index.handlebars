@@ -5,26 +5,39 @@
   {{#unless manageStudents}}<a class="ws-btn" href="/cramschool/attend">本人授課及歷史紀錄</a>{{/unless}}
 </div>
 {{#if retainedMakeups}}
-<section class="ws-sheet"><h2>離校學生 · 指定保留補課</h2><p>僅顯示目前授權場次，與在學學生名單分開。</p><ul>{{#each retainedMakeups}}<li><a href="/cramschool/students/{{id}}">{{name}}（{{studentNo}}）</a> · {{grade}}<ul>{{#each sessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課名冊</a></li>{{/each}}</ul></li>{{/each}}</ul></section>
+<section class="ws-sheet"><h2>離校學生 · 指定保留補課</h2><p>僅顯示目前授權場次，與在學學生名單分開。</p><ul>{{#each retainedMakeups}}<li><a href="/cramschool/students/{{id}}">{{name}}（{{studentNo}}）</a> · {{studentGradeLabel grade}}<ul>{{#each sessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課名冊</a></li>{{/each}}</ul></li>{{/each}}</ul></section>
 {{/if}}
 
 {{#if manageStudents}}<nav class="stu-metrics" aria-label="全校學籍統計">{{#each statusCards}}<a class="stu-metric" href="{{url}}" {{#if selected}}aria-current="page"{{/if}}><span>{{label}}</span><strong>{{total}} 位</strong></a>{{/each}}</nav>{{/if}}
 <section class="ws-panel" aria-labelledby="students-title">
   <header class="ws-panel-head ws-directory-head">
     <div class="ws-total"><h2 id="students-title">{{> workspace/icon name="users"}}查詢結果</h2><span>{{count}} 位</span></div>
-    <form action="{{directoryPath}}" method="get" class="ws-filters">
+    <form action="{{directoryPath}}" method="get" class="ws-filters stu-directory-filters">
       {{#if manageStudents}}<input type="hidden" name="status" value="{{status}}">{{/if}}
-      <label for="student-search">姓名或學號</label><input id="student-search" type="search" name="q" maxlength="80" value="{{query}}">
-      <label for="courseId">{{> workspace/icon name="filter"}}依課程篩選</label>
+      <div class="stu-filter-field"><label for="student-search">姓名或學號</label><input id="student-search" class="form-control" type="search" name="q" maxlength="80" value="{{query}}" placeholder="搜尋姓名或學號"></div>
+      <div class="stu-filter-field"><label for="courseId">{{> workspace/icon name="filter"}}依課程篩選</label>
       <select id="courseId" name="courseId">
         <option value=""{{#ifCond '' courseId}} selected{{/ifCond}}>全部課程</option>
         {{#if manageStudents}}<option value="none"{{#ifCond courseId "none"}} selected{{/ifCond}}>無目前修課</option>{{/if}}
         {{#each courses}}<option value="{{id}}"{{#ifCond id ../courseId}} selected{{/ifCond}}>{{referenceLabel courseNo name}}</option>{{/each}}
-      </select>
-      <button class="ws-btn" type="submit">套用</button>
+      </select></div>
+      <div class="stu-filter-actions"><button class="ws-btn ws-primary" type="submit">套用</button><a class="ws-btn" href="{{clearFilterUrl}}">清除篩選</a></div>
     </form>
   </header>
   {{#if students}}
+  {{#if manageStudents}}
+  <div class="ws-scroll"><table class="ws-table ws-directory stu-admin-directory">
+    <thead><tr><th scope="col">學生／學號</th><th scope="col">年級／學校</th><th scope="col">目前修課</th><th scope="col">學籍狀態</th></tr></thead>
+    <tbody>{{#each students}}
+      <tr id="student-{{id}}">
+        <th scope="row" class="ws-name"><a href="{{../directoryPath}}/{{id}}?{{../detailQuery}}"><span class="ws-student-dot" aria-hidden="true">{{initial name}}</span><span class="stu-student-name">{{#if name}}{{name}}{{else}}查看學生資料{{/if}}<small>{{#if studentNo}}{{studentNo}}{{else}}學號待核對{{/if}}</small></span></a></th>
+        <td data-label="年級／學校" class="stu-directory-grade">{{studentGradeLabel grade}}<small>{{#if school}}{{school}}{{else}}學校待核對{{/if}}</small></td>
+        <td data-label="目前修課" class="stu-directory-courses">{{#each currentCourses}}<span class="stu-course-chip">{{this}}</span>{{else}}<span class="ws-muted">無目前修課</span>{{/each}}</td>
+        <td data-label="學籍狀態" class="stu-directory-status">{{#ifCond status ../activeStatus}}<span class="ws-status">在學</span>{{else}}{{#ifCond status ../leftStatus}}<span class="ws-status ws-inactive">離校</span>{{else}}<span class="ws-status ws-inactive">待核對</span>{{/ifCond}}{{/ifCond}}</td>
+      </tr>
+    {{/each}}</tbody>
+  </table></div>
+  {{else}}
   <div class="ws-scroll"><table class="ws-table ws-directory">
     <thead><tr>
       <th scope="col">序號</th><th scope="col">學生姓名</th><th scope="col">學號</th><th scope="col">學校</th><th scope="col">年級</th>
@@ -37,7 +50,7 @@
         <th scope="row" class="ws-name"><a href="{{../directoryPath}}/{{id}}?{{../detailQuery}}"><span class="ws-student-dot" aria-hidden="true">{{initial name}}</span>{{#if name}}{{name}}{{else}}查看學生資料{{/if}}</a></th>
         <td data-label="學號" class="ws-num">{{#if studentNo}}{{studentNo}}{{else}}—{{/if}}</td>
         <td data-label="學校">{{#if school}}{{school}}{{else}}—{{/if}}</td>
-        <td data-label="年級">{{#if grade}}{{grade}}{{else}}—{{/if}}</td>
+        <td data-label="年級">{{studentGradeLabel grade}}</td>
         {{#if ../manageStudents}}<td data-label="性別">{{#if sex}}{{sex}}{{else}}—{{/if}}</td>{{/if}}
         <td data-label="學籍狀態">
           {{#if ../manageStudents}}
@@ -52,8 +65,9 @@
       </tr>
     {{/each}}</tbody>
   </table></div>
+  {{/if}}
   {{else}}
-  <p class="ws-empty">沒有符合條件的學生。{{#if courseId}} <a class="ws-link" href="{{directoryPath}}">查看全部學生</a>{{/if}}</p>
+  <p class="ws-empty">沒有符合條件的學生。 <a class="ws-link" href="{{clearFilterUrl}}">清除搜尋與課程篩選</a></p>
   {{/if}}
   {{#if prevUrl}}<div class="ws-pager">{{> pagination ariaLabel="學生列表分頁"}}</div>
   {{else if nextUrl}}<div class="ws-pager">{{> pagination ariaLabel="學生列表分頁"}}</div>{{/if}}

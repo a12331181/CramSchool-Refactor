@@ -51,7 +51,7 @@ test('student admin directory uses 20 rows, independent totals, active default a
   assert.equal(q.pageSize,20); assert.equal(q.status,'active'); assert.equal(q.courseId,'none');return {rows:[],count:0,courses:[],totals:{all:30,active:23,left:7}}
  }},'../policies/resourceScope':{resourceScope:async()=>({admin:true})}})
  const r=response();await controller.getAdminStudentListPage({user:admin,query:{courseId:'none',q:'王'}},r)
- assert.equal(r.data.status,'active');assert.deepEqual(r.data.statusCards.map(c=>c.total),[30,23,7]);assert.equal(r.data.statusCards[1].selected,true);assert.match(r.data.statusCards[2].url,/status=left/)
+ assert.equal(r.data.status,'active');assert.equal(r.data.clearFilterUrl,'/admin/students?status=active');assert.deepEqual(r.data.statusCards.map(c=>c.total),[30,23,7]);assert.equal(r.data.statusCards[1].selected,true);assert.match(r.data.statusCards[2].url,/status=left/)
  const bad=response();await controller.getAdminStudentListPage({user:admin,query:{status:'bad'}},bad);assert.equal(bad.code,400)
  const invalid=response();await controller.getStudentListPage({user:teacher,query:{courseId:'none'}},invalid);assert.equal(invalid.code,400)
  const root='/admin/students?page=2&courseId=none&q=Lee&status=left'
@@ -75,4 +75,11 @@ test('makeup workspace filter and page survive pagination and navigation; out-of
  const req={user:admin,params:{studentId:'2'},query:{tab:'makeup',makeupResolution:'scheduled',detailPage:'2'}}
  const r=response();await c.getStudentDetailsPage(req,r);assert.equal(r.view,'admin/students/detail');assert.equal(calls[0].offset,20);assert.equal(calls[0].makeupResolution,'scheduled');assert.equal(r.data.makeupOptions.find(o=>o.selected).value,'scheduled');assert.match(r.data.nextUrl,/detailPage=3&makeupResolution=scheduled/);assert.match(r.data.prevUrl,/detailPage=1&makeupResolution=scheduled/)
  const x=response();await c.getStudentDetailsPage({...req,query:{...req.query,detailPage:'99'}},x);assert.equal(x.code,302);assert.match(x.url,/detailPage=3&makeupResolution=scheduled/)
+})
+
+test('student form shows explicit field errors and does not default invalid sex or grade',async()=>{
+ const c=load('adminStudentController',{'../services/profileImageService':{},'../utils/imageStorage':{},'../services/studentService':{createStudent:async()=>({created:false,reason:'INVALID_PROFILE',fields:['sex','grade','teachingNote']})}})
+ const initial=response();c.getCreateStudentPage({},initial);assert.equal(initial.data.selectedSex,'');assert.equal(initial.data.selectedGrade,'');assert.match(initial.data.today,/^\d{4}-\d{2}-\d{2}$/)
+ const r=response();await c.createStudent({user:admin,body:{name:'測試',sex:'bad',grade:'bad',teachingNote:'保留文字'}},r)
+ assert.equal(r.code,400);assert.equal(r.view,'admin/students/form');assert.equal(r.data.formValues.teachingNote,'保留文字');assert.equal(r.data.selectedSex,'');assert.equal(r.data.selectedGrade,'');assert.deepEqual(Object.keys(r.data.fieldErrors),['sex','grade','teachingNote'])
 })

@@ -20,7 +20,7 @@ test('selection rejects malformed, duplicate and oversized rows',()=>{
 function fixture({admin=true,failAudit=false}={}){
  const calls=[],tx={LOCK:{UPDATE:'UPDATE'}}, rows=[{...base},{...base,id:2,grade:'幼兒園大班'}].map(row=>({...row,async update(v,q){assert.equal(q.transaction,tx);Object.assign(this,v);calls.push(['update',this.id])}}))
  const sequelize={async transaction(fn){const snapshots=rows.map(r=>({...r}));try{return await fn(tx)}catch(e){rows.forEach((r,i)=>Object.assign(r,snapshots[i]));throw e}}}
- const Student={async findAll(q){if(q.transaction){assert.equal(q.lock,tx.LOCK.UPDATE);return rows.filter(r=>q.where.id.includes(r.id))}return rows}}
+ const Student={async count(q){assert.equal(q.where.status,2);return 3},async findAll(q){if(q.transaction){assert.equal(q.lock,tx.LOCK.UPDATE);return rows.filter(r=>q.where.id.includes(r.id))}return rows}}
  const AuditLog={async create(v,q){assert.equal(q.transaction,tx);calls.push(['audit',v]);if(failAudit)throw Error('audit failed')}}
  const file=require.resolve('../services/studentGradePromotionService'), old=Module._load
  const deps={'../models':{Student,User:{},AuditLog,sequelize},'../utils/scheduleWriteLock':{lockScheduleWrites:async()=>calls.push(['lock'])},'./studentWriteAccess':{lockStudentActor:async()=>({id:5,isActive:true,isAdmin:admin})}}
@@ -28,9 +28,10 @@ function fixture({admin=true,failAudit=false}={}){
  try{return{service:require(file),rows,calls}}finally{Module._load=old;delete require.cache[file]}
 }
 test('promotion is selected, version-checked, auditable and cannot repeat in same year',async()=>{
- const f=fixture(), p=await f.service.previewGradePromotion(now);assert.equal(p.year,115);assert.equal(p.candidates.length,2)
+ const f=fixture(), p=await f.service.previewGradePromotion(now);assert.equal(p.year,115);assert.equal(p.candidates.length,2);assert.equal(p.candidateCount,2);assert.equal(p.leftCount,3);assert.equal(p.alreadyPromoted,0);assert.equal(p.otherExcluded,0);assert.equal(p.batchLimit,500);assert.equal(p.hasUnrecorded,true)
  const result=await f.service.promoteGrades({year:'115',selected:'1:4'}, {}, now);assert.equal(result.count,1);assert.equal(f.rows[0].grade,'七年級');assert.equal(f.rows[0].version,5);assert.equal(f.rows[0].lastGradePromotionSchoolYear,115);assert.equal(f.rows[1].version,4)
  assert.equal(f.calls.find(c=>c[0]==='audit')[1].after.batchId,result.batchId)
+ const next=await f.service.previewGradePromotion(now);assert.equal(next.alreadyPromoted,1);assert.equal(next.candidateCount,1)
  assert.equal((await f.service.promoteGrades({year:'115',selected:'1:5'}, {}, now)).reason,'STALE_PREVIEW')
  assert.equal((await f.service.promoteGrades({year:'115',selected:'2:4'}, {}, now)).count,1)
 })

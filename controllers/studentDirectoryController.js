@@ -57,6 +57,7 @@ async function renderDirectory(req, res, manageStudents) {
     layout: 'workspace',
     workspaceTitle: manageStudents ? '學生管理' : '學生名單',
     activeNav: manageStudents ? 'admin-students' : 'students',
+    clearFilterUrl: manageStudents ? `${directoryPath}?status=${encodeURIComponent(status)}` : directoryPath,
     directoryPath, manageStudents, students: rows.map((student, index) => ({ ...student, rowNumber: offset + index + 1 })),
     retainedMakeups, status, statusCards, query, detailQuery: pageUrl(page).split('?')[1], courses, count,
     courseId: courseId ?? '', activeStatus: STUDENT_STATUS.ACTIVE, leftStatus: STUDENT_STATUS.LEFT,

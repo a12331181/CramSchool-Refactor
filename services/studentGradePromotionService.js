@@ -4,13 +4,18 @@ const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { lockStudentActor } = require('./studentWriteAccess')
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const STUDENT_STATUS = require('../constants/studentStatus')
-const { currentSchoolYear, promotionFor, parsePromotionSelection } = require('./studentGradePromotionRules')
+const { currentSchoolYear, promotionFor, parsePromotionSelection, MAX_BATCH } = require('./studentGradePromotionRules')
 const attributes = ['id','studentNo','name','grade','status','version','lastGradePromotionSchoolYear']
 async function previewGradePromotion(now = new Date()) {
   const year = currentSchoolYear(now)
-  const rows = await Student.findAll({ attributes, where:{status:STUDENT_STATUS.ACTIVE}, order:[['studentNo','ASC'],['id','ASC']], raw:true })
+  const [rows,leftCount] = await Promise.all([
+    Student.findAll({ attributes, where:{status:STUDENT_STATUS.ACTIVE}, order:[['studentNo','ASC'],['id','ASC']], raw:true }),
+    Student.count({where:{status:STUDENT_STATUS.LEFT}})
+  ])
   const candidates = rows.map(row=>promotionFor(row,year)).filter(Boolean)
-  return {year,candidates,excluded:rows.length-candidates.length}
+  const excluded=rows.length-candidates.length
+  const alreadyPromoted=rows.filter(row=>row.lastGradePromotionSchoolYear===year).length
+  return {year,candidates,excluded,alreadyPromoted,otherExcluded:excluded-alreadyPromoted,leftCount,candidateCount:candidates.length,batchLimit:MAX_BATCH,hasUnrecorded:rows.some(row=>row.lastGradePromotionSchoolYear==null&&promotionFor(row,year)!==null)}
 }
 async function promoteGrades(input, identity, now = new Date()) {
   const year = currentSchoolYear(now)

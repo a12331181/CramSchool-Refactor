@@ -18,9 +18,19 @@ const { studentDirectoryQuery } = require('../utils/studentDirectory')
 const { readPositiveId } = require('../utils/formNumbers')
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { getPageOffset,getPagination,getPaginationLinks } = require('../utils/pagination')
-const { getTaipeiMonthRange } = require('../utils/date')
+const { getTaipeiMonthRange, getTaipeiDate } = require('../utils/date')
 const { readWorkspace,tabs,pageSize } = require('../services/studentWorkspaceService')
 const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
+const fieldMessages = Object.freeze({name:'請填寫姓名（最多50字元）。',sex:'請選擇性別。',birth:'請填寫有效生日，不可晚於今日。',school:'請填寫學校（最多100字元）；未入學可填「尚未入學」。',grade:'請選擇有效年級。',tel:'請填寫有效電話（最多30字元）。',address:'請填寫地址（最多255字元）。',teachingNote:'教學備註最多2000字元。',administrativeNote:'行政備註最多2000字元。'})
+function profileFieldErrors(fields) {
+  return Object.fromEntries((Array.isArray(fields)?fields:[]).filter(k=>Object.hasOwn(fieldMessages,k)).map(k=>[k,fieldMessages[k]]))
+}
+function formContext(extra={}) {
+  const values=extra.student??extra.formValues??{}
+  const selectedSex=SEX_OPTIONS.includes(values.sex)?values.sex:''
+  const selectedGrade=STUDENT_GRADE_OPTIONS.find(g=>g.value===values.grade||g.label===values.grade)?.value??''
+  return {sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,today:getTaipeiDate(),...extra,selectedSex,selectedGrade}
+}
 
 const adminStudentController = {
   getGradePromotionPage: async (req, res) => {
@@ -38,7 +48,7 @@ const adminStudentController = {
     return res.redirect(navigationUrl(res.locals.workspaceNav,'/admin/students/promotion'))
   },
   getCreateStudentPage: (req, res) => {
-    return res.render('admin/students/form', { sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS })
+    return res.render('admin/students/form', formContext())
   },
 
   createStudent: async (req, res) => {
@@ -75,12 +85,12 @@ const adminStudentController = {
         if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
         if (['INVALID_PROFILE','POSSIBLE_DUPLICATE'].includes(result.reason)) {
           const formValues = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key => [key, typeof body[key] === 'string' ? body[key] : '']))
-          return res.status(result.reason === 'POSSIBLE_DUPLICATE' ? 409 : 400).render('admin/students/form', {
-            formValues, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS,
+          return res.status(result.reason === 'POSSIBLE_DUPLICATE' ? 409 : 400).render('admin/students/form', formContext({
+            formValues, fieldErrors:profileFieldErrors(result.fields),
             duplicateCandidates: result.candidates, duplicateConfirmation: result.token,
             formError: result.reason === 'INVALID_PROFILE' ? '學生基本資料不完整或格式不正確。' : null,
             photoReselect: Boolean(req.file)
-          })
+          }))
         }
         if (result.reason === 'STUDENT_NUMBER_EXHAUSTED') {
           return sendPageError(res, 409, responses.createStudentInvalidStudent)
@@ -164,7 +174,7 @@ const adminStudentController = {
     }
 
     const grade = STUDENT_GRADE_OPTIONS.find(option => option.value === student.grade || option.label === student.grade)
-    return res.render('admin/students/form', { student: { ...student, grade: grade?.value ?? '' }, sexList: SEX_OPTIONS, gradeList: STUDENT_GRADE_OPTIONS })
+    return res.render('admin/students/form', formContext({ student: { ...student, grade: grade?.value ?? '' } }))
   },
 
   updateStudent: async (req, res) => {
@@ -215,11 +225,11 @@ const adminStudentController = {
           if (!current) return sendPageError(res,404)
           const staleProfile = result.reason === 'STALE_VERSION' || current.version !== version
           const values = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key=>[key,typeof body[key]==='string'?body[key]:'']))
-          return res.status(staleProfile?409:400).render('admin/students/form',{
-            student:{...current,...values,version}, sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,
+          return res.status(staleProfile?409:400).render('admin/students/form',formContext({
+            student:{...current,...values,version}, fieldErrors:staleProfile?{}:profileFieldErrors(result.fields), removeImageRequested:!staleProfile&&body.removeImage==='1', reasonError:!staleProfile&&result.reason==='REASON_REQUIRED',
             staleProfile, reason:typeof body.reason==='string'?body.reason:'',photoReselect:Boolean(req.file),
             formError:staleProfile?'資料已變更。下方保留本次輸入供核對，不能直接覆寫；請另開最新表單。':result.reason==='REASON_REQUIRED'?'更正離校學生資料須填寫原因。':'學生基本資料或版本不正確。'
-          })
+          }))
         }
         if (result.reason === 'LIFECYCLE_REQUIRED') return sendPageError(res, 400, '學籍異動請使用獨立操作。')
 

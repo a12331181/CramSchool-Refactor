@@ -38,4 +38,7 @@ function readStudentVersion(value) {
   const n=Number(value)
   return Number.isSafeInteger(n) && n < MAX_VERSION ? n : NaN
 }
-module.exports = { STUDENT_GRADE_OPTIONS, normalizeStudentProfile, readStudentVersion, MAX_VERSION }
+function studentGradeLabel(value) {
+  return STUDENT_GRADE_OPTIONS.find(g=>g.value===value||g.label===value)?.label ?? (typeof value==='string'&&value.trim()?`${value}（待核對）`:'待核對')
+}
+module.exports = { STUDENT_GRADE_OPTIONS, normalizeStudentProfile, readStudentVersion, studentGradeLabel, MAX_VERSION }

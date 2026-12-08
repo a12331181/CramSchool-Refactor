@@ -43,18 +43,19 @@ if (promotionForm) {
   const choices = [...promotionForm.querySelectorAll('input[name="selected"]')]
   const count = promotionForm.querySelector('[data-promotion-count]')
   const submit = promotionForm.querySelector('[data-promotion-submit]')
+  const limit = Number(promotionForm.dataset.promotionLimit) || 500
   const selectedCount = () => choices.filter(choice => choice.checked).length
   const sync = () => {
     const n = selectedCount()
-    count.textContent = `已選 ${n} 人`
-    submit.disabled = n === 0 || n > 500
+    count.textContent = `已選 ${n} / ${limit} 人`
+    submit.disabled = n === 0 || n > limit
   }
-  promotionForm.querySelector('[data-promotion-all]').addEventListener('click', () => { choices.forEach((c,i)=>{c.checked=i<500}); sync() })
+  promotionForm.querySelector('[data-promotion-all]').addEventListener('click', () => { choices.forEach((c,i)=>{c.checked=i<limit}); sync() })
   promotionForm.querySelector('[data-promotion-clear]').addEventListener('click', () => { choices.forEach(c=>{c.checked=false}); sync() })
   promotionForm.addEventListener('change',sync)
   promotionForm.addEventListener('submit',event=>{
     const n=selectedCount()
-    if(n<1 || n>500 || !window.confirm(`確認升級 ${n} 位學生？同學年度不得重複升級。`)) event.preventDefault()
+    if(n<1 || n>limit || !window.confirm(`確認升級 ${n} 位學生？同學年度不得重複升級。`)) event.preventDefault()
   })
   sync()
 }
@@ -62,7 +63,7 @@ if (promotionForm) {
 // Warn only after a student form changes; never persist personal data in browser storage.
 for (const form of document.querySelectorAll('form[data-student-dirty]')) {
   let submitted = false
-  const snapshot = () => JSON.stringify([...new FormData(form)].map(([key,value])=>[key,typeof value==='string'?value:[value.name,value.size,value.lastModified]]))
+  const snapshot = () => JSON.stringify([...new FormData(form)].map(([key,value])=>[key,typeof value==='string'?value:(value.name?[value.name,value.size,value.lastModified]:null)]))
   const initial = snapshot()
   window.addEventListener('beforeunload', event=>{if(!submitted && snapshot()!==initial){event.preventDefault();event.returnValue=''}})
   form.addEventListener('submit',event=>{if(!event.defaultPrevented)submitted=true})
@@ -77,3 +78,20 @@ function validateStudentNote(field) {
 document.addEventListener('input',event=>{
   if(event.target.matches?.('textarea[data-student-note-limit]'))validateStudentNote(event.target)
 })
+
+// Temporary local preview only. Server validation remains authoritative.
+for (const panel of document.querySelectorAll('[data-student-photo]')) {
+  const field=panel.querySelector('input[type=file]'), remove=panel.querySelector('input[name=removeImage]')
+  const img=panel.querySelector('[data-student-photo-image]'), placeholder=panel.querySelector('[data-student-photo-placeholder]'), message=panel.querySelector('[data-student-photo-message]')
+  const original=img.getAttribute('src'); let generation=0
+  const show=(src)=>{if(src){img.src=src;img.hidden=false;placeholder.hidden=true}else{img.removeAttribute('src');img.hidden=true;placeholder.hidden=false}}
+  const sync=()=>{
+    const current=++generation, file=field.files[0]
+    field.setCustomValidity('');message.textContent=''
+    if(remove?.checked&&file){field.setCustomValidity('不可同時替換與移除照片。');message.textContent='請取消移除或清除所選檔案。';show(original);return}
+    if(!file){show(remove?.checked?null:original);return}
+    if(file.size>10*1024*1024||!['image/jpeg','image/png','image/gif','image/webp'].includes(file.type)){field.setCustomValidity('請選擇 10 MB 以內的支援圖片。');message.textContent=field.validationMessage;show(original);return}
+    const reader=new FileReader();reader.onload=()=>{if(generation===current)show(reader.result)};reader.onerror=()=>{if(generation===current){show(original);message.textContent='無法預覽，請重新選擇照片。';field.setCustomValidity(message.textContent)}};reader.readAsDataURL(file)
+  }
+  field.addEventListener('change',sync);remove?.addEventListener('change',sync);sync()
+}

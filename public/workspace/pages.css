@@ -463,3 +463,57 @@
   .stu-scope .stu-metric strong { font-size: clamp(.9rem,3.5vw,1.1rem); }
   .stu-scope .ws-directory tbody :is(td,th) { white-space: normal; }
 }
+
+/* V6 directory, profile form and grade promotion. */
+.stu-scope .stu-directory-filters { display: grid; grid-template-columns: minmax(9rem,1fr) minmax(9rem,1fr) auto; gap: .7rem; align-items: end; flex: 1 1 30rem; }
+.stu-filter-field { display: grid; min-inline-size: 0; gap: .3rem; }
+.stu-filter-field :is(input,select) { width: 100%; max-width: 100%; min-height: 39px; }
+.stu-filter-actions { display: flex; flex-wrap: wrap; gap: .4rem; }
+.stu-admin-directory .stu-student-name { min-width: 0; overflow-wrap: anywhere; }
+.stu-admin-directory small, .stu-promotion-name small { display: block; font-weight: 500; color: var(--muted); font-size: .8rem; margin-top: .2rem; overflow-wrap: anywhere; }
+.stu-admin-directory th:first-child { width: 25%; }
+.stu-admin-directory td.stu-directory-grade { width: 25%; }
+.stu-admin-directory td.stu-directory-status { width: 5.5rem; }
+.stu-admin-directory .stu-course-chip { display: inline-block; margin: .15rem .2rem .15rem 0; line-height: 1.45; }
+.stu-photo-panel { display: grid; grid-template-columns: 5.5rem minmax(0,1fr); gap: 1rem; align-items: start; padding-bottom: 1rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.stu-photo-frame { display: grid; place-items: center; width: 5.5rem; height: 5.5rem; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); color: var(--muted); overflow: hidden; font-size: 1.5rem; font-weight: 600; }
+.stu-photo-frame img { width: 100%; height: 100%; object-fit: cover; }
+.stu-photo-frame [hidden] { display: none!important; }
+.stu-scope .stu-section-heading { margin: 1rem 0 .25rem; }
+.stu-field-full { grid-column: 1 / -1; }
+.stu-scope .stu-field input[aria-invalid=true],.stu-scope .stu-field select[aria-invalid=true],.stu-scope .stu-field textarea[aria-invalid=true] { border-color: #a95248; }
+.stu-scope .stu-form-notes { padding: .8rem; border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+.stu-scope .stu-form-notes .stu-field { margin-top: .75rem; }
+.stu-scope .stu-check { display: flex; align-items: center; gap: .5rem; cursor: pointer; min-height: 44px; }
+.stu-check input { flex-shrink: 0; width: 1.15rem; height: 1.15rem; }
+.stu-duplicate-list { padding-left: 1.3rem; }
+.stu-promotion-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.6rem; margin:1rem 0; }
+.stu-scope .stu-promotion-form { max-width:none; border:0; padding:0; box-shadow:none; background:transparent; }
+.stu-promotion-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:.55rem; margin:.8rem 0; }
+.stu-promotion-toolbar [data-promotion-count] { font-size:.9rem; color:var(--accent); }
+.stu-promotion-table { border:1px solid var(--line); }
+.stu-promotion-choice .stu-check { justify-content:center; }
+@media screen and (max-width: 900px) {
+  .stu-scope .stu-directory-filters { grid-template-columns:repeat(2,minmax(0,1fr)); width:100%; }
+  .stu-filter-actions { grid-column:1/-1; }
+}
+@media screen and (max-width: 700px) {
+  .stu-scope .stu-admin-directory tbody tr { grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:.65rem .8rem; }
+  .stu-scope .stu-admin-directory tbody .ws-name { grid-column:1; grid-row:1; width:auto; }
+  .stu-scope .stu-admin-directory tbody .stu-directory-status { grid-column:2; grid-row:1; width:auto; }
+  .stu-admin-directory .stu-directory-status::before { display:none!important; }
+  .stu-scope .stu-admin-directory tbody .stu-directory-grade, .stu-scope .stu-admin-directory tbody .stu-directory-courses { grid-column:1/-1; width:auto; }
+  .stu-admin-directory .ws-name a { min-height:44px; }
+  .stu-scope .stu-directory-filters { grid-template-columns:minmax(0,1fr); }
+  .stu-filter-actions > * { flex:1 1 6rem; }
+  .stu-photo-panel { grid-template-columns: 4rem minmax(0,1fr); gap:.65rem; }
+  .stu-photo-frame { width:4rem; height:4rem; }
+  .stu-profile-actions > * { flex:1 1 7rem; }
+  .stu-promotion-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .stu-scope .stu-promotion-table tbody tr { grid-template-columns:auto minmax(0,1fr); }
+  .stu-scope .stu-promotion-table .stu-promotion-name { grid-column:2; grid-row:1; }
+  .stu-scope .stu-promotion-table .stu-promotion-choice { grid-column:1; grid-row:1; min-width:44px; }
+  .stu-promotion-table .stu-promotion-choice::before { display:none!important; }
+  .stu-scope .stu-promotion-table td:nth-child(3),.stu-scope .stu-promotion-table td:nth-child(4) { grid-column:1/-1; }
+  .stu-promotion-toolbar [data-promotion-count] { width:100%; }
+}
