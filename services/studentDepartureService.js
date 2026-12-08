@@ -40,7 +40,7 @@ async function readImpact(student, transaction, now) {
   const allCourseIds=[...new Set([...courseIds,...calendars.map(c=>c.CourseId)])]
   const courses=allCourseIds.length?await Course.findAll({...query,attributes:['id','name','isActive','type','price'],where:{id:allCourseIds}}):[]
   const grants=(await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId:student.id,transaction})).sort((a,b)=>a.id-b.id)
-  const sessions={past:new Map(),future:new Map(),pending:new Map(),review:new Map()}
+  const sessions={past:new Map(),future:new Map(),ongoing:new Map(),pending:new Map(),review:new Map()}
   for(const p of periods){
     const impact=withdrawalSessions({calendars:calendars.filter(c=>c.CourseId===p.CourseId),periods:periods.filter(r=>r.CourseId===p.CourseId),grants,attends,enrollmentId:p.id,now})
     for(const [key,rows] of Object.entries(impact))for(const row of rows)sessions[key].set(row.id,row)
@@ -50,7 +50,7 @@ async function readImpact(student, transaction, now) {
   const preview={student:{id:student.id,name:student.name,studentNo:student.studentNo,version:student.version},categories,
     activeCourses:plan.end.map(p=>({id:p.id,name:courses.find(c=>c.id===p.CourseId)?.name||`課程 #${p.CourseId}`})),
     reviewCourses:plan.review.map(id=>courses.find(c=>c.id===id)?.name||`課程 #${id}`),
-    pendingCount:sessionViews.pending.length, futureCount:sessionViews.future.length, reviewCount:sessionViews.review.length,
+    pendingCount:sessionViews.pending.length, ongoingCount:sessionViews.ongoing.length, futureCount:sessionViews.future.length, reviewCount:sessionViews.review.length,
     compensation:decisions.map(r=>({attendId:r.attendId,courseName:r.courseName,label:r.label,review:r.review,sourceTime:formatTaipeiDateTime(r.source?.startAt)||'時間待核對',targetTime:formatTaipeiDateTime(r.target?.startAt),choices:r.choices.map(value=>({value,label:choiceLabels[value]})),needsDecision:r.choices.length>0,needsReason:r.choices.some(c=>c!=='retain')})),
     bills:billViews.map(b=>({...b,issued:b.status==='issued'})),draftCount:summary.draftCount,issuedCount:summary.issuedCount,remaining:summary.issuedCount===0?0:summary.paymentStatus?.ok?summary.paymentStatus.remainingAmount:null,
     financialReview:summary.issuedCount>0&&(!summary.paymentStatus?.ok||!summary.refunds?.ok)}

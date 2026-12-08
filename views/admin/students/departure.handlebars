@@ -6,7 +6,7 @@
   <h3>目前修課</h3>
   <ul>{{#each activeCourses}}<li>{{name}}（將結束）</li>{{else}}<li>無有效選課</li>{{/each}}</ul>
   {{#if reviewCourses.length}}<p role="alert">存在異常選課期間，須先核對，不可辦理離校。</p><ul>{{#each reviewCourses}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
-  <p>未來正常課堂：{{futureCount}} 堂；待點名：{{pendingCount}} 堂（保留）；課堂待核對：{{reviewCount}} 堂（保留）。</p>
+  <p>未來正常課堂：{{futureCount}} 堂；授課中：{{ongoingCount}} 堂（保留）；已結束待點名：{{pendingCount}} 堂（保留）；課堂待核對：{{reviewCount}} 堂（保留）。</p>
   <h3>帳務（原始金額，非離校結算）</h3>
   <p>草稿 {{draftCount}} 筆，正式帳單 {{issuedCount}} 筆。{{#if financialReview}}帳務有待核對項目；{{/if}}未收款：{{#ifCond remaining null}}待核對{{else}}NT$ {{remaining}}{{/ifCond}}。欠費不會阻止離校。</p>
   {{#each bills}}<div class="mb-3"><strong>{{month}} · {{number}}</strong><p>{{#if issued}}正式帳單{{else}}草稿（離校後須重新核對）{{/if}} · NT$ {{total}}{{#if issued}}，已收 {{#ifCond paid null}}待核對{{else}}{{paid}}{{/ifCond}}，未收 {{#ifCond remaining null}}待核對{{else}}{{remaining}}{{/ifCond}}，已退 {{#ifCond refunded null}}待核對{{else}}{{refunded}}{{/ifCond}}{{/if}}</p></div>{{/each}}

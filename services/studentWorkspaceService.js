@@ -8,7 +8,7 @@ const { combinePaymentStatuses } = require('./tuitionBillFinancialService')
 const { currentMemberships } = require('./currentEnrollmentRules')
 const { presentAudit } = require('./auditQueryService')
 const { accountLabel } = require('../utils/accountLabel')
-const labels = require('../constants/attendStatusLabels')
+const {studentAttendanceLabels:labels}=require('./studentAttendanceState')
 const STATUS = require('../constants/studentStatus')
 const models = require('../models')
 const tabs = ['profile','courses','attendance','makeup','billing','audit']
@@ -32,7 +32,7 @@ async function readWorkspace(student, viewer, options) {
     getStudentTuitionHistory({studentId:student.id}),
     MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
   ])
-  const attendance = attendanceRows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,time:formatTaipeiDateTime(a.startAt),statusText:a.isCancelled?'課堂已取消':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')})).sort((a,b)=>b.startAt-a.startAt||b.calendarId-a.calendarId)
+  const attendance = attendanceRows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,time:formatTaipeiDateTime(a.startAt)||(a.legacyDate?`${a.legacyDate}（時間待核對）`:'時間待核對'),statusText:a.isCancelled?'課堂已取消':a.isOverdue?'逾期待點名':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')})).sort((a,b)=>b.time.localeCompare(a.time)||b.calendarId-a.calendarId)
   const pendingCount = attendance.filter(a=>!a.isCancelled&&a.status==='unmarked').length
   const issued = billing.ok ? billing.rows.filter(r=>r.bill.status==='issued') : []
   const payment = combinePaymentStatuses(issued.map(r=>r.paymentStatus))
@@ -42,7 +42,7 @@ async function readWorkspace(student, viewer, options) {
   if(options.tab==='attendance'){
     const filtered=attendance.filter(a=>(!options.attendMonth||a.time?.startsWith(options.attendMonth))&&(!options.attendCourse||a.courseId===options.attendCourse))
     const eligible=filtered.filter(a=>!a.isCancelled)
-    result.attendanceSummary=[['出席','present'],['請假','excused'],['曠課','absent'],['待點名','unmarked']].map(([label,status])=>({label,count:eligible.filter(a=>a.status===status).length}))
+    result.attendanceSummary=[['出席','present'],['請假','excused'],['曠課','absent'],['待點名','unmarked'],['授課中','in_progress'],['尚未開始','not_started'],['待核對','review']].map(([label,status])=>({label,count:eligible.filter(a=>a.status===status).length}))
     Object.assign(result,slice(filtered))
   } else if(options.tab==='makeup'){
     const data=await listMakeups({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize,resolution:options.makeupResolution || undefined,readOnlySummary:true})

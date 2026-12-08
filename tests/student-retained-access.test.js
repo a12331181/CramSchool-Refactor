@@ -94,3 +94,29 @@ test('active cross-class makeup profile exposes exact verified session without f
  assert.equal(result.ownerProfile,false);assert.deepEqual(result.enrolledCourses,[]);assert.equal(result.student.tel,undefined)
  assert.deepEqual(result.makeupSessions.map(s=>[s.courseId,s.calendarId]),[[2,10]])
 })
+
+test('admin history distinguishes invalid evidence, future records and legacy time from pending attendance',async()=>{
+ const now=new Date('2026-11-15T03:00Z')
+ const records=[{...original,id:1,Attends:[{id:1,EnrollmentId:9,status:'present'}]},
+ {...original,id:2,Attends:[{id:2,EnrollmentId:99,status:'present'}]},
+ {...original,id:3,Attends:[{id:3,EnrollmentId:9,status:null}]},
+ {...original,id:4,Attends:[{id:4,EnrollmentId:9,status:'present'},{id:5,EnrollmentId:9,status:'absent'}]},
+ {...original,id:5,status:'scheduled',startAt:new Date('2026-11-15T04:00Z'),endAt:new Date('2026-11-15T05:00Z'),Attends:[{id:6,EnrollmentId:9,status:'unmarked'}]},
+ {...original,id:6,status:'scheduled',startAt:new Date('2026-11-15T02:30Z'),endAt:new Date('2026-11-15T03:30Z'),Attends:[]},
+ {...original,id:7,Attends:[]},{...original,id:8,startAt:null,endAt:null,date:'2026-11-15',status:null,Attends:[]}]
+ const service=loadStudent({Calendar:{findAll:async()=>records.map(r=>({id:r.id,get:()=>r}))},SessionEnrollmentGrant:{findAll:async()=>[]}})
+ const args={studentId:21,viewer:{id:1,isActive:true,isAdmin:true},periods:[period],courseIds:[1],now}
+ const full=await service.getAdminWorkspaceAttendance(args)
+ assert.deepEqual(full.map(r=>[r.calendarId,r.status]),[[1,'present'],[2,'review'],[3,'review'],[4,'review'],[5,'not_started'],[6,'in_progress'],[7,'unmarked'],[8,'review']])
+ assert.deepEqual((await service.getAdminWorkspaceAttendance({...args,pendingOnly:true})).map(r=>r.calendarId),[7])
+})
+
+test('owner history excludes mismatched and duplicate attendance instead of exposing a normal mark',async()=>{
+ const records=[{...original,id:1,TeacherId:8,Attends:[{id:1,EnrollmentId:9,status:'present'}]},
+ {...original,id:2,TeacherId:8,Attends:[{id:2,EnrollmentId:99,status:'present'}]},
+ {...original,id:3,TeacherId:8,Attends:[{id:3,EnrollmentId:9,status:'present'},{id:4,EnrollmentId:9,status:'absent'}]},
+ {...original,id:4,TeacherId:8,Attends:[{id:5,EnrollmentId:9,status:null}]}]
+ const service=loadStudent({Course:{findOne:async()=>({id:1,name:'A'})},Student:{findOne:async()=>({id:21,name:'學生'})},Calendar:{findAll:async()=>records.map(r=>({id:r.id,get:()=>r}))},Enrollment:{findAll:async()=>[period]},SessionEnrollmentGrant:{findAll:async()=>[]}})
+ const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope:{admin:false,teacherId:7,pairs:[{StudentId:21,CourseId:1,access:'owner'}]}})
+ assert.deepEqual(result.attends.map(r=>[r.calendarId,r.status]),[[1,'present']])
+})

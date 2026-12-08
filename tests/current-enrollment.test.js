@@ -41,7 +41,7 @@ const { withdrawalSessions, withdrawalToken, acceptedToken } = require('../servi
 test('withdrawal excludes cancelled/standalone and separates already started from future; keeps pending history',()=>{
  const sessions=withdrawalSessions({calendars:[slot(5,2,'07:30','08:30'),candidate,slot(3,2,'10:00','11:00',{status:'cancelled'}),slot(4,2,'11:00','12:00',{sessionKind:'standalone_makeup'})],periods:[active],grants:[],attends:[],enrollmentId:active.id,now})
  assert.deepEqual(sessions.past.map(s=>s.id),[5]);assert.deepEqual(sessions.future.map(s=>s.id),[1])
- assert.equal(sessions.pending.length,1);assert.equal(sessions.review.length,0)
+ assert.equal(sessions.pending.length,0);assert.equal(sessions.ongoing.length,1);assert.equal(sessions.review.length,0)
 })
 test('withdrawal confirmation binds actor and exact evidence',()=>{
  const key=withdrawalToken(1,[1,'draft',2]);assert.equal(acceptedToken(key,withdrawalToken(1,[1,'draft',2])),true)
@@ -71,4 +71,17 @@ test('withdrawal impact reads only selected course financial records and preserv
  assert.equal(result.monthly,true);assert.equal(result.sessions.future.length,1);assert.equal(result.sessions.pending.length,0)
  assert.equal(result.compensation[0].label,'已安排補課（保留）');assert.equal(result.bills.length,2);assert.equal(result.bills[1].remaining,400);assert.equal(result.lastCourse,true)
  assert.equal(bills[1].totalAmount,800)
+})
+
+test('withdrawal treats exact start as started and exact end as pending, invalid marks as review',()=>{
+ const result=withdrawalSessions({calendars:[slot(10,2,'08:00','09:00'),slot(11,2,'07:30','08:00'),slot(12,2,'07:10','07:50'),slot(13,2,'09:00','10:00')],periods:[active],grants:[],attends:[{CalendarId:12,EnrollmentId:99,status:'present'}],enrollmentId:1,now})
+ assert.deepEqual(result.past.map(s=>s.id),[10,11,12]);assert.deepEqual(result.ongoing.map(s=>s.id),[10]);assert.deepEqual(result.pending.map(s=>s.id),[11]);assert.deepEqual(result.review.map(s=>s.id),[12]);assert.deepEqual(result.future.map(s=>s.id),[13])
+})
+
+test('student attendance overdue flag respects inclusive write boundary and excludes invalid status',()=>{
+ const {isOverdueAttendance}=require('../services/studentAttendanceState')
+ const session=slot(10,2,'07:00','08:00'), boundary=d('08:30').getTime()
+ assert.equal(isOverdueAttendance(session,'unmarked',boundary),false)
+ assert.equal(isOverdueAttendance(session,'unmarked',boundary+1),true)
+ assert.equal(isOverdueAttendance(session,'review',boundary+1),false)
 })

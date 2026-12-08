@@ -5,13 +5,14 @@ const { Op } = require('sequelize')
 
 const {Student, Course, Enrollment, SessionEnrollmentGrant, Calendar, Attend, LegacyTuition, TuitionBill, MakeupAttempt, TuitionCourseClaim, TuitionPaymentGroup, User, Teacher, AuditLog, sequelize} = require('../models')
 
-const ATTEND_STATUS = require('../constants/attendStatus')
 const COURSE_SESSION_STATUS = require('../constants/courseSessionStatus')
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
 
 const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
-const { getConfirmedSessionEnrollment, ENROLLMENT_PERIOD_FIELDS, enrollmentPeriod } = require('./courseSessionEnrollmentRules')
+const { getConfirmedSessionEnrollment, candidateEnrollments, validInstant, ENROLLMENT_PERIOD_FIELDS, enrollmentPeriod } = require('./courseSessionEnrollmentRules')
+const { classifyStudentAttendance, isOverdueAttendance } = require('./studentAttendanceState')
+const { isTaipeiDateKey } = require('../utils/date')
 const { discardUnusedProfileImage } = require('./profileImageService')
 const { allocateStudentNo, ReferenceNumberExhaustedError } = require('./referenceNumberService')
 
@@ -369,14 +370,12 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
 
   const [calendars, enrollments] = await Promise.all([
     Calendar.findAll({
-      attributes: ['id', 'CourseId', 'TeacherId', 'version', 'sessionKind', 'startAt', 'endAt', 'status', 'content'],
+      attributes: ['id', 'CourseId', 'TeacherId', 'version', 'sessionKind', 'startAt', 'endAt', 'date', 'status', 'content'],
       where: {
         CourseId: courseId,
         ...(!scope.admin && !owner ? { TeacherId: scope.teacherId } : {}),
         sessionKind: 'regular',
-        status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) },
-        startAt: { [Op.ne]: null },
-        endAt: { [Op.ne]: null }
+        ...(!scope.admin ? { status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } } : {})
       },
       include: [{
         model: Attend,
@@ -418,36 +417,22 @@ function collectAttendanceRows(calendars, enrollments, grants, {scope, owner = f
   }
   for (const calendar of calendars) {
     const plain = calendar.get({ plain: true })
-    const { id, startAt, endAt, status: sessionStatus, content, Attends } = plain
-    if (
-      !(startAt instanceof Date) || !Number.isFinite(startAt.getTime()) ||
-      !(endAt instanceof Date) || !Number.isFinite(endAt.getTime()) ||
-      startAt >= endAt
-    ) continue
-
-    if (!scope.admin && ((!owner && plain.TeacherId !== scope.teacherId) || endAt.getTime() > now || sessionStatus === COURSE_SESSION_STATUS.CANCELLED)) continue
-    const attend = Attends[0]
-    if(!scope.admin&&!owner){
-      const confirmed=getConfirmedSessionEnrollment(mergeSessionGrants(periodsByCourse.get(plain.CourseId) || [],grantsByCalendar.get(id) || [],plain),startAt)
-      if(!confirmed||Attends.length>1||(attend&&attend.EnrollmentId!==confirmed.id))continue
-    }
-    const isCancelled = sessionStatus === COURSE_SESSION_STATUS.CANCELLED
-    if (!attend) {
-      if (isCancelled || endAt.getTime() > now) continue
-
-      if (!getConfirmedSessionEnrollment(mergeSessionGrants(periodsByCourse.get(plain.CourseId) || [],grantsByCalendar.get(id) || [],plain), startAt)) continue
-    }
-
-    if (pendingOnly && (isCancelled || (attend && attend.status !== ATTEND_STATUS.UNMARKED))) continue
-    attends.push({
-      calendarId: id,
-      courseId: plain.CourseId,
-      startAt,
-      content,
-      status: attend ? attend.status : ATTEND_STATUS.UNMARKED,
-      reason: attend?.reason ?? '',
-      isCancelled
-    })
+    const { id, startAt, endAt, status: sessionStatus, content } = plain
+    const records = Array.isArray(plain.Attends) ? plain.Attends : []
+    const timed = validInstant(startAt) && validInstant(endAt) && startAt < endAt
+    if (!scope.admin && ((!owner && plain.TeacherId !== scope.teacherId) || !timed || endAt.getTime() > now || sessionStatus === COURSE_SESSION_STATUS.CANCELLED)) continue
+    const date = validInstant(startAt) ? startAt : isTaipeiDateKey(plain.date) ? plain.date : null
+    const projected = mergeSessionGrants(periodsByCourse.get(plain.CourseId) || [], grantsByCalendar.get(id) || [], plain)
+    const candidates = date === null ? [] : candidateEnrollments(projected,date)
+    const confirmed = date === null ? null : getConfirmedSessionEnrollment(candidates,date)
+    // Do not manufacture a student relationship from an unrelated calendar row.
+    if (!records.length && !candidates.length) continue
+    const status = classifyStudentAttendance(plain,records,confirmed,now)
+    if (!scope.admin && status==='review') continue
+    if (!records.length && ['cancelled','not_started'].includes(status)) continue
+    if (pendingOnly && status!=='unmarked') continue
+    attends.push({calendarId:id,courseId:plain.CourseId,startAt,legacyDate:isTaipeiDateKey(plain.date)?plain.date:null,content,
+      status,isOverdue:isOverdueAttendance(plain,status,now),reason:['review','cancelled'].includes(status)?'':records[0]?.reason ?? '',isCancelled:status==='cancelled'})
   }
 
   return attends
@@ -458,11 +443,10 @@ async function getAdminWorkspaceAttendance({studentId, viewer, periods, courseId
   if (!courseIds.length) return []
   const eligiblePeriods = periods.filter(p => p.StudentId === studentId && courseIds.includes(p.CourseId) && [ENROLLMENT_STATUS.ACTIVE, ENROLLMENT_STATUS.ENDED].includes(p.status))
   const calendars = await Calendar.findAll({
-    attributes: ['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','status',...(!pendingOnly ? ['content'] : [])],
+    attributes: ['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status',...(!pendingOnly ? ['content'] : [])],
     where: {
       CourseId: { [Op.in]: courseIds }, sessionKind: 'regular',
-      status: { [Op.in]: Object.values(COURSE_SESSION_STATUS).filter(status => !pendingOnly || status !== COURSE_SESSION_STATUS.CANCELLED) },
-      startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null }
+      ...(pendingOnly ? { status: { [Op.in]: ['scheduled','completed'] }, endAt: { [Op.lte]: now } } : {})
     },
     include: [{model: Attend, attributes: ['id','EnrollmentId','status',...(!pendingOnly ? ['reason'] : [])], where: {StudentId: studentId}, required: false}],
     order: [['startAt','DESC'],['id','DESC']]

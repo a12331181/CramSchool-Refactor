@@ -1,6 +1,6 @@
 // 顯示學生基本資料、修課與歷次出缺席。
 
-const ATTEND_STATUS_LABELS = require('../constants/attendStatusLabels')
+const { studentAttendanceLabels:ATTEND_STATUS_LABELS } = require('../services/studentAttendanceState')
 const responses = require('../constants/messages/student')
 
 const studentService = require('../services/studentService')
@@ -59,11 +59,11 @@ const studentController = {
       student: result.student,
       canReadProfile: result.canReadProfile,
       course: result.course,
-      attends: result.attends.map(({ calendarId, startAt, content, status, reason, isCancelled }) => ({
+      attends: result.attends.map(({ calendarId, startAt, legacyDate, content, status, reason, isCancelled, isOverdue }) => ({
         calendarId,
-        startAtText: formatTaipeiDateTime(startAt),
+        startAtText: formatTaipeiDateTime(startAt)||(legacyDate?`${legacyDate}（時間待核對）`:'時間待核對'),
         content,
-        statusText: Object.hasOwn(ATTEND_STATUS_LABELS, status) ? ATTEND_STATUS_LABELS[status] : '待核對',
+        statusText: isOverdue?'逾期待點名':Object.hasOwn(ATTEND_STATUS_LABELS, status) ? ATTEND_STATUS_LABELS[status] : '待核對',
         reason,
         isCancelled
       }))

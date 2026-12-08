@@ -5,7 +5,7 @@
 <p>生效：立即（以系統交易內確認時間為準）｜選課開始：{{effectiveStart}}｜預覽：{{previewTime}}</p>
 {{#if formError}}<p role="alert">{{formError}}</p>{{/if}}
 <h3>正式課堂及點名影響</h3>
-<ul><li>已開始的合法課堂：{{sessions.past.length}} 堂，保留。</li><li>未來正常課堂：{{sessions.future.length}} 堂，不再取得正常修課資格。</li><li>已開始但未完成或待核對的點名：{{sessions.pending.length}} 堂，保留待辦。</li><li>時間或資格待核對：{{sessions.review.length}} 堂，不推測歷史。</li></ul>
+<ul><li>已開始的合法課堂：{{sessions.past.length}} 堂，保留。</li><li>未來正常課堂：{{sessions.future.length}} 堂，不再取得正常修課資格。</li><li>授課中：{{sessions.ongoing.length}} 堂（包含在已開始課堂中）。</li><li>已結束待點名：{{sessions.pending.length}} 堂，保留待辦。</li><li>時間、資格或點名資料待核對：{{sessions.review.length}} 堂，不推測歷史。</li></ul>
 <details><summary>課堂明細</summary>
 <h4>未來課堂</h4>{{#each sessions.future}}<p>#{{id}} {{time}}</p>{{else}}<p>無</p>{{/each}}
 <h4>待點名</h4>{{#each sessions.pending}}<p>#{{id}} {{time}}</p>{{else}}<p>無</p>{{/each}}
