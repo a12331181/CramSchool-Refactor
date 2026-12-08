@@ -100,3 +100,10 @@ test('student attendance overdue flag respects inclusive write boundary and excl
  assert.equal(isOverdueAttendance(session,'unmarked',boundary+1),true)
  assert.equal(isOverdueAttendance(session,'review',boundary+1),false)
 })
+
+test('enrollment conflicts include actual overlapping attendance without a usable enrollment link',()=>{
+ const other=slot(2,9,'09:30','10:30')
+ assert.equal(run([candidate,other],{attendanceIds:[2]}).conflicts.length,1)
+ assert.equal(run([candidate],{attendanceIds:[1]}).review.includes(1),true)
+ assert.equal(run([candidate,{...other,status:'cancelled'}],{attendanceIds:[2]}).conflicts.length,0)
+})

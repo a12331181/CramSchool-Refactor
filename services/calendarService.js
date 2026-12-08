@@ -218,6 +218,7 @@ async function saveCourseSessions(courseId, slots, { batch, conflictKey, conflic
     const workforce = await loadScheduleWarnings({ TeacherLeaveRequest, TeacherWorkPolicy, TeacherShift, Op }, teacherId, slots, transaction)
     if (workforce.blocked.length) return { ok:false, code:'TEACHER_LEAVE_CONFLICT', conflictDates:workforce.blocked }
     const warnings = await findStudentConflicts(courseId, slots, transaction, editing?.id)
+    if (warnings?.requiresReview) return {ok:false,code:'STUDENT_ROSTER_REQUIRES_REVIEW'}
     if (warnings || workforce.warnings.length) {
       const key = confirmationKey({ courseId, teacherId, classroomId, slots, editing, conflicts: warnings?.evidence ?? [], workforce: workforce.warnings })
       if (!confirmationAccepted(key, conflictKey, conflictReason, actorId)) return { ok:false, code:workforce.warnings.length?'SCHEDULE_WARNING':'STUDENT_CONFLICT', key, conflicts:warnings?.conflicts??[], workforceWarnings:workforce.warnings.map(w=>({date:w.date,label:WARNING_LABELS[w.code]})) }

@@ -15,6 +15,7 @@ module.exports = Object.freeze({
     INVALID_TEACHER_ID: [400, '請選擇有效的授課老師。'],
     INVALID_CONTENT: [400, '課堂內容必須是文字，且不能超過 40 個字。'],
     TEACHER_UNAVAILABLE: [409, '所選老師目前無法授課，請重新選擇。'],
+    STUDENT_ROSTER_REQUIRES_REVIEW: [409, '重疊課堂的學生資格或點名資料有歧義，請先核對後再排課。'],
     TEACHER_LEAVE_CONFLICT: [409, '授課教師已有核准請假，請改派或調課。'],
     TIME_CONFLICT: [409, '以下日期與本課程、教室或所選老師的既有課堂重疊；本批未建立。'],
     UTC_TIMEZONE_REQUIRED: [500, '系統時間設定異常，暫時無法新增課堂。']
@@ -38,6 +39,7 @@ module.exports = Object.freeze({
     COURSE_NOT_FOUND: [404, common.COURSE_NOT_FOUND],
     COURSE_CLOSED: [409, common.COURSE_CLOSED],
     TEACHER_UNAVAILABLE: [409, '所選教師目前無法授課，請重新選擇'],
+    STUDENT_ROSTER_REQUIRES_REVIEW: [409, '重疊課堂的學生資格或點名資料有歧義，請先核對後再排課。'],
     TEACHER_LEAVE_CONFLICT: [409, '授課教師已有核准請假，請改派或調課。'],
     MAKEUP_ATTENDANCE_REQUIRES_REVIEW: [409, '本堂已有補課安排，請先調整或解除補課安排再調課。'],
     TIME_CONFLICT: [409, '此課程、教室或授課教師已有重疊課堂，請調整時間'],

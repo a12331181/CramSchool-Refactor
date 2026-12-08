@@ -194,7 +194,8 @@ async function update({ attendId, attendVersion, version, state, targetId, actor
         const assignments = await loadSessionMakeups({MakeupLesson,Attend},other.id,Op,transaction)
         if (assignments.some(m => !m.Attend?.StudentId)) return false
         const linked = assignments.filter(m => m.AttendId !== a.id && m.Attend.StudentId === a.StudentId)
-        const rows = resolveSessionRoster({enrollments:periods,makeups:linked,startAt:other.startAt})
+        const attends = await Attend.findAll({...lock,raw:true,where:{CalendarId:other.id,StudentId:a.StudentId}})
+        const rows = resolveSessionRoster({enrollments:periods,makeups:linked,attends,startAt:other.startAt})
         if (rows.orphanCount || rows.entries.some(row => row.needsReview)) return false
         if (rows.entries.length) {
           if (!validSession(other) || !validVersion(other.version) || !Number.isSafeInteger(other.id)) return false

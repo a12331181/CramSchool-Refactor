@@ -122,6 +122,7 @@ async function moveSession(req, res) {
     editing: { id: Number(req.params.sessionId), version: Number(b.version) }
   })
   if (['STUDENT_CONFLICT','SCHEDULE_WARNING'].includes(result.code)) return showWarnings(req, res, result)
+  if (result.code === 'STUDENT_ROSTER_REQUIRES_REVIEW') return sendPageError(res,409,'重疊課堂的學生資格或點名資料有歧義，請先核對後再調課。')
   if (result.code === 'TEACHER_LEAVE_CONFLICT') return sendPageError(res,409,'授課教師已有核准請假，請改派或調課。')
   if (result.code === 'INVALID_DURATION') return sendPageError(res, 400, '每堂課只能為 60、90 或 120 分鐘。')
   if (!result.ok)

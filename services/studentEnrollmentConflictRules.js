@@ -14,12 +14,17 @@ function unresolved(row, now) {
   if (validInstant(row.startAt) || validInstant(row.endAt)) return true
   return typeof row.date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(row.date) || row.date >= getTaipeiDate(now)
 }
-function evaluateEnrollmentConflicts({ courseId, now, sessions, periods, grants = [], makeupIds = [] }) {
+function evaluateEnrollmentConflicts({ courseId, now, sessions, periods, grants = [], makeupIds = [], attendanceIds = [] }) {
   const makeup = new Set(makeupIds)
-  const relevant = row => makeup.has(row.id) || (!isStandaloneMakeup(row) && (row.CourseId === courseId || periods.some(p => p.CourseId === row.CourseId && (p.status === 'active' || p.endsAt > now || p.endsOn >= getTaipeiDate(now))) || grants.some(g => g.CalendarId === row.id)))
+  const attendance = new Set(attendanceIds)
+  const relevant = row => attendance.has(row.id) || makeup.has(row.id) || (!isStandaloneMakeup(row) && (row.CourseId === courseId || periods.some(p => p.CourseId === row.CourseId && (p.status === 'active' || p.endsAt > now || p.endsOn >= getTaipeiDate(now))) || grants.some(g => g.CalendarId === row.id)))
   const review = sessions.filter(row => relevant(row) && unresolved(row, now)).map(row=>row.id)
   const slots = sessions.filter(row=>row.CourseId===courseId && !isStandaloneMakeup(row) && live(row) && valid(row) && row.startAt>=now)
-  const occupied = sessions.filter(row=>live(row) && valid(row) && row.endAt>now && (makeup.has(row.id) || (!isStandaloneMakeup(row) && mergeSessionGrants(periods.filter(p=>p.CourseId===row.CourseId), grants,row).some(p=>getSessionEnrollmentState(p,row.startAt)!=='outside'))))
+  // An existing attendance row in a requested future class must be reconciled,
+  // not treated as a new ordinary enrollment. Other attendance-linked classes
+  // conservatively occupy time even when the original period is missing.
+  for (const slot of slots) if (attendance.has(slot.id) && !review.includes(slot.id)) review.push(slot.id)
+  const occupied = sessions.filter(row=>live(row) && valid(row) && row.endAt>now && (attendance.has(row.id) || makeup.has(row.id) || (!isStandaloneMakeup(row) && mergeSessionGrants(periods.filter(p=>p.CourseId===row.CourseId), grants,row).some(p=>getSessionEnrollmentState(p,row.startAt)!=='outside'))))
   const conflicts = []
   for (let i=0;i<slots.length;i++) {
     const slot=slots[i]

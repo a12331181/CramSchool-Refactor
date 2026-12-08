@@ -64,7 +64,7 @@ test('student conflict requires fresh key and reason; acceptance writes audit an
   assert.equal(f.calls.filter(c => c === 'create').length, 1); const audit = f.calls.find(c => c[0] === 'audit')[1]; assert.equal(audit.reason, '已確認'); assert.equal(audit.actorId, 2); assert.deepEqual(f.calls.at(-1), ['room', { hasBeenUsed: true }])
 })
 test('student overlap considers existing approved makeup membership even without regular enrollment', async () => {
-  const s = load('scheduleConflictService', { Calendar: { findAll: async () => [{ id: 7, CourseId: 4, version: 1, startAt: first.startAt, endAt: first.endAt, Course: { name: 'B班' } }] }, Course: {}, Enrollment: { findAll: async () => [{ StudentId: 3 }] }, MakeupLesson: { findAll: async () => [{ Attend: { StudentId: 3 } }] }, Attend: {}, Student: { findAll: async () => [{ id: 3, name: '學生' }] } }, { './courseSessionEnrollmentRules': { getCandidateEnrollmentWhere: () => ({}), getConfirmedSessionEnrollment: () => null } })
+  const s = load('scheduleConflictService', { Calendar: { findAll: async () => [{ id: 7, CourseId: 4, version: 1, startAt: first.startAt, endAt: first.endAt, Course: { name: 'B班' } }] }, Course: {}, Enrollment: { findAll: async q => q.where.CourseId===1 ? [{id:1,StudentId:3,startsOn:'2020-01-01',status:'active'}] : [] }, MakeupLesson: { findAll: async q => q.where.TargetCalendarId===7 ? [{id:1,AttendId:2,state:'scheduled',version:0,Attend:{StudentId:3,status:'excused'}}] : [] }, Attend: { findAll: async () => [] }, Student: { findAll: async () => [{ id: 3, name: '學生' }] } }, { './courseSessionEnrollmentRules': { getCandidateEnrollmentWhere: () => ({}), getConfirmedSessionEnrollment: () => null } })
   const result = await s.findStudentConflicts(1, [first], {}, 9); assert.equal(result.evidence[0].studentId, 3); assert.equal(result.evidence[0].version, 1); assert.equal(result.conflicts[0].start, '2026-12-01 15:00')
 })
 
@@ -77,8 +77,28 @@ test('calendar writes block approved leave and require fresh workforce confirmat
 test('standalone conflict roster uses assigned makeup students rather than anchor class enrollment',async()=>{
  const other={id:7,CourseId:4,sessionKind:'standalone_makeup',version:0,startAt:first.startAt,endAt:first.endAt,Course:{name:'B班'}}
  let assigned=[]
- const s=load('scheduleConflictService',{Calendar:{findAll:async()=>[other]},Course:{},Enrollment:{findAll:async q=>{assert.equal(q.where.CourseId,1);return[{id:1,StudentId:3,startsOn:'2020-01-01',status:'active'}]}},MakeupLesson:{findAll:async()=>assigned},Attend:{},Student:{findAll:async()=>[{id:3,name:'學生'}]}})
+ const s=load('scheduleConflictService',{Calendar:{findAll:async()=>[other]},Course:{},Enrollment:{findAll:async q=>{assert.equal(q.where.CourseId,1);return[{id:1,StudentId:3,startsOn:'2020-01-01',status:'active'}]}},MakeupLesson:{findAll:async()=>assigned},Attend:{findAll:async()=>[]},Student:{findAll:async()=>[{id:3,name:'學生'}]}})
  assert.equal(await s.findStudentConflicts(1,[first],{}),null)
  assigned=[{id:1,AttendId:2,state:'scheduled',Attend:{StudentId:3,status:'excused'}}]
  assert.equal((await s.findStudentConflicts(1,[first],{})).evidence[0].studentId,3)
+})
+
+// An ambiguous roster cannot be overridden as an ordinary scheduling warning.
+test('schedule overlap fails closed for ambiguous enrollment or orphan attendance and binds roster evidence',async()=>{
+ const other={id:7,CourseId:4,sessionKind:'regular',status:'scheduled',TeacherId:9,version:0,startAt:first.startAt,endAt:first.endAt,Course:{name:'B班'}}
+ const period={id:1,StudentId:3,startsOn:'2020-01-01',status:'active'}
+ let otherPeriods=[{...period,id:2},{...period,id:3}],attends=[]
+ const s=load('scheduleConflictService',{Calendar:{findAll:async()=>[other]},Course:{},Enrollment:{findAll:async q=>q.where.CourseId===1?[period]:otherPeriods},MakeupLesson:{findAll:async()=>[]},Attend:{findAll:async()=>attends},Student:{findAll:async()=>[{id:3,name:'學生'}]}})
+ assert.equal((await s.findStudentConflicts(1,[first],{}))?.requiresReview,true)
+ otherPeriods=[];attends=[{id:9,StudentId:3,EnrollmentId:99,status:'present'}]
+ assert.equal((await s.findStudentConflicts(1,[first],{}))?.requiresReview,true)
+ otherPeriods=[{...period,id:2}];attends=[]
+ const before=await s.findStudentConflicts(1,[first],{});assert.equal(before.evidence[0].studentId,3)
+ otherPeriods=[{...period,id:4}]
+ const after=await s.findStudentConflicts(1,[first],{});assert.notDeepEqual(before.evidence,after.evidence)
+})
+test('ambiguous scheduling evidence cannot be accepted by submitting a warning token',async()=>{
+ const f=fixture({warning:{requiresReview:true}})
+ assert.equal((await f.single({conflictKey:'anything',conflictReason:'確認'})).code,'STUDENT_ROSTER_REQUIRES_REVIEW')
+ assert.deepEqual(f.calls,['lock'])
 })
