@@ -2,31 +2,31 @@
 {{> workspace/page-heading}}
 <div class="ws-content"><section class="ws-sheet">
   <h2>{{student.name}}（{{student.studentNo}}）</h2>
-  <p>離校立即生效，結束有效選課。不會刪除歷史、不會自動減免或退費。</p>
+  <p class="stu-notice">離校立即生效，結束有效選課。不會刪除歷史、不會自動減免或退費。</p>
   {{#if formError}}<p role="alert" class="text-danger">{{formError}}</p>{{/if}}
-  <h3>目前修課</h3>
+  <section class="stu-confirm-section"><h3>目前修課</h3>
   <ul>{{#each activeCourses}}<li>{{name}}（將結束）</li>{{else}}<li>無有效選課</li>{{/each}}</ul>
   {{#if reviewCourses.length}}<p role="alert">存在異常選課期間，須先核對，不可辦理離校。</p><ul>{{#each reviewCourses}}<li>{{this}}</li>{{/each}}</ul>{{/if}}
-  <p>未來正常課堂：{{futureCount}} 堂；授課中：{{ongoingCount}} 堂（保留）；已結束待點名：{{pendingCount}} 堂（保留）；課堂待核對：{{reviewCount}} 堂（保留）。</p>
-  <h3>帳務（原始金額，非離校結算）</h3>
+  <div class="stu-summary-grid"><div class="stu-summary-item"><span>未來正常課堂</span><strong>{{futureCount}} 堂</strong></div><div class="stu-summary-item"><span>授課中（保留）</span><strong>{{ongoingCount}} 堂</strong></div><div class="stu-summary-item"><span>已結束待點名</span><strong>{{pendingCount}} 堂</strong></div><div class="stu-summary-item"><span>課堂待核對</span><strong>{{reviewCount}} 堂</strong></div></div></section>
+  <section class="stu-confirm-section">  <h3>帳務（原始金額，非離校結算）</h3>
   <p>草稿 {{draftCount}} 筆，正式帳單 {{issuedCount}} 筆。{{#if financialReview}}帳務有待核對項目；{{/if}}未收款：{{#ifCond remaining null}}待核對{{else}}NT$ {{remaining}}{{/ifCond}}。欠費不會阻止離校。</p>
   {{#each bills}}<div class="mb-3"><strong>{{month}} · {{number}}</strong><p>{{#if issued}}正式帳單{{else}}草稿（離校後須重新核對）{{/if}} · NT$ {{total}}{{#if issued}}，已收 {{#ifCond paid null}}待核對{{else}}{{paid}}{{/ifCond}}，未收 {{#ifCond remaining null}}待核對{{else}}{{remaining}}{{/ifCond}}，已退 {{#ifCond refunded null}}待核對{{else}}{{refunded}}{{/ifCond}}{{/if}}</p></div>{{/each}}
-  <form class="ws-form" action="{{navHref @root "/admin/students/" student.id "/departure"}}" method="post">
+  </section><form class="ws-form stu-confirm-form" action="{{navHref @root "/admin/students/" student.id "/departure"}}" method="post">
     <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="confirmation" value="{{confirmation}}">
     <h3>補課與缺課補償</h3>
     <p>保留不會刪除既有安排；取消安排將回到待安排；合法結案不等於完成補課，須有明確原因。折抵不會自動撤銷。</p>
     {{#each compensation}}
-      <fieldset class="mb-3"><legend>{{courseName}} · 缺課 #{{attendId}}</legend><p>{{sourceTime}} · {{label}}</p>{{#if targetTime}}<p>補課場次：{{targetTime}}</p>{{/if}}
+      <fieldset class="stu-decision"><legend>{{courseName}} · 缺課 #{{attendId}}</legend><p>{{sourceTime}} · {{label}}</p>{{#if targetTime}}<p>補課場次：{{targetTime}}</p>{{/if}}
       {{#if needsDecision}}<label>處理方式<select class="form-control" name="decisions[{{attendId}}]" required><option value="" selected disabled>請選擇</option>{{#each choices}}<option value="{{value}}">{{label}}</option>{{/each}}</select></label>{{/if}}
       {{#if needsReason}}<label>取消安排或結案原因<input class="form-control" name="decisionReasons[{{attendId}}]" maxlength="255"></label>{{/if}}
       </fieldset>
     {{else}}<p>無缺課補償紀錄。</p>{{/each}}
-    <label>離校原因分類<select class="form-control" name="category" required><option value="" disabled {{#unless categoryValue}}selected{{/unless}}>請選擇</option>{{#each categories}}<option value="{{this}}" {{#ifCond ../categoryValue this}}selected{{/ifCond}}>{{this}}</option>{{/each}}</select></label>
+    <section class="stu-confirm-section"><h3>離校原因及確認</h3><label>離校原因分類<select class="form-control" name="category" required><option value="" disabled {{#unless categoryValue}}selected{{/unless}}>請選擇</option>{{#each categories}}<option value="{{this}}" {{#ifCond ../categoryValue this}}selected{{/ifCond}}>{{this}}</option>{{/each}}</select></label>
     <label>補充說明（其他必填）<input class="form-control" name="detail" maxlength="230" value="{{detailValue}}"></label>
     <label><input type="checkbox" name="confirmed" value="1" required> 已確認選課、點名、補課及帳務影響。</label>
-    <button class="ws-btn ws-danger" type="submit" {{#unless allowed}}disabled{{/unless}}>確認離校</button>
-    <a class="ws-btn" href="{{navHref @root "/admin/students/" student.id}}">取消</a>
+    </section><div class="stu-confirm-actions"><button class="ws-btn ws-danger" type="submit" {{#unless allowed}}disabled{{/unless}}>確認離校</button>
+    <a class="ws-btn" href="{{navHref @root "/admin/students/" student.id}}">取消</a></div>
   </form>
 </section></div>
 </div>

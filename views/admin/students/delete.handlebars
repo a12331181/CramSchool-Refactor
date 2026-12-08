@@ -2,9 +2,10 @@
 {{> workspace/page-heading}}
 <div class="ws-content"><section class="ws-sheet">
   <h2>{{student.name}}（{{student.studentNo}}）</h2>
+  <section class="stu-confirm-section"><h3>刪除資格檢查</h3><div class="stu-summary-grid">{{#each deletionChecks}}<div class="stu-summary-item"><span>{{label}}</span><strong>{{#if blocked}}不符合{{else}}未發現紀錄{{/if}}</strong></div>{{/each}}</div><p>提交時再次核對所有關聯及資料版本。</p></section>
   {{#if allowed}}
     <p>目前未發現業務歷史。刪除前系統會再次檢查。</p>
-    <form class="ws-form" action="{{navHref @root "/admin/students/" student.id "?_method=DELETE"}}" method="post" data-confirm="確定永久刪除此學生？">
+    <form class="ws-form stu-confirm-form" action="{{navHref @root "/admin/students/" student.id "?_method=DELETE"}}" method="post" data-confirm="確定永久刪除此學生？">
       <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
       <input type="hidden" name="version" value="{{student.version}}">
       <label>刪除原因<input class="form-control" name="reason" maxlength="255" required></label>
@@ -12,7 +13,7 @@
       <button class="ws-btn ws-danger" type="submit">確認刪除</button>
     </form>
   {{else}}
-    <p role="alert">無法刪除：已有以下業務紀錄。</p><ul>{{#each blockers}}<li>{{this}}</li>{{/each}}</ul>
+    <p class="stu-notice" role="alert">無法刪除：已有以下業務紀錄。</p><ul>{{#each blockers}}<li>{{this}}</li>{{/each}}</ul>
   {{/if}}
   <a class="ws-btn" href="{{navHref @root "/admin/students/" student.id}}">返回學生詳細頁</a>
 </section></div>

@@ -2,6 +2,9 @@ const { Op } = require('sequelize')
 const { Calendar, Course, Enrollment, Attend, MakeupLesson, SessionEnrollmentGrant } = require('../models')
 const { loadSessionGrantRows } = require('./sessionEnrollmentGrantRules')
 const { evaluateEnrollmentConflicts } = require('./studentEnrollmentConflictRules')
+const { isStandaloneMakeup } = require('../utils/sessionKind')
+const { validInstant } = require('./courseSessionEnrollmentRules')
+const { formatTaipeiDateTime } = require('../utils/date')
 async function inspectEnrollmentConflicts(studentId, courseId, now, transaction) {
   const periods = await Enrollment.findAll({ where:{StudentId:studentId},raw:true,transaction })
   const makeups = await MakeupLesson.findAll({attributes:['TargetCalendarId'],where:{state:'scheduled'},include:[{model:Attend,attributes:[],where:{StudentId:studentId},required:true}],raw:true,transaction})
@@ -20,6 +23,9 @@ async function inspectEnrollmentConflicts(studentId, courseId, now, transaction)
   const ordered = rows => rows.slice().sort((a,b)=>(a.id??a.TargetCalendarId??a.CalendarId)-(b.id??b.TargetCalendarId??b.CalendarId))
   result.evidence = [ordered(periods), ordered(makeups), ordered(grantLinks), ordered(grants),
     sessions.map(s=>[s.id,s.CourseId,s.TeacherId,s.ClassroomId,s.sessionKind,s.status,s.startAt,s.endAt,s.date,s.version]), result.review, result.conflicts, result.scheduledCount]
+  // Actual future regular sessions, not the recurring descriptive Course.time.
+  result.upcomingSessions = sessions.filter(s=>s.CourseId===courseId&&!isStandaloneMakeup(s)&&['scheduled','completed'].includes(s.status)&&validInstant(s.startAt)&&validInstant(s.endAt)&&s.startAt>=now&&s.endAt>s.startAt).sort((a,b)=>a.startAt-b.startAt||a.id-b.id).slice(0,10).map(s=>({id:s.id,start:formatTaipeiDateTime(s.startAt),end:formatTaipeiDateTime(s.endAt)}))
+  result.moreSessions = result.scheduledCount > result.upcomingSessions.length
   return result
 }
 module.exports = { inspectEnrollmentConflicts }

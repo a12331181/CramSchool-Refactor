@@ -3,7 +3,7 @@
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { Op } = require('sequelize')
 
-const { Enrollment, Student, Course, User, AuditLog, sequelize } = require('../models')
+const { Enrollment, Student, Course, Teacher, User, AuditLog, sequelize } = require('../models')
 
 const ENROLLMENT_STATUS = require('../constants/enrollmentStatus')
 const STUDENT_STATUS = require('../constants/studentStatus')
@@ -67,7 +67,8 @@ async function runAddEnrollment({ studentId, courseId, confirmation }, identity,
     const { evidence, ...summary } = impact
     const token = withdrawalToken(actor.id, ['enrollment-add', student.id, student.version, student.status,
       course.id, course.name, course.courseNo, course.type, course.price, course.isActive, course.TeacherId, course.time, rows, evidence])
-    const preview = {student, course, ...summary, token, allowed: !impact.review.length && !impact.conflicts.length}
+    const teacher = Number.isSafeInteger(course.TeacherId) ? await Teacher.findByPk(course.TeacherId,{attributes:['name'],raw:true,transaction}) : null
+    const preview = {student, course:{...course,teacherName:teacher?.name||'待核對'}, ...summary, token, allowed: !impact.review.length && !impact.conflicts.length}
     if (!write) return {ok:true, preview}
     if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...summary }
     if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...summary }
@@ -148,7 +149,9 @@ async function getEnrollmentPage(studentId) {
         { id: { [Op.in]: [...new Set(rows.map(row => row.CourseId))] } }
       ]
     },
-    attributes: ['id', 'courseNo', 'name', 'isActive', 'type', 'price'],
+    attributes: ['id', 'courseNo', 'name', 'isActive', 'type', 'price', 'TeacherId', 'time'],
+    include: [{model:Teacher,attributes:['name'],required:false}],
+    nest: true,
     order: [['id', 'ASC']],
     raw: true
   })
@@ -158,6 +161,7 @@ async function getEnrollmentPage(studentId) {
     history: rows.filter(row => row.status === ENROLLMENT_STATUS.ENDED).map(row => ({ ...row, courseName: courses.find(c => c.id === row.CourseId)?.name || `課程 #${row.CourseId}`, effectiveStart: formatTaipeiDateTime(row.startsAt) || row.startsOn || "待核對", effectiveEnd: formatTaipeiDateTime(row.endsAt) || row.endsOn || "待核對" })),
     courses: courses.filter(course => course.isActive || memberships.has(course.id) || reviewIds.has(course.id)).map(course => ({
       ...course,
+      teacherName:course.Teacher?.name||'待核對',
       requiresReview: reviewIds.has(course.id),
       isEnrolled: memberships.has(course.id),
       enrollmentId: memberships.get(course.id)?.id ?? null,

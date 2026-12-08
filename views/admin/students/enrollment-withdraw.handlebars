@@ -2,30 +2,29 @@
 {{> workspace/page-heading}}
 <div class="ws-content"><section class="ws-sheet">
 <h2>確認退選：{{student.name}}（{{student.studentNo}}）</h2>
-<p>{{referenceLabel course.courseNo course.name}} · {{course.type}}</p>
+<p class="stu-confirm-context">{{referenceLabel course.courseNo course.name}} · {{course.type}}</p>
 <p>生效：立即（以系統交易內確認時間為準）｜選課開始：{{effectiveStart}}｜預覽：{{previewTime}}</p>
 {{#if formError}}<p role="alert">{{formError}}</p>{{/if}}
-<h3>正式課堂及點名影響</h3>
-<ul><li>已開始的合法課堂：{{sessions.past.length}} 堂，保留。</li><li>未來正常課堂：{{sessions.future.length}} 堂，不再取得正常修課資格。</li><li>授課中：{{sessions.ongoing.length}} 堂（包含在已開始課堂中）。</li><li>已結束待點名：{{sessions.pending.length}} 堂，保留待辦。</li><li>時間、資格或點名資料待核對：{{sessions.review.length}} 堂，不推測歷史。</li></ul>
+<section class="stu-confirm-section"><h3>正式課堂及點名影響</h3>
+<div class="stu-summary-grid"><div class="stu-summary-item"><span>已開始（保留）</span><strong>{{sessions.past.length}} 堂</strong></div><div class="stu-summary-item"><span>未來正常課堂</span><strong>{{sessions.future.length}} 堂</strong></div><div class="stu-summary-item"><span>授課中（已開始子集）</span><strong>{{sessions.ongoing.length}} 堂</strong></div><div class="stu-summary-item"><span>已結束待點名</span><strong>{{sessions.pending.length}} 堂</strong></div><div class="stu-summary-item"><span>待核對</span><strong>{{sessions.review.length}} 堂</strong></div></div>
 <details><summary>課堂明細</summary>
 <h4>未來課堂</h4>{{#each sessions.future}}<p>#{{id}} {{time}}</p>{{else}}<p>無</p>{{/each}}
 <h4>待點名</h4>{{#each sessions.pending}}<p>#{{id}} {{time}}</p>{{else}}<p>無</p>{{/each}}
 <h4>資料待核對</h4>{{#each sessions.review}}<p>#{{id}} {{time}}</p>{{else}}<p>無</p>{{/each}}
-</details>
-<h3>該課程歷史缺課補償</h3>
+</details></section>
+<section class="stu-confirm-section"><h3>該課程歷史缺課補償</h3>
 {{#each compensation}}<p>{{source}} · {{label}}{{#if target}}（補課時間 {{target}}）{{/if}}</p>{{else}}<p>沒有相關補償紀錄。</p>{{/each}}
 <p>退選不取消原有合法補課或折抵，不自動結案。</p>
-<h3>相關學費帳單</h3>
+</section><section class="stu-confirm-section"><h3>相關學費帳單</h3>
 {{#if monthly}}<p>固定月費不因中途退選自動按堂數比例調整，必要時依合法帳務流程處理。</p>{{else}}<p>未正式出帳費用依合法課堂來源及既有計價規則核對。</p>{{/if}}
 <p>以下為包含本課程的整張帳單金額，不是退選差額。正式帳單及收退款紀錄不會因退選而覆寫。</p>
 {{#each bills}}<section class="ws-sheet"><p>{{month}} · {{number}} · {{state}}</p><p>帳單總額 NT${{totalAmount}}</p>{{#if issued}}{{#if financialReview}}<p role="alert">財務資料待核對。</p>{{else}}<p>已收 NT${{paid}} · 剩餘應收 NT${{remaining}} · 已退款 NT${{refunded}}</p>{{/if}}{{/if}}</section>{{else}}<p>未找到相關有效帳單。合法未出帳費用仍可在帳務管理核對。</p>{{/each}}
-{{#if lastCourse}}<p>這是最後一筆有效選課；退選後仍維持在學，另行確認是否離校。</p>{{/if}}
-<form class="ws-form" method="post" action="{{navHref @root "/admin/students/" student.id "/courses/" course.id "/enrolls?_method=DELETE"}}">
+</section>{{#if lastCourse}}<p class="stu-notice">這是最後一筆有效選課；退選後仍維持在學，另行確認是否離校。</p>{{/if}}
+<form class="ws-form stu-confirm-form" method="post" action="{{navHref @root "/admin/students/" student.id "/courses/" course.id "/enrolls?_method=DELETE"}}">
 <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="enrollmentId" value="{{enrollmentId}}"><input type="hidden" name="confirmation" value="{{token}}">
 <label>退選原因（必填）<input class="form-control" name="reason" value="{{reasonValue}}" maxlength="255" required></label>
 <label><input type="checkbox" name="confirmed" value="1" required> 已核對上述退選影響。</label>
-<button class="ws-btn ws-danger" type="submit">確認退選</button>
+<div class="stu-confirm-actions"><button class="ws-btn ws-danger" type="submit">確認退選</button><a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">返回選課</a></div>
 </form>
-<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/enrolls"}}">返回選課</a>
 </section></div>
 </div>

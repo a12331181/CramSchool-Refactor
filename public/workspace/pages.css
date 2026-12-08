@@ -537,3 +537,13 @@
 .stu-balance{display:block;font-size:1.35rem;margin:.25rem 0;overflow-wrap:anywhere}
 .stu-audit-table details{max-width:32rem;overflow-wrap:anywhere}
 @media screen and (max-width:700px){.stu-profile-columns{grid-template-columns:minmax(0,1fr)}.stu-task-links{display:grid;gap:0}.stu-record-card .ws-tools>*{flex:1 1 8rem}.stu-audit-table details{max-width:100%}}
+
+/* Shared student lifecycle confirmation sections, not nested card stacks. */
+.stu-confirm-context{padding:.9rem;border:1px solid var(--line);border-radius:9px;background:var(--canvas);overflow-wrap:anywhere;margin:.7rem 0}
+.stu-confirm-section{min-width:0;padding:1rem 0;border-top:1px solid var(--line);margin-top:.8rem}
+.stu-confirm-section h3{font-size:1.05rem;margin:0 0 .6rem}
+.stu-scope .stu-confirm-form{max-width:none;box-shadow:none;margin-top:1rem;min-width:0}
+.stu-confirm-actions{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin:1rem 0 0}
+.stu-decision{margin:.8rem 0;background:var(--canvas)}
+.stu-decision legend{font-size:1rem;font-weight:650}
+@media screen and (max-width:700px){.stu-confirm-actions>*{flex:1 1 8rem;min-width:0}.stu-confirm-actions form button{width:100%}.stu-scope .stu-confirm-form{padding:.75rem}.stu-confirm-section .ws-sheet{margin:.5rem 0}}

@@ -316,7 +316,9 @@ const adminStudentController = {
     if (!Number.isSafeInteger(id) || id < 1) return sendPageError(res, 400)
     const preview = await studentService.getStudentDeletionPreview(id)
     if (!preview) return sendPageError(res, 404)
-    return res.render('admin/students/delete', { ...preview, blockers: preview.reasons.map(reason => responses.deleteStudentErrors[reason] || responses.deleteStudentUnavailableStudentProfile) })
+    const groups=[['學籍歷史',['HAS_LIFECYCLE_HISTORY']],['選課及單堂資格',['HAS_ENROLLMENTS','HAS_SESSION_GRANTS']],['點名及補課',['HAS_ATTENDANCE','HAS_MAKEUP_ATTEMPTS']],['學費及收款',['HAS_TUITION_BILLS','HAS_TUITION','HAS_COURSE_CLAIMS','HAS_PAYMENT_GROUPS']]]
+    const deletionChecks=groups.map(([label,codes])=>({label,blocked:codes.some(code=>preview.reasons.includes(code))}))
+    return res.render('admin/students/delete', { ...preview, deletionChecks, blockers: preview.reasons.map(reason => responses.deleteStudentErrors[reason] || responses.deleteStudentUnavailableStudentProfile) })
   },
 
   deleteStudent: async (req, res) => {

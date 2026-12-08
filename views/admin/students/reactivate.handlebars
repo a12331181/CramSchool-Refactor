@@ -2,15 +2,15 @@
 {{> workspace/page-heading}}
 <div class="ws-content"><section class="ws-sheet">
   <h2>{{student.name}}（{{student.studentNo}}）</h2>
-  <p>離校 → 在學。沿用原學號，保留所有歷史資料，不自動恢復選課或出帳。</p>
+  <div class="stu-confirm-context"><dl class="stu-facts"><dt>原學籍</dt><dd>離校</dd><dt>新學籍</dt><dd>在學</dd><dt>學號（不變）</dt><dd>{{student.studentNo}}</dd></dl><p>保留所有歷史資料，不自動恢復選課或出帳。</p></div>
   {{#if formError}}<p role="alert" class="text-danger">{{formError}}</p>{{/if}}
-  <form class="ws-form" action="{{navHref @root "/admin/students/" student.id "/reactivate"}}" method="post">
+  <form class="ws-form stu-confirm-form" action="{{navHref @root "/admin/students/" student.id "/reactivate"}}" method="post">
     <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
     <input type="hidden" name="version" value="{{student.version}}">
     <label>重新入校原因<input class="form-control" name="reason" maxlength="255" value="{{reason}}" required></label>
     <label><input type="checkbox" name="confirm" value="1" required> 確認重新入校，不自動恢復原課程</label>
-    <button class="ws-btn" type="submit">確認重新入校</button>
-    <a class="ws-btn" href="{{navHref @root "/admin/students/" student.id}}">取消</a>
+    <div class="stu-confirm-actions"><button class="ws-btn ws-primary" type="submit">確認重新入校</button>
+    <a class="ws-btn" href="{{navHref @root "/admin/students/" student.id}}">取消</a></div>
   </form>
 </section></div>
 </div>

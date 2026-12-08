@@ -195,3 +195,11 @@ test('admin grant requires real enrollment, atomic audit and no issued bill or u
   assert.deepEqual(calls.slice(-3),['lock','grant','audit']);assert.equal(existing.EnrollmentId,1);assert.equal(enrollment.startsAt.getTime(),at(date+'T16:15').getTime())
   assert.equal((await service.grantSessionEligibility(params)).code,'GRANT_EXISTS')
 })
+
+test('enrollment directory presents teacher and configured time without guessing actual sessions',async()=>{
+ const service=load('enrollmentService',{
+  Student:{findByPk:async()=>({id:1,status:1,name:'測試'})},Enrollment:{findAll:async()=>[]},Teacher:{},
+  Course:{findAll:async q=>{assert.ok(q.attributes.includes('time'));assert.ok(q.attributes.includes('TeacherId'));assert.equal(q.include[0].required,false);return [{id:3,isActive:true,name:'數學',time:'週一 16:00',Teacher:{name:'老師甲'}},{id:4,isActive:true,name:'珠心算'}]}}
+ },{'./studentEnrollmentConflictService':{},'./enrollmentWithdrawalService':{}})
+ const result=await service.getEnrollmentPage(1);assert.equal(result.courses[0].teacherName,'老師甲');assert.equal(result.courses[0].time,'週一 16:00');assert.equal(result.courses[1].teacherName,'待核對')
+})
