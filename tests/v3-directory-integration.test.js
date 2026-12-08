@@ -100,3 +100,23 @@ test('photo retry stale edit never returns a fresh version or new confirmation; 
  const res={...response(),locals:{},json(data){this.data=data;return this}}
  await c.updateStudent(req,res);assert.equal(res.code,409);assert.equal(res.data.staleProfile,true);assert.equal(res.data.latestUrl,'/admin/students/7/edit');assert.equal(res.data.duplicateConfirmation,null);assert.doesNotMatch(JSON.stringify(res.data),/PRIVATE_CURRENT|"version"/);assert.deepEqual(calls,['/upload/new.png','/private/temp'])
 })
+
+test('teacher note recovery preserves draft only after current owner scope is rechecked and never upgrades a stale version',async()=>{
+ let reason='INVALID_PROFILE',owner=true,currentVersion=4;const scope={admin:false,teacherId:7};let detailReads=0
+ const c=load('studentController',{'../services/studentService':{updateTeachingNote:async()=>({updated:false,reason}),getStudentDetails:async()=>{detailReads++;return owner?{ownerProfile:true,student:{id:7,version:currentVersion,teachingNote:'current'}}:null}},'../policies/resourceScope':{resourceScope:async()=>scope}})
+ const req={user:teacher,params:{studentId:'7'},query:{page:'2'},body:{version:'4',teachingNote:'字'.repeat(2001)}}
+ const r=()=>({...response(),sendStatus(code){this.code=code;return this}})
+ let x=r();await c.updateTeachingNote(req,x);assert.equal(x.code,400);assert.equal(x.view,'students/detail');assert.equal(x.data.noteError,true);assert.equal(x.data.staleNote,false);assert.equal(x.data.noteDraft,req.body.teachingNote)
+ currentVersion=5;x=r();await c.updateTeachingNote(req,x);assert.equal(x.code,409);assert.equal(x.data.staleNote,true);assert.equal(x.data.noteError,false)
+ reason='INVALID_VERSION';x=r();await c.updateTeachingNote(req,x);assert.equal(x.code,409);assert.equal(x.data.staleNote,true)
+ owner=false;x=r();await c.updateTeachingNote(req,x);assert.equal(x.code,404);assert.equal(x.data,undefined);assert.equal(detailReads,4)
+ reason='FORBIDDEN';x=r();await c.updateTeachingNote(req,x);assert.equal(x.code,404);assert.equal(detailReads,4)
+})
+
+test('teacher history page carries current roster permission independently from historical attendance',async()=>{
+ const scope={admin:false,teacherId:7};let canReadRoster=false
+ const c=load('studentController',{'../services/studentService':{getStudentAttendanceHistory:async q=>{assert.equal(q.scope,scope);return {student:{id:7},course:{id:8},attends:[],canReadProfile:false,canReadRoster}}},'../policies/resourceScope':{resourceScope:async()=>scope}})
+ const req={user:teacher,params:{studentId:'7',courseId:'8'}}
+ let x=response();await c.getStudentAttendanceHistoryPage(req,x);assert.equal(x.data.canReadRoster,false);assert.equal(x.data.canReadProfile,false)
+ canReadRoster=true;x=response();await c.getStudentAttendanceHistoryPage(req,x);assert.equal(x.data.canReadRoster,true)
+})

@@ -133,3 +133,13 @@ test('workspace calendar scan keeps complete Attend rows, bounded query batches 
  assert.deepEqual(reads,[Infinity,106,6]);assert.equal(page.count,205);assert.equal(page.pendingCount,204);assert.equal(page.rows.length,20);assert.ok(page.rows.some(r=>r.calendarId===101&&r.status==='review'));assert.equal(page.attendanceSummary.find(r=>r.label==='待核對').count,1)
  const filtered=await service.getAdminWorkspaceAttendancePage({...args,month:'2025-01'});assert.equal(filtered.count,0);assert.equal(filtered.pendingCount,204)
 })
+
+test('historical attendance does not imply current roster access; active course and role must both allow it',async()=>{
+ let isActive=true
+ const historical={...original,TeacherId:7,Attends:[{id:11,EnrollmentId:9,status:'excused',reason:'請假'}]}
+ const service=loadStudent({Course:{findOne:async q=>{assert.ok(q.attributes.includes('isActive'));return {id:1,name:'A',isActive}}},Student:{findOne:async()=>({id:21,name:'學生'})},Calendar:{findAll:async()=>[{id:8,get:()=>historical}]},Enrollment:{findAll:async()=>[period]},SessionEnrollmentGrant:{findAll:async()=>[]}})
+ const base={admin:false,teacherId:7,pairs:[],leftMakeupPairs:[],ownedCourseIds:[],substituteCourseIds:[]}
+ for(const [active,scope,allowed] of [[true,base,false],[true,{...base,ownedCourseIds:[1]},true],[true,{...base,substituteCourseIds:[1]},true],[false,{...base,ownedCourseIds:[1]},false],[false,{...base,admin:true},false]]){
+  isActive=active;const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope});assert.equal(result.canReadRoster,allowed);assert.equal(result.attends.length,1)
+ }
+})

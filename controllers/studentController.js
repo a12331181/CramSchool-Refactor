@@ -31,14 +31,16 @@ const studentController = {
     const studentId = readPositiveId(req.params.studentId)
     const body = req.body ?? {}
     if (!Number.isSafeInteger(studentId) || Object.keys(body).some(key => !['_csrf','teachingNote','version'].includes(key)) || typeof body.teachingNote !== 'string') return sendPageError(res, 400)
-    const result = await studentService.updateTeachingNote(studentId, { teachingNote: body.teachingNote, version: readStudentVersion(body.version) }, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
+    const version = readStudentVersion(body.version)
+    const result = await studentService.updateTeachingNote(studentId, { teachingNote: body.teachingNote, version }, { actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
     if (!result.updated) {
       if (result.reason === 'FORBIDDEN') return sendPageError(res, 404)
-      if (result.reason === 'STALE_VERSION') {
+      if (['STALE_VERSION','INVALID_VERSION','INVALID_PROFILE'].includes(result.reason)) {
         const scope=await resourceScope(req.user)
         const current=await studentService.getStudentDetails(studentId,scope)
         if(!current?.ownerProfile)return sendPageError(res,404)
-        return res.status(409).render('students/detail',{...current,restrictedProfile:!scope.admin,staleNote:true,noteDraft:body.teachingNote,directoryQuery:studentDirectoryQuery(req.query)})
+        const staleNote=result.reason!=='INVALID_PROFILE'||current.student.version!==version
+        return res.status(staleNote?409:400).render('students/detail',{...current,restrictedProfile:!scope.admin,staleNote,noteError:!staleNote,noteDraft:body.teachingNote,directoryQuery:studentDirectoryQuery(req.query)})
       }
       return sendPageError(res, 400, '教學備註或資料版本不正確。')
     }
@@ -59,6 +61,7 @@ const studentController = {
     return res.render('students/attendance', {
       student: result.student,
       canReadProfile: result.canReadProfile,
+      canReadRoster: result.canReadRoster,
       course: result.course,
       attends: result.attends.map(({ calendarId, startAt, legacyDate, content, status, reason, isCancelled, isOverdue }) => ({
         calendarId,

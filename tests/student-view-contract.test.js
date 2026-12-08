@@ -25,3 +25,10 @@ test('makeup tab consumes its own paginated groups rather than the old flat tabl
   assert.match(source,/\{\{original\}\}/)
   assert.doesNotMatch(source,/class="table-responsive"|name="attendMonth"/)
 })
+
+test('historical attendance shows roster link only when the server confirms current roster access',()=>{
+ const source=read('views/students/attendance.handlebars')
+ assert.match(source,/\{\{#if canReadRoster\}\}[^\n]*enrolledstudents[^\n]*\{\{\/if\}\}/)
+ assert.match(source,/回本人課堂紀錄/)
+ assert.match(read('views/students/detail.handlebars'),/\{\{#if noteError\}\}\{\{noteDraft\}\}\{\{else\}\}\{\{student.teachingNote\}\}\{\{\/if\}\}/)
+})

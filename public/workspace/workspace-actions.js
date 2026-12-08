@@ -78,6 +78,7 @@ function validateStudentNote(field) {
 document.addEventListener('input',event=>{
   if(event.target.matches?.('textarea[data-student-note-limit]'))validateStudentNote(event.target)
 })
+for(const field of document.querySelectorAll('textarea[data-student-note-limit]'))validateStudentNote(field)
 
 // Temporary local preview only. Server validation remains authoritative.
 for (const panel of document.querySelectorAll('[data-student-photo]')) {

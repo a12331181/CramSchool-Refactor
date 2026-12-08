@@ -355,7 +355,7 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
   const owner = studentAccess(scope, studentId, courseId) === 'owner'
   const [course, student] = await Promise.all([
     Course.findOne({
-      attributes: ['id', 'courseNo', 'name'],
+      attributes: ['id', 'courseNo', 'name', 'isActive'],
       where: { id: courseId },
       raw: true
     }),
@@ -399,7 +399,9 @@ async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
   const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId})
   const attends = collectAttendanceRows(calendars, enrollments, grants, { scope, owner, now: Date.now() })
   if (!scope.admin && !owner && !attends.length) return null
-  return { student, course, attends, canReadProfile: require('../policies/resourceScope').canReadStudent(scope,studentId) }
+  const policy = require('../policies/resourceScope')
+  const canReadRoster = (course.isActive === true || course.isActive === 1) && policy.canReadCourseRoster(scope, courseId)
+  return { student, course, attends, canReadRoster, canReadProfile: policy.canReadStudent(scope,studentId) }
 }
 
 // Use one projection for teacher history and the administrator's batched workspace.

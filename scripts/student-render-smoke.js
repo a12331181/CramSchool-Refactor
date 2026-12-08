@@ -49,7 +49,10 @@ const cases=[
  ['15','students/index',{...teacherCtx,manageStudents:false,workspaceTitle:'學生名單',students:[teacherStudent],directoryPath:'/cramschool/students'},['本人授課及歷史紀錄','/cramschool/students/8'],['SCHOOL_SENTINEL','0900000000','新增學生']],
  ['16','students/detail',teacherCtx,['教學備註','指定補課點名','/cramschool/attend/courses/7/calendar/4/students'],['name="teachingNote"','ADMIN_NOTE_SENTINEL','SCHOOL_SENTINEL','0900000000','ADDRESS_SENTINEL']],
  ['16-owner','students/detail',{...teacherCtx,ownerProfile:true,student:{...teacherStudent,version:4,school:student.school,tel:student.tel}},['name="teachingNote"','SCHOOL_SENTINEL','0900000000'],['ADMIN_NOTE_SENTINEL','ADDRESS_SENTINEL']],
- ['16-history','students/attendance',{...teacherCtx,attends:[{calendarId:4,startAtText:'2026-12-07 16:00',content:'HISTORY_SENTINEL',statusText:'出席'}]},['HISTORY_SENTINEL','出席狀況'],['ADMIN_NOTE_SENTINEL']],
+ ['16-note-error','students/detail',{...teacherCtx,ownerProfile:true,student:{...teacherStudent,version:4},noteError:true,noteDraft:'NOTE_DRAFT_SENTINEL'},['NOTE_DRAFT_SENTINEL','teacher-note-error','name="teachingNote"'],['ADMIN_NOTE_SENTINEL']],
+ ['16-note-stale','students/detail',{...teacherCtx,ownerProfile:true,student:{...teacherStudent,version:4},staleNote:true,noteDraft:'NOTE_STALE_SENTINEL'},['NOTE_STALE_SENTINEL','另開最新資料'],['name="teachingNote"','ADMIN_NOTE_SENTINEL']],
+ ['16-history','students/attendance',{...teacherCtx,canReadProfile:false,canReadRoster:false,attends:[{calendarId:4,startAtText:'2026-12-07 16:00',content:'HISTORY_SENTINEL',statusText:'出席'}]},['HISTORY_SENTINEL','出席狀況','回本人課堂紀錄'],['ADMIN_NOTE_SENTINEL','回課程學生名單','回學生資料']],
+ ['16-history-roster','students/attendance',{...teacherCtx,canReadProfile:true,canReadRoster:true,attends:[{calendarId:4,startAtText:'2026-12-07 16:00',content:'HISTORY_SENTINEL',statusText:'出席'}]},['HISTORY_SENTINEL','回課程學生名單','回學生資料'],['ADMIN_NOTE_SENTINEL']],
  ['17','school/schedule/index',calendar,['class="stu-mobile-date"','studentId=8','viewScope=classes','ws-schedule-print-list',long]],
  ['17-day','school/schedule/index',{...calendar,mode:'day',monthView:false},['stu-mobile-schedule','ws-schedule-print-list',long]]
 ]
