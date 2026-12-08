@@ -421,3 +421,45 @@
 @media(max-width:700px){.stu-metrics{gap:.35rem}.stu-metric{padding:.65rem}.stu-metric strong{font-size:1rem}.stu-form-grid{grid-template-columns:1fr}}
 .stu-identity{display:flex;gap:1rem;align-items:center;flex-wrap:wrap}.stu-identity img{width:72px;height:72px;object-fit:cover;border-radius:12px}.stu-identity>div:nth-child(2){flex:1;min-width:0;overflow-wrap:anywhere}.stu-identity h2,.stu-identity p{margin:.15rem 0}.stu-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.4rem;margin:1rem 0}.stu-tabs a{padding:.7rem .3rem;border:1px solid var(--line);border-radius:.4rem;text-align:center;color:var(--ink);text-decoration:none;min-width:0}.stu-tabs a[aria-current=page]{background:var(--soft);border-color:var(--accent);font-weight:650}.stu-records article{padding:.85rem 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.stu-records h3{font-size:1rem}.stu-records p{margin:.25rem 0}.stu-note{white-space:pre-wrap;overflow-wrap:anywhere}.stu-workspace .stu-metrics{margin-top:1rem}.stu-metric strong{overflow-wrap:anywhere}
 @media(max-width:700px){.stu-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}.stu-identity>.ws-tools{width:100%}}
+
+/* Student workspace: scoped responsive primitives. Never conceal whole-page
+   overflow with overflow-x:hidden; long values must remain readable. */
+.stu-scope, .stu-scope :is(.ws-content,.ws-sheet,.ws-panel,.ws-form,.ws-filters,.ws-tools,.ws-profile,.stu-identity,.stu-metrics,.stu-tabs,fieldset) {
+  min-inline-size: 0; max-inline-size: 100%;
+}
+.stu-scope :is(h1,h2,h3,h4,p,li,summary,legend,label,dd,dt,th,td,a,button) { overflow-wrap: anywhere; }
+.stu-scope fieldset { margin-inline: 0; padding: .85rem; border: 1px solid var(--line); border-radius: 9px; }
+.stu-scope fieldset legend { float: none; inline-size: auto; max-inline-size: 100%; margin: 0 0 .4rem; padding: 0 .25rem; white-space: normal; }
+.stu-scope .ws-form > label, .stu-scope fieldset > label { display: block; margin-block: .55rem; }
+.stu-scope :is(.ws-form,fieldset) > label > :is(select,input:not([type=checkbox]):not([type=radio]),textarea) { display: block; width: 100%; min-inline-size: 0; max-inline-size: 100%; margin-top: .3rem; }
+.stu-scope :is(input:not([type=checkbox]):not([type=radio]),select,textarea) { min-inline-size: 0; max-inline-size: 100%; }
+.stu-scope select { text-overflow: ellipsis; }
+.stu-scope .ws-btn, .stu-scope .ws-control { white-space: normal; max-inline-size: 100%; text-align: center; }
+.stu-scope :is(.ws-student-dot,.ws-tile-icon,.ws-icon) { flex-shrink: 0; }
+.stu-scope .ws-directory :is(td,th), .stu-scope .ws-facts-table :is(td,th) { min-inline-size: 0; overflow-wrap: anywhere; }
+.stu-scope .ws-directory .ws-name a { max-inline-size: 100%; }
+.stu-scope .stu-metric { border-width: 1px; }
+.stu-scope .stu-metric[aria-current=page] { border-width: 1px; box-shadow: inset 0 0 0 1px var(--accent); }
+.stu-scope .stu-metric:focus-visible, .stu-scope .stu-tabs a:focus-visible, .stu-scope .ws-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.stu-scope .stu-notice { padding: .8rem 1rem; border: 1px solid var(--line); border-inline-start: 3px solid var(--accent); border-radius: 8px; background: var(--soft); }
+.stu-scope .stu-notice[role=alert] { color: #893a33; border-color: #e2c5bf; background: #faeeeb; }
+.stu-scope .stu-field { min-inline-size: 0; display: grid; gap: .35rem; align-content: start; }
+.stu-scope .stu-field label { margin: 0; }
+.stu-scope .stu-field-error { color: #893a33; font-size: .875rem; }
+.stu-scope .stu-form-grid { gap: .9rem 1.1rem; }
+@media screen and (max-width: 700px) {
+  .stu-scope :is(.ws-btn,.ws-control,.stu-tabs a,.ws-filters button,.ws-pager .page-link) { min-block-size: 44px; }
+  .stu-scope .stu-tabs a { display:flex; align-items:center; justify-content:center; }
+  .stu-scope :is(.ws-form,.ws-sheet) { padding: .9rem; }
+  .stu-scope .ws-filters :is(input[type=search],select) { min-block-size: 44px; max-width: 100%; }
+  .stu-scope .ws-form :is(input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select) { min-block-size: 44px; }
+  .stu-scope .ws-form label:has(>input[type=checkbox]) { min-block-size: 44px; display: flex; gap: .5rem; align-items: center; }
+  .stu-scope .ws-form label:has(>input[type=checkbox]) input { flex-shrink: 0; }
+  .stu-scope .ws-heading .ws-tools { width: 100%; }
+  .stu-scope .ws-heading .ws-tools > * { flex: 1 1 8rem; }
+  .stu-scope .stu-metrics { grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .stu-scope .stu-metric { padding: .55rem; }
+  .stu-scope .stu-metric span { font-size: .8rem; }
+  .stu-scope .stu-metric strong { font-size: clamp(.9rem,3.5vw,1.1rem); }
+  .stu-scope .ws-directory tbody :is(td,th) { white-space: normal; }
+}

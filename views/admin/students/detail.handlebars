@@ -1,3 +1,4 @@
+<div class="stu-scope">
 {{#> workspace/page-heading}}
 {{> workspace/action-link href=(navHref @root "/cramschool/timetable?studentId=" student.id) label="學生課表" icon="calendar"}}
 {{> workspace/action-link href=(navHref @root "/admin/students/" student.id "/edit") label="編輯學生資料" icon="edit" primary=true}}
@@ -19,4 +20,5 @@
 {{#if billingTab}}<section class="ws-sheet"><h2>學費帳務</h2><p>正式帳單未收學費：{{balanceText}}；草稿不計入正式應收。</p><a class="ws-btn" href="/cramschool/tuition/students/{{student.id}}/history">完整帳務歷史</a>{{#if billingUnavailable}}<p role="alert">帳務資料無法核對。</p>{{/if}}<div class="table-responsive"><table class="ws-mobile-cards table"><thead><tr><th>月份／單號</th><th>狀態</th><th>金額</th><th>已收</th><th>未收</th><th>退款</th><th>操作</th></tr></thead><tbody>{{#each rows}}<tr><th scope="row" class="ws-cell-title">{{month}}<p>{{number}}</p></th><td data-label="狀態">{{status}}</td><td data-label="金額">{{total}}</td><td data-label="已收">{{paid}}</td><td data-label="未收">{{remaining}}</td><td data-label="退款">{{refund}}</td><td class="ws-cell-actions"><a href="/cramschool/tuition/bills/{{id}}">查看原始單據</a></td></tr>{{else}}<tr><td colspan="7">目前沒有帳單。</td></tr>{{/each}}</tbody></table></div></section>{{/if}}
 {{#if auditTab}}<section class="ws-sheet"><h2>學生異動紀錄</h2><div class="table-responsive"><table class="ws-mobile-cards table"><thead><tr><th>異動</th><th>時間</th><th>操作人</th><th>原因</th><th>明細</th></tr></thead><tbody>{{#each rows}}<tr><th scope="row" class="ws-cell-title">{{action}}</th><td data-label="時間">{{time}}</td><td data-label="操作人">{{actor}}</td><td data-label="原因">{{#if reason}}{{reason}}{{else}}—{{/if}}</td><td class="ws-cell-actions"><details><summary>查看異動明細</summary>{{#each changes}}<p>{{label}}：{{before}} → {{after}}</p>{{else}}<p>無可顯示的欄位差異。</p>{{/each}}</details></td></tr>{{else}}<tr><td colspan="5">目前沒有學生異動紀錄。</td></tr>{{/each}}</tbody></table></div></section>{{/if}}
 {{#if prevUrl}}{{> pagination ariaLabel="學生明細分頁"}}{{else if nextUrl}}{{> pagination ariaLabel="學生明細分頁"}}{{/if}}
+</div>
 </div>

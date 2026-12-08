@@ -1,3 +1,4 @@
+<div class="stu-scope">
 <div class="ws-heading">
   <h1>{{workspaceTitle}}</h1>
   {{#if manageStudents}}<div class="ws-tools">{{> workspace/action-link href=(navHref @root "/admin/students/create") label="新增學生" icon="plus" primary=true}}{{> workspace/action-link href=(navHref @root "/admin/students/promotion") label="批次升年級" icon="users"}}</div>{{/if}}
@@ -57,3 +58,4 @@
   {{#if prevUrl}}<div class="ws-pager">{{> pagination ariaLabel="學生列表分頁"}}</div>
   {{else if nextUrl}}<div class="ws-pager">{{> pagination ariaLabel="學生列表分頁"}}</div>{{/if}}
 </section>
+</div>

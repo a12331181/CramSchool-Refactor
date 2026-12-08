@@ -1,3 +1,4 @@
+<div class="stu-scope">
 {{#> workspace/page-heading}}
   <a class="ws-btn" href="/cramschool/timetable?studentId={{student.id}}">{{> workspace/icon name="calendar"}}學生課表</a>
 <a class="ws-btn" href="{{navBack @root "/cramschool/students"}}#student-{{student.id}}">學生名單</a>
@@ -22,4 +23,5 @@
 {{#if makeupSessions.length}}<section class="ws-sheet"><h2>{{#if retainedMakeup}}指定保留補課{{else}}指定補課場次{{/if}}</h2><p>僅開放本人目前授權場次，並非恢復正式修課或完整學生權限。</p><ul>{{#each makeupSessions}}<li><a href="/cramschool/attend/courses/{{courseId}}/calendar/{{calendarId}}/students">{{start}} 補課點名</a></li>{{/each}}</ul></section>{{/if}}
 </div>
 
+</div>
 </div>

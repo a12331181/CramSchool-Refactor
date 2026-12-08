@@ -1,3 +1,4 @@
+<div class="stu-scope">
 {{> workspace/page-heading}}
 
 <div class="ws-content">
@@ -40,4 +41,5 @@
 {{#if user.isAdmin}}<a href="{{navHref @root "/admin/students/" student.id}}">回學生資料</a>{{else}}{{#if canReadProfile}}<a href="{{navHref @root "/cramschool/students/" student.id}}">回學生資料</a>{{else}}<a href="/cramschool/attend/courses/{{course.id}}/sessions">回本人課堂紀錄</a>{{/if}}{{/if}}
 <span aria-hidden="true">｜</span>
 <a href="{{navHref @root "/cramschool/courses/" course.id "/enrolledstudents"}}">回課程學生名單</a>
+</div>
 </div>
