@@ -15,6 +15,11 @@ async function inspectEnrollmentConflicts(studentId, courseId, now, transaction)
   // A scheduled makeup with no target is not a trustworthy timetable. Past targets
   // may be absent from the future query; inspect only missing links before blocking.
   if(makeups.some(row=>!row.TargetCalendarId))result.review.push('補課缺少場次')
+  // Bind the actual relevant schedule, not merely its count or conflict status.
+  // Sort by stable IDs so database row ordering alone does not invalidate a preview.
+  const ordered = rows => rows.slice().sort((a,b)=>(a.id??a.TargetCalendarId??a.CalendarId)-(b.id??b.TargetCalendarId??b.CalendarId))
+  result.evidence = [ordered(periods), ordered(makeups), ordered(grantLinks), ordered(grants),
+    sessions.map(s=>[s.id,s.CourseId,s.TeacherId,s.ClassroomId,s.sessionKind,s.status,s.startAt,s.endAt,s.date,s.version]), result.review, result.conflicts, result.scheduledCount]
   return result
 }
 module.exports = { inspectEnrollmentConflicts }

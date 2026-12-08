@@ -17,15 +17,16 @@ const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { readWithdrawalImpact } = require('./enrollmentWithdrawalService')
 const { withdrawalToken, acceptedToken } = require('./enrollmentWithdrawalRules')
 
-async function addEnrollment({ studentId, courseId }, identity) {
+async function runAddEnrollment({ studentId, courseId, confirmation }, identity, write) {
   assertEnrollmentUtc(sequelize)
-  return sequelize.transaction(async transaction => {
+  return sequelize.transaction({isolationLevel: "READ COMMITTED"}, async transaction => {
     await lockScheduleWrites(sequelize, transaction)
     const actor=await lockStudentActor(User,transaction,identity)
     if(!isEffectiveAdmin(actor))return {allowed:false,created:false,reason:'FORBIDDEN'}
     // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
     const student = await Student.findByPk(studentId, {
-      attributes: ['id', 'status'],
+      attributes: ['id', 'status', 'version', 'name', 'studentNo'],
+      raw: true,
       transaction,
       lock: transaction.LOCK.UPDATE
     })
@@ -39,7 +40,8 @@ async function addEnrollment({ studentId, courseId }, identity) {
     }
 
     const course = await Course.findByPk(courseId, {
-      attributes: ['id', 'isActive'],
+      attributes: ['id', 'isActive', 'name', 'courseNo', 'type', 'price', 'TeacherId', 'time'],
+      raw: true,
       transaction,
       lock: transaction.LOCK.UPDATE
     })
@@ -54,16 +56,22 @@ async function addEnrollment({ studentId, courseId }, identity) {
 
     const startsAt = new Date()
     const startsOn = getTaipeiDate(startsAt)
-    const rows = await Enrollment.findAll({ where: { StudentId: studentId, CourseId: courseId }, raw: true, transaction })
+    const rows = await Enrollment.findAll({ where: { StudentId: studentId, CourseId: courseId }, raw: true, transaction, order: [['id', 'ASC']] })
     const membership = currentMembership(rows, startsAt)
-    if (membership.state === 'active') return { allowed: true, created: false }
+    if (membership.state === 'active') return { allowed: write, created: false, reason: 'ALREADY_ENROLLED' }
     if (membership.state === 'review' || rows.some(row => row.endsAt > startsAt || row.endsOn > startsOn)) {
       return { allowed: false, created: false, reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW' }
     }
 
     const impact = await inspectEnrollmentConflicts(studentId, courseId, startsAt, transaction)
-    if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...impact }
-    if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...impact }
+    const { evidence, ...summary } = impact
+    const token = withdrawalToken(actor.id, ['enrollment-add', student.id, student.version, student.status,
+      course.id, course.name, course.courseNo, course.type, course.price, course.isActive, course.TeacherId, course.time, rows, evidence])
+    const preview = {student, course, ...summary, token, allowed: !impact.review.length && !impact.conflicts.length}
+    if (!write) return {ok:true, preview}
+    if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...summary }
+    if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...summary }
+    if (!acceptedToken(confirmation, token)) return {allowed:false,created:false,reason:'STALE_PREVIEW',preview}
 
     const enrollment = await Enrollment.create({
       StudentId: studentId,
@@ -80,18 +88,8 @@ async function addEnrollment({ studentId, courseId }, identity) {
   })
 }
 
-async function getAddEnrollmentPreview(studentId, courseId) {
-  const [student, course, periods] = await Promise.all([
-    Student.findByPk(studentId, {attributes:['id','name','studentNo','status'],raw:true}),
-    Course.findByPk(courseId, {attributes:['id','name','courseNo','type','price','isActive'],raw:true}),
-    Enrollment.findAll({where:{StudentId:studentId,CourseId:courseId},raw:true})
-  ])
-  if (!student || Number(student.status)!==STUDENT_STATUS.ACTIVE || !course?.isActive) return null
-  const now = new Date()
-  if (currentMembership(periods,now).state!=='none' || periods.some(row=>row.endsAt>now||row.endsOn>getTaipeiDate(now))) return null
-  const impact = await inspectEnrollmentConflicts(studentId,courseId,now)
-  return {student,course,...impact,allowed:!impact.conflicts.length&&!impact.review.length}
-}
+const addEnrollment = (input, identity) => runAddEnrollment(input, identity, true)
+const getAddEnrollmentPreview = (studentId, courseId, identity) => runAddEnrollment({studentId,courseId}, identity, false)
 
 // Same transaction/lock order for read-only preview and final write. READ COMMITTED
 // avoids reusing a pre-lock snapshot of concurrently recorded payments.

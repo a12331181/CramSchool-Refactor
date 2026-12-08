@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { Calendar, Course, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, TuitionLeaveReview, TuitionBill, TuitionBillItem } = require('../models')
+const { Calendar, Course, Enrollment, SessionEnrollmentGrant, Attend, MakeupLesson, MakeupAttempt, TuitionLeaveReview, TuitionBill, TuitionBillItem, Payment, TuitionPaymentAllocation, TuitionBillRefund, TuitionBillRefundAllocation } = require('../models')
 const { loadSessionGrantRows } = require('./sessionEnrollmentGrantRules')
 const { withdrawalSessions } = require('./enrollmentWithdrawalRules')
 const { compensationState } = require('./absenceCompensationRules')
@@ -17,6 +17,7 @@ async function readWithdrawalImpact({student,course,enrollment,periods,now,trans
   const sessions=withdrawalSessions({calendars,periods,grants,attends,enrollmentId:enrollment.id,now})
   const attendIds=attends.map(a=>a.id)
   const makeups=attendIds.length?await MakeupLesson.findAll({...query,where:{AttendId:attendIds}}):[]
+  const attempts=makeups.length?await MakeupAttempt.findAll({...query,where:{MakeupLessonId:makeups.map(m=>m.id)}}):[]
   const reviews=attendIds.length?await TuitionLeaveReview.findAll({...query,where:{AttendId:attendIds}}):[]
   const credits=attendIds.length?await TuitionBillItem.findAll({...query,where:{ActiveLeaveAttendId:attendIds}}):[]
   const targetIds=[...new Set(makeups.map(m=>m.TargetCalendarId).filter(Boolean))]
@@ -39,6 +40,23 @@ async function readWithdrawalImpact({student,course,enrollment,periods,now,trans
   const items=billIds.length?await TuitionBillItem.findAll({...query,where:{TuitionBillId:billIds,CourseId:course.id}}):[]
   const related=allBills.filter(b=>b.SupplementCourseId===course.id||items.some(i=>i.TuitionBillId===b.id))
   const financial=await getIssuedTuitionBillFinancialData(related,transaction)
+  // Capture raw rows even when a malformed ledger cannot produce a financial summary.
+  // Headers are already locked above, using the same serialization point as financial writers.
+  const relatedIds=related.map(b=>b.id)
+  const [relatedItems,payments,refunds]=relatedIds.length?await Promise.all([
+    TuitionBillItem.findAll({...query,where:{TuitionBillId:relatedIds}}),
+    Payment.findAll({...query,where:{TuitionBillId:relatedIds}}),
+    TuitionBillRefund.findAll({...query,where:{TuitionBillId:relatedIds}})
+  ]):[[],[],[]]
+  const paymentRefs=[]
+  if(payments.length)paymentRefs.push({PaymentId:payments.map(p=>p.id)})
+  if(relatedItems.length)paymentRefs.push({TuitionBillItemId:relatedItems.map(i=>i.id)})
+  const allocations=paymentRefs.length?await TuitionPaymentAllocation.findAll({...query,where:{[Op.or]:paymentRefs}}):[]
+  const refundRefs=[]
+  if(refunds.length)refundRefs.push({TuitionBillRefundId:refunds.map(r=>r.id)})
+  if(allocations.length)refundRefs.push({TuitionPaymentAllocationId:allocations.map(a=>a.id)})
+  const refundAllocations=refundRefs.length?await TuitionBillRefundAllocation.findAll({...query,where:{[Op.or]:refundRefs}}):[]
+  const financialEvidence=[related,relatedItems,payments,refunds,allocations,refundAllocations]
   const bills=related.map(b=>{
     const data=financial.get(b.id),payment=data?.paymentStatus,refund=data?.refundLedger
     const state=b.status==='draft'?'草稿（退選後須重新核對）':({paid:'全額收款',partial:'部分收款',unpaid:'尚未付款',no_payment:'零元帳單',payment_review:'收款待核對'})[getTuitionBillPaymentState(payment)]
@@ -51,6 +69,6 @@ async function readWithdrawalImpact({student,course,enrollment,periods,now,trans
   const activeCourseIds=new Set(otherCourses.filter(c=>c.isActive).map(c=>c.id))
   const lastCourse=!currentMemberships(allPeriods,now).some(p=>p.id!==enrollment.id&&activeCourseIds.has(p.CourseId))
   return {sessions,compensation,bills,lastCourse,monthly:course.type===COURSE_TYPES.MONTHLY,
-    evidence:[student.id,student.version,student.status,course.id,course.type,course.price,course.isActive,enrollment.id,periods,allPeriods,otherCourses,sessions,attends,grants,makeups,reviews,credits,targets.map(t=>[t.id,t.version,t.status,t.startAt,t.endAt]),bills,items]}
+    evidence:[student.id,student.version,student.status,course.id,course.type,course.price,course.isActive,enrollment.id,periods,allPeriods,otherCourses,sessions,attends,grants,makeups,attempts,reviews,credits,targets.map(t=>[t.id,t.version,t.status,t.startAt,t.endAt]),bills,items,financialEvidence]}
 }
 module.exports={readWithdrawalImpact}

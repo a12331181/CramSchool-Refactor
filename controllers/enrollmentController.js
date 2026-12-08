@@ -29,9 +29,10 @@ const enrollmentController = {
   getAddEnrollmentPreview: async (req,res) => {
     const studentId=readPositiveId(req.params.studentId), courseId=readPositiveId(req.params.courseId)
     if (!studentId || !courseId) return sendPageError(res,400)
-    const result=await enrollmentService.getAddEnrollmentPreview(studentId,courseId)
-    if (!result) return sendPageError(res,409,'學生或課程狀態已變更，請重新確認選課。')
-    return res.render('admin/students/enrollment-add',result)
+    const result=await enrollmentService.getAddEnrollmentPreview(studentId,courseId,actorIdentity(req))
+    if(result.reason==='FORBIDDEN')return sendPageError(res,403)
+    if (!result.ok) return sendPageError(res,409,'學生或課程狀態已變更，請重新確認選課。')
+    return res.render('admin/students/enrollment-add',result.preview)
   },
 
   addEnrollment: async (req, res) => {
@@ -46,13 +47,14 @@ const enrollmentController = {
       return sendPageError(res, 400, responses.addEnrollmentInvalidStudentCourse)
     }
 
-    const { allowed, created, reason, conflicts } = await enrollmentService.addEnrollment({
+    const { allowed, created, reason, conflicts, preview } = await enrollmentService.addEnrollment({
       studentId,
-      courseId
+      courseId, confirmation:req.body?.confirmation
     },actorIdentity(req))
     
     if (!allowed) {
       if(reason==='FORBIDDEN')return sendPageError(res,403)
+      if(reason==='STALE_PREVIEW')return res.status(409).render('admin/students/enrollment-add',{...preview,formError:'學生、價格或排課資料已變更，請重新核對後提交。'})
       const errorMessages = responses.addEnrollmentErrors
 
       req.flash(

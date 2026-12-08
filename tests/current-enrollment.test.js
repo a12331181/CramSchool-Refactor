@@ -61,9 +61,10 @@ test('withdrawal impact reads only selected course financial records and preserv
  const tx={LOCK:{UPDATE:'UPDATE'}}
  const past=slot(5,2,'07:30','08:30'), upcoming=slot(6,2,'09:00','10:00'), makeupTarget=slot(7,3,'11:00','12:00')
  const bills=[{id:1,StudentId:1,billingMonth:'2026-12',status:'draft',version:1,totalAmount:1200,draftNo:'D1'}, {id:2,StudentId:1,billingMonth:'2026-12',status:'issued',version:2,totalAmount:800,billNo:'B2'}, {id:3,StudentId:1,billingMonth:'2026-12',status:'issued',version:3,totalAmount:900,billNo:'B3'}]
- const models={Calendar:{findAll:async q=>q.where.CourseId?[past,upcoming]:[makeupTarget]},Course:{findAll:async()=>[]},Enrollment:{findAll:async()=>[active]},SessionEnrollmentGrant:{findAll:async()=>[]},Attend:{findAll:async()=>[{id:10,CalendarId:5,EnrollmentId:1,StudentId:1,status:'excused',version:0}]},MakeupLesson:{findAll:async()=>[{id:20,AttendId:10,TargetCalendarId:7,state:'scheduled',version:1}]},TuitionLeaveReview:{findAll:async()=>[]},TuitionBill:{findAll:async q=>{assert.equal(q.lock,'UPDATE');return bills}},TuitionBillItem:{findAll:async q=>q.where.CourseId?[{id:100,TuitionBillId:1,CourseId:2},{id:101,TuitionBillId:2,CourseId:2}]:[]}}
+ let attemptVersion=1,paymentId=10,refundId=20,allocationAmount=400
+ const models={Payment:{findAll:async q=>{assert.deepEqual(q.where.TuitionBillId,[1,2]);return [{id:paymentId,amount:400}]}},TuitionBillRefund:{findAll:async()=>[{id:refundId,amount:100}]},TuitionPaymentAllocation:{findAll:async()=>[{id:44,amount:allocationAmount}]},TuitionBillRefundAllocation:{findAll:async()=>[]},MakeupAttempt:{findAll:async q=>{assert.deepEqual(q.where.MakeupLessonId,[20]);return [{id:30,version:attemptVersion}]}},Calendar:{findAll:async q=>q.where.CourseId?[past,upcoming]:[makeupTarget]},Course:{findAll:async()=>[]},Enrollment:{findAll:async()=>[active]},SessionEnrollmentGrant:{findAll:async()=>[]},Attend:{findAll:async()=>[{id:10,CalendarId:5,EnrollmentId:1,StudentId:1,status:'excused',version:0}]},MakeupLesson:{findAll:async()=>[{id:20,AttendId:10,TargetCalendarId:7,state:'scheduled',version:1}]},TuitionLeaveReview:{findAll:async()=>[]},TuitionBill:{findAll:async q=>{assert.equal(q.lock,'UPDATE');return bills}},TuitionBillItem:{findAll:async q=>q.where.CourseId?[{id:100,TuitionBillId:1,CourseId:2},{id:101,TuitionBillId:2,CourseId:2}]:[]}}
  Module._load=function(request,parent,...args){
-   if(parent?.filename===path){if(request==='sequelize')return {Op:{in:Symbol('in')}};if(request==='../models')return models;if(request==='./tuitionBillFinancialService')return {getIssuedTuitionBillFinancialData:async (rows,t)=>{assert.equal(t,tx);assert.deepEqual(rows.map(r=>r.id),[1,2]);return new Map([[2,{paymentStatus:{ok:true,paidAmount:400,remainingAmount:400,totalAmount:800},refundLedger:{ok:true,refundedAmount:0}}]])}};if(request==='./tuitionPaymentStateService')return {getTuitionBillPaymentState:()=> 'partial'}}
+   if(parent?.filename===path){if(request==='sequelize')return {Op:{in:Symbol('in'),or:Symbol('or')}};if(request==='../models')return models;if(request==='./tuitionBillFinancialService')return {getIssuedTuitionBillFinancialData:async (rows,t)=>{assert.equal(t,tx);assert.deepEqual(rows.map(r=>r.id),[1,2]);return new Map([[2,{paymentStatus:{ok:true,paidAmount:400,remainingAmount:400,totalAmount:800},payments:[{id:paymentId,amount:400}],refundLedger:{ok:true,refundedAmount:100,rows:[{id:refundId,amount:100}]}}]])}};if(request==='./tuitionPaymentStateService')return {getTuitionBillPaymentState:()=> 'partial'}}
    return original.call(this,request,parent,...args)
  }
  let service;try{delete require.cache[path];service=require(path)}finally{Module._load=original;delete require.cache[path]}
@@ -71,6 +72,20 @@ test('withdrawal impact reads only selected course financial records and preserv
  assert.equal(result.monthly,true);assert.equal(result.sessions.future.length,1);assert.equal(result.sessions.pending.length,0)
  assert.equal(result.compensation[0].label,'已安排補課（保留）');assert.equal(result.bills.length,2);assert.equal(result.bills[1].remaining,400);assert.equal(result.lastCourse,true)
  assert.equal(bills[1].totalAmount,800)
+ const args={student:{id:1,version:0,status:1},course:{id:2,type:'依月計費',price:800,isActive:true},enrollment:active,periods:[active],now,transaction:tx}
+ const token=withdrawalToken(1,result.evidence)
+ assert.equal(withdrawalToken(1,(await service.readWithdrawalImpact(args)).evidence),token)
+ attemptVersion++
+ const next=await service.readWithdrawalImpact(args)
+ assert.notEqual(withdrawalToken(1,next.evidence),token)
+ paymentId++
+ const paid=await service.readWithdrawalImpact(args)
+ assert.notEqual(withdrawalToken(1,paid.evidence),withdrawalToken(1,next.evidence))
+ refundId++
+ const refunded=await service.readWithdrawalImpact(args)
+ assert.notEqual(withdrawalToken(1,refunded.evidence),withdrawalToken(1,paid.evidence))
+ allocationAmount--
+ assert.notEqual(withdrawalToken(1,(await service.readWithdrawalImpact(args)).evidence),withdrawalToken(1,refunded.evidence))
 })
 
 test('withdrawal treats exact start as started and exact end as pending, invalid marks as review',()=>{

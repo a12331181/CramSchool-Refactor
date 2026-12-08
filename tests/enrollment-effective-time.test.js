@@ -65,21 +65,30 @@ function load(name, models, deps = {}) {
   try { return require(file) } finally { Module._load = original; delete require.cache[file] }
 }
 test('selection and withdrawal persist precise instant under schedule lock and audit', async () => {
-  const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }; let membership = null, evidence = 1, admin = true, conflict = false
+  const calls = [], tx = { LOCK: { UPDATE: 'UPDATE' } }; let membership = null, evidence = 1, admin = true, conflict = false, price = 500, scheduleVersion = 1
   const identity={actorId:9,actorSessionVersion:1}, input={studentId:1,courseId:2,enrollmentId:3}
   const service = load('enrollmentService', {
     sequelize: { options: { timezone: '+00:00' }, transaction: (...args) => args.at(-1)(tx), query: async (sql, opts) => { assert.equal(opts.transaction, tx); calls.push('lock'); return [[{ id: 1 }]] } },
-    Student: { findByPk: async () => ({ id:1,status: 1,version:0 }) }, Course: { findByPk: async () => ({ id:2,isActive: true }) },
+    Student: { findByPk: async () => ({ id:1,status: 1,version:0 }) }, Course: { findByPk: async () => ({ id:2,isActive: true,price,type:"依堂數計費" }) },
     AuditLog: {create: async (v,o)=>{assert.equal(o.transaction,tx);calls.push(v.action)}},
     Enrollment: { findAll: async () => membership ? [membership] : [],
       create: async (v, opts) => { assert.equal(opts.transaction, tx); calls.push('create'); membership = { ...v,id:3 };return membership },
       update:async(u,o)=>{assert.equal(o.transaction,tx);assert.equal(o.where.id,3);calls.push('end');Object.assign(membership,u);return [1]} }
-  }, { './studentEnrollmentConflictService': { inspectEnrollmentConflicts: async () => ({review:[],conflicts:conflict?[{calendarId:5}]:[]}) },
+  }, { './studentEnrollmentConflictService': { inspectEnrollmentConflicts: async () => ({review:[],conflicts:conflict?[{calendarId:5}]:[],evidence:[scheduleVersion]}) },
     './studentWriteAccess':{lockStudentActor:async(_,t,i)=>{assert.equal(t,tx);assert.equal(i,identity);return {id:9,isActive:true,isAdmin:admin}}},
     './enrollmentWithdrawalService':{readWithdrawalImpact:async()=>({evidence:[evidence],lastCourse:true})} })
   admin=false;assert.equal((await service.addEnrollment(input,identity)).reason,'FORBIDDEN');admin=true
   conflict=true;assert.equal((await service.addEnrollment(input,identity)).reason,'STUDENT_SCHEDULE_CONFLICT');conflict=false
-  assert.equal((await service.addEnrollment(input,identity)).created, true)
+  assert.equal((await service.addEnrollment(input,identity)).reason,'STALE_PREVIEW')
+  let addPreview=await service.getAddEnrollmentPreview(1,2,identity)
+  assert.equal(addPreview.ok,true); assert.ok(addPreview.preview.token)
+  price=600
+  let rejected=await service.addEnrollment({...input,confirmation:addPreview.preview.token},identity)
+  assert.equal(rejected.reason,'STALE_PREVIEW'); assert.equal(rejected.preview.course.price,600)
+  scheduleVersion++
+  rejected=await service.addEnrollment({...input,confirmation:rejected.preview.token},identity)
+  assert.equal(rejected.reason,'STALE_PREVIEW');assert.equal(membership,null)
+  assert.equal((await service.addEnrollment({...input,confirmation:rejected.preview.token},identity)).created, true)
   assert.ok(membership.startsAt instanceof Date); assert.equal(membership.startsOn, getTaipeiDate(membership.startsAt))
   assert.equal((await service.removeEnrollment(input,identity)).reason,'CONFIRMATION_REQUIRED')
   const preview=await service.getWithdrawalPreview(input,identity)
