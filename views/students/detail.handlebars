@@ -11,7 +11,7 @@
 {{#if ownerProfile}}{{#unless @root.user.isAdmin}}
 {{#if staleNote}}<p role="alert">資料已更新，以下保留未送出的文字。請核對目前備註後另開最新頁面。</p><p class="stu-note">目前備註：{{student.teachingNote}}</p><label for="noteDraft">未儲存文字</label><textarea id="noteDraft" class="form-control" rows="4" readonly>{{noteDraft}}</textarea><a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}" target="_blank" rel="noopener">另開最新資料</a>{{else}}<form method="post" data-student-dirty action="/cramschool/students/{{student.id}}/teaching-note">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{student.version}}">
-  <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="2000">{{student.teachingNote}}</textarea>
+  <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="4000" data-student-note-limit="2000">{{student.teachingNote}}</textarea>
   <button type="submit" class="ws-btn">儲存教學備註</button>
 </form>{{/if}}
 {{else}}<p class="text-break">{{student.teachingNote}}</p>{{/unless}}{{else}}<p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p>{{/if}}

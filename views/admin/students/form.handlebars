@@ -87,8 +87,8 @@
   </div>
   {{#if student}}<p>學號：{{student.studentNo}} · 學籍：{{#ifCond student.status 2}}離校{{else}}在學{{/ifCond}}（唯讀）</p>{{/if}}
   <details class="mb-3"><summary>學生備註（選填）</summary>
-    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="2000" rows="3">{{#if student}}{{student.teachingNote}}{{else}}{{formValues.teachingNote}}{{/if}}</textarea>
-    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="2000" rows="3">{{#if student}}{{student.administrativeNote}}{{else}}{{formValues.administrativeNote}}{{/if}}</textarea>
+    <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" maxlength="4000" data-student-note-limit="2000" rows="3">{{#if student}}{{student.teachingNote}}{{else}}{{formValues.teachingNote}}{{/if}}</textarea>
+    <label for="administrativeNote">行政備註</label><textarea class="form-control" id="administrativeNote" name="administrativeNote" maxlength="4000" data-student-note-limit="2000" rows="3">{{#if student}}{{student.administrativeNote}}{{else}}{{formValues.administrativeNote}}{{/if}}</textarea>
   </details>
   {{#if student}}<div class="mb-3"><label for="reason">異動原因（更正離校資料必填）</label><input type="text" class="form-control" id="reason" name="reason" maxlength="255" value="{{reason}}"></div>{{/if}}
   <div class="ws-form-actions">

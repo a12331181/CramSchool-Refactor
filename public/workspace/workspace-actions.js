@@ -67,3 +67,13 @@ for (const form of document.querySelectorAll('form[data-student-dirty]')) {
   window.addEventListener('beforeunload', event=>{if(!submitted && snapshot()!==initial){event.preventDefault();event.returnValue=''}})
   form.addEventListener('submit',event=>{if(!event.defaultPrevented)submitted=true})
 }
+
+// maxlength counts UTF-16 units; validate the same Unicode code-point limit as the service.
+function validateStudentNote(field) {
+  const max=Number(field.dataset.studentNoteLimit)
+  const length=Array.from(field.value.replace(/\r\n?/g,'\n')).length
+  field.setCustomValidity(length>max?`備註最多 ${max} 字元。`:'')
+}
+document.addEventListener('input',event=>{
+  if(event.target.matches?.('textarea[data-student-note-limit]'))validateStudentNote(event.target)
+})

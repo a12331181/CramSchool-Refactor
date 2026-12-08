@@ -6,7 +6,7 @@ const { UnsupportedImageError } = require('../utils/imageStorage')
 function handleImageUploadError(error, req, res, next) {
   if (res.headersSent) return next(error)
   if (error instanceof UnsupportedImageError) {
-    return sendPageError(res.type('text'), 400, '請上傳 JPG、PNG、GIF 或 WebP 圖片。')
+    return sendPageError(res.type('text'), 400, '請上傳完整的 JPG、PNG、GIF 或 WebP 圖片，檔案不得超過 10 MB，單邊不得超過 8192 像素，總像素不得超過 2500 萬。')
   }
   if (error instanceof MulterError) {
     if (error.code === 'LIMIT_FILE_SIZE') {

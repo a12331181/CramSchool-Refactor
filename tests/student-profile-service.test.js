@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const Module = require('node:module')
 const valid = { name:'王同學',sex:'男',birth:'2020-02-29',school:'尚未入學',grade:'一年級',tel:'0912345678',address:'示範地址' }
 const identity = {actorId:5,actorSessionVersion:3}
-function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[], blockedModel=null, reentryPeriods=null }={}) {
+function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, studentStatus=1, auditFailure=false, hasHistory=false, ambiguous=false, duplicateRows=[], blockedModel=null, reentryPeriods=null, lifecycleHistory=false }={}) {
   const calls = []
   const tx = { LOCK:{UPDATE:'UPDATE'} }
   const student = { ...valid, id:1, studentNo:'S2026000001', status:studentStatus, version:4, image:null, teachingNote:null, administrativeNote:null, async update(values, options) { assert.equal(options.transaction,tx); calls.push(['update',values]); Object.assign(this,values) }, async destroy(options){assert.equal(options.transaction,tx);calls.push(['destroy'])} }
@@ -14,7 +14,7 @@ function fixture({ isAdmin=true, isActive=true, sessionVersion=3, owner=true, st
     async create(values, options) { assert.equal(options.transaction,tx); calls.push(['create',values]); return {id:2,...values} }
   }
   const User = { async findByPk(id,q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);calls.push(['actor']);return {id,isActive,isAdmin,sessionVersion}} }
-  const AuditLog = { async create(values,q){assert.equal(q.transaction,tx);calls.push(['audit',values]);if(auditFailure)throw Error('audit failed')} }
+  const AuditLog = { async findOne(q){assert.equal(q.where.entityType,'Student');assert.equal(q.where.entityId,1);assert.deepEqual(q.where.action,['departure','reentry']);return lifecycleHistory?{id:123}:null}, async create(values,q){assert.equal(q.transaction,tx);calls.push(['audit',values]);if(auditFailure)throw Error('audit failed')} }
   const Teacher={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);return[{id:7}]}}
   const Course={async findAll(q){assert.equal(q.transaction,tx);assert.equal(q.lock,tx.LOCK.UPDATE);assert.deepEqual(q.where,{TeacherId:7,isActive:true});return owner?[{id:9}]:[]}}
   const period={id:11,StudentId:1,CourseId:9,status:'active',startsOn:'2020-01-01',endsOn:null}
@@ -128,4 +128,21 @@ test('all additional direct student history references block deletion',async()=>
 test('delete rejects stale preview; removal clears photo and increments version',async()=>{
  const f=fixture();assert.equal((await f.service.deleteStudent(1,identity,'誤建',3)).reason,'STALE_VERSION');assert.ok(!f.calls.some(c=>c[0]==='destroy'))
  f.student.image='/upload/1234567812344abc812312345678abcd.jpg';assert.equal((await f.service.updateStudent(1,{...valid,version:4,image:null},identity)).updated,true);assert.equal(f.student.image,null);assert.equal(f.student.version,5)
+})
+
+test('duplicate confirmation expires if birthday changes while matching reason stays unchanged',async()=>{
+ const rows=[{id:3,studentNo:'S2026000003',name:'王同學',birth:'2020-01-01',tel:'0900000000',grade:'一年級',status:1,version:1}]
+ const {service,calls}=fixture({duplicateRows:rows})
+ const first=await service.createStudent(valid,identity);assert.equal(first.reason,'POSSIBLE_DUPLICATE')
+ rows[0].birth='2020-01-02'
+ const next=await service.createStudent({...valid,duplicateConfirmation:first.token},identity)
+ assert.equal(next.reason,'POSSIBLE_DUPLICATE');assert.equal(next.candidates[0].match,first.candidates[0].match);assert.notEqual(next.token,first.token)
+ assert.equal(next.candidates[0].birth,undefined);assert.ok(!calls.some(c=>c[0]==='create'))
+ rows[0].version++
+ assert.equal((await service.createStudent({...valid,duplicateConfirmation:next.token},identity)).reason,'POSSIBLE_DUPLICATE')
+})
+test('formal lifecycle history and non-active status block permanent deletion even without business rows',async()=>{
+ for(const opts of [{lifecycleHistory:true},{studentStatus:2},{studentStatus:9}]){
+  const f=fixture(opts);assert.equal((await f.service.deleteStudent(1,identity,'誤建',4)).reason,'HAS_LIFECYCLE_HISTORY');assert.ok(!f.calls.some(c=>c[0]==='destroy'))
+ }
 })

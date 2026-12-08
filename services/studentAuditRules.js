@@ -1,3 +1,4 @@
+const { MAX_STUDENT_NOTE_LENGTH } = require('../constants/studentInputLimits')
 // Keep a record of all changed field names without duplicating raw personal data.
 const clearFields = new Set(['status', 'grade', 'version'])
 function studentAuditDiff(student, changes) {
@@ -17,7 +18,9 @@ function studentAuditDiff(student, changes) {
 function normalizeStudentNote(value) {
   if (value === undefined) return { ok: true, value: undefined }
   if (value === null) return { ok: true, value: null }
-  if (typeof value !== 'string' || Array.from(value).length > 2000 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return { ok: false }
-  return { ok: true, value: value.replace(/\r\n?/g, '\n').trim() || null }
+  if (typeof value !== 'string') return { ok: false }
+  value = value.replace(/\r\n?/g, '\n')
+  if (Array.from(value).length > MAX_STUDENT_NOTE_LENGTH || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)) return { ok: false }
+  return { ok: true, value: value.trim() || null }
 }
 module.exports = { studentAuditDiff, normalizeStudentNote }

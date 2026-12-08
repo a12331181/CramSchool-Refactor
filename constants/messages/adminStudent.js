@@ -10,7 +10,8 @@ module.exports = Object.freeze({
     HAS_SESSION_GRANTS: '已有單堂授課資格紀錄，無法刪除。',
     HAS_MAKEUP_ATTEMPTS: '已有補課安排或嘗試紀錄，無法刪除。',
     HAS_COURSE_CLAIMS: '已有課程計費來源紀錄，無法刪除。',
-    HAS_PAYMENT_GROUPS: '已有收款群組紀錄，無法刪除。'
+    HAS_PAYMENT_GROUPS: '已有收款群組紀錄，無法刪除。',
+    HAS_LIFECYCLE_HISTORY: '學生已有離校、重新入校歷史，或學籍狀態不是在學，無法永久刪除。'
   },
   createStudentInvalidStudent: '今年的學生編號已用完，請聯繫管理員。',
   createStudentInvalidStudentStatus: '學生狀態不正確',

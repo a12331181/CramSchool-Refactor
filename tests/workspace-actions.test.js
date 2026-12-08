@@ -59,3 +59,12 @@ test('print only dispatches for an enabled explicit print button, including icon
   h.dispatch('click', { closest: () => null })
   assert.equal(h.calls.prints, 1)
 })
+
+test('student note input counts Unicode code points, not UTF-16 units',()=>{
+  const h=harness()
+  let error
+  const field={matches:selector=>selector==='textarea[data-student-note-limit]',dataset:{studentNoteLimit:'2000'},value:'😀'.repeat(2000),setCustomValidity:v=>{error=v}}
+  h.dispatch('input',field);assert.equal(error,'')
+  field.value+='字';h.dispatch('input',field);assert.match(error,/2000/)
+  field.value='字'.repeat(2000);h.dispatch('input',field);assert.equal(error,'')
+})

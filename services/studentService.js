@@ -22,7 +22,7 @@ const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { lockStudentActor, canWriteTeachingNote } = require('./studentWriteAccess')
 const { studentAuditDiff, normalizeStudentNote } = require('./studentAuditRules')
 const { studentDeletionReasons } = require('./studentDeletionRules')
-const deletionModels = { TuitionBill, Attend, LegacyTuition, Enrollment, SessionEnrollmentGrant, MakeupAttempt, TuitionCourseClaim, TuitionPaymentGroup }
+const deletionModels = { TuitionBill, Attend, LegacyTuition, Enrollment, SessionEnrollmentGrant, MakeupAttempt, TuitionCourseClaim, TuitionPaymentGroup, AuditLog }
 const { duplicateCandidates, duplicateToken, matchesDuplicateToken } = require('./studentDuplicateRules')
 const { normalizeStudentProfile, MAX_VERSION } = require('./studentProfileRules')
 
@@ -263,10 +263,10 @@ async function createStudent(studentData, identity) {
     const actor = await lockStudentActor(User, transaction, identity)
     if (!isEffectiveAdmin(actor)) return { created: false, reason: 'FORBIDDEN' }
     // Serialize create with other student mutations; re-evaluate candidates at submission.
-    const rows = await Student.findAll({ attributes: ['id','studentNo','name','birth','grade','tel','status'], raw: true, transaction, lock: transaction.LOCK.UPDATE })
+    const rows = await Student.findAll({ attributes: ['id','studentNo','name','birth','grade','tel','status','version'], raw: true, transaction, lock: transaction.LOCK.UPDATE })
     const candidates = duplicateCandidates(profile.values, rows)
     if (candidates.length) {
-      const token = duplicateToken(profile.values, candidates, actor.id)
+      const token = duplicateToken(profile.values, candidates, actor.id, rows)
       if (!matchesDuplicateToken(studentData.duplicateConfirmation, token)) return { created: false, reason: 'POSSIBLE_DUPLICATE', candidates, token }
     }
     const studentNo = await allocateStudentNo(transaction)
@@ -313,7 +313,7 @@ async function updateTeachingNote(studentId, input, identity) {
 async function getStudentDeletionPreview(studentId) {
   const student = await getAdminStudentDetails(studentId)
   if (!student) return null
-  const reasons = await studentDeletionReasons(deletionModels, studentId)
+  const reasons = await studentDeletionReasons(deletionModels, studentId, undefined, student.status)
   return {student, reasons, allowed: reasons.length === 0}
 }
 
@@ -337,7 +337,7 @@ async function deleteStudent(studentId, identity, rawReason, expectedVersion) {
       }
     }
 
-    const reasons = await studentDeletionReasons(deletionModels, studentId, transaction)
+    const reasons = await studentDeletionReasons(deletionModels, studentId, transaction, student.status)
     if (reasons.length) return { deleted: false, reason: reasons[0], reasons }
     if (student.version !== expectedVersion) return { deleted: false, reason: 'STALE_VERSION' }
 

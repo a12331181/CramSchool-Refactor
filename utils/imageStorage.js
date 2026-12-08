@@ -3,25 +3,30 @@ const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 
 const { uploadDir } = require('../config/runtime').getStorageConfig()
-const PNG_SIGNATURE = Buffer.from('89504e470d0a1a0a', 'hex')
-const JPEG_SIGNATURE = Buffer.from('ffd8ff', 'hex')
+const { MAX_IMAGE_SIZE_MB } = require('../constants/imageUpload')
+const { imageExtension } = require('./imageStructure')
 
 class UnsupportedImageError extends Error {}
 
-async function getImageExtension(sourcePath) {
-  const file = await fs.open(sourcePath, 'r')
-  const header = Buffer.alloc(12)
+async function readValidatedImage(sourcePath) {
+  const file = await fs.open(sourcePath,'r')
   try {
-    const { bytesRead } = await file.read(header, 0, header.length, 0)
-    const bytes = header.subarray(0, bytesRead)
-    if (bytes.subarray(0, 8).equals(PNG_SIGNATURE)) return '.png'
-    if (bytes.subarray(0, 3).equals(JPEG_SIGNATURE)) return '.jpg'
-    if (['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6))) return '.gif'
-    if (bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WEBP') return '.webp'
-    throw new UnsupportedImageError('Unsupported image format')
-  } finally {
-    await file.close()
-  }
+    const stat = await file.stat()
+    const {size} = stat
+    const max = MAX_IMAGE_SIZE_MB * 1024 * 1024
+    if (!stat.isFile() || !size || size > max) throw new UnsupportedImageError('Invalid image size')
+    const bytes = Buffer.alloc(size)
+    let offset=0
+    while(offset<size){
+      const {bytesRead}=await file.read(bytes,offset,size-offset,offset)
+      if(!bytesRead)throw new UnsupportedImageError('Incomplete image')
+      offset+=bytesRead
+    }
+    if ((await file.stat()).size!==size) throw new UnsupportedImageError('Image changed during validation')
+    const extension=imageExtension(bytes)
+    if(!extension)throw new UnsupportedImageError('Invalid image structure or dimensions')
+    return {bytes,extension}
+  } finally { await file.close() }
 }
 
 async function tryRemoveFile(filePath) {
@@ -38,7 +43,8 @@ async function tryRemoveFile(filePath) {
 }
 
 async function saveImage({ sourcePath }) {
-  const filename = randomUUID() + await getImageExtension(sourcePath)
+  const {bytes,extension} = await readValidatedImage(sourcePath)
+  const filename = randomUUID() + extension
   const destination = path.join(uploadDir, filename)
 
   await fs.mkdir(uploadDir, {
@@ -46,9 +52,9 @@ async function saveImage({ sourcePath }) {
   })
 
   try {
-    await fs.copyFile(sourcePath, destination)
+    await fs.writeFile(destination, bytes, {flag:'wx'})
   } catch (error) {
-    await tryRemoveFile(destination)
+    if (error.code !== 'EEXIST') await tryRemoveFile(destination)
     throw error
   }
 
