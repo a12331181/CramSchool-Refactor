@@ -83,3 +83,20 @@ test('student form shows explicit field errors and does not default invalid sex 
  const r=response();await c.createStudent({user:admin,body:{name:'測試',sex:'bad',grade:'bad',teachingNote:'保留文字'}},r)
  assert.equal(r.code,400);assert.equal(r.view,'admin/students/form');assert.equal(r.data.formValues.teachingNote,'保留文字');assert.equal(r.data.selectedSex,'');assert.equal(r.data.selectedGrade,'');assert.deepEqual(Object.keys(r.data.fieldErrors),['sex','grade','teachingNote'])
 })
+
+test('photo retry returns only safe recovery evidence and discards each failed upload; native response remains unchanged',async()=>{
+ const calls=[];let result={created:false,reason:'POSSIBLE_DUPLICATE',candidates:[{id:7,name:'<script>candidate</script>',studentNo:'S0000000007',grade:'七年級',status:1,match:'姓名相同',tel:'PRIVATE',birth:'PRIVATE'}],token:'a'.repeat(64)}
+ const c=load('adminStudentController',{'../services/profileImageService':{discardUnusedProfileImage:async url=>calls.push(['discard',url])},'../utils/imageStorage':{saveImage:async()=>({url:'/upload/fixture.png'}),discardTempFile:async p=>calls.push(['temp',p])},'../services/studentService':{createStudent:async()=>result}})
+ const req={user:admin,get:k=>k==='X-Student-Photo-Retry'?'1':undefined,body:{name:'測試'},file:{path:'/private/temp'},flash:()=>{}}
+ const r=()=>({...response(),locals:{},json(data){this.data=data;return this}})
+ let x=r();await c.createStudent(req,x);assert.equal(x.code,409);assert.equal(x.data.studentPhotoRetry,true);assert.equal(x.data.duplicateConfirmation,'a'.repeat(64));assert.equal(x.data.duplicateCandidates[0].grade,'國中一年級');assert.doesNotMatch(JSON.stringify(x.data),/PRIVATE|\/private\/temp|\/upload\/fixture/);assert.deepEqual(calls,[['discard','/upload/fixture.png'],['temp','/private/temp']])
+ x=r();await c.createStudent({...req,get:()=>undefined},x);assert.equal(x.view,'admin/students/form');assert.equal(x.data.photoReselect,true)
+ result={created:true,studentId:7,studentNo:'S0000000007'};calls.length=0;x=r();await c.createStudent(req,x);assert.deepEqual(x.data,{studentPhotoSaved:true,redirect:'/admin/students/7'});assert.deepEqual(calls,[['temp','/private/temp']])
+})
+
+test('photo retry stale edit never returns a fresh version or new confirmation; preserves native error behavior',async()=>{
+ const calls=[];const c=load('adminStudentController',{'../services/profileImageService':{discardUnusedProfileImage:async url=>calls.push(url)},'../utils/imageStorage':{saveImage:async()=>({url:'/upload/new.png'}),discardTempFile:async p=>calls.push(p)},'../services/studentService':{updateStudent:async()=>({updated:false,reason:'STALE_VERSION'}),getAdminStudentDetails:async()=>({id:7,version:9,status:1,name:'PRIVATE_CURRENT'})}})
+ const req={user:admin,params:{studentId:'7'},get:()=> '1',body:{version:'4',name:'輸入'},file:{path:'/private/temp'}}
+ const res={...response(),locals:{},json(data){this.data=data;return this}}
+ await c.updateStudent(req,res);assert.equal(res.code,409);assert.equal(res.data.staleProfile,true);assert.equal(res.data.latestUrl,'/admin/students/7/edit');assert.equal(res.data.duplicateConfirmation,null);assert.doesNotMatch(JSON.stringify(res.data),/PRIVATE_CURRENT|"version"/);assert.deepEqual(calls,['/upload/new.png','/private/temp'])
+})

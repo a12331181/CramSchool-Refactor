@@ -65,7 +65,7 @@ for (const form of document.querySelectorAll('form[data-student-dirty]')) {
   let submitted = false
   const snapshot = () => JSON.stringify([...new FormData(form)].map(([key,value])=>[key,typeof value==='string'?value:(value.name?[value.name,value.size,value.lastModified]:null)]))
   const initial = snapshot()
-  window.addEventListener('beforeunload', event=>{if(!submitted && snapshot()!==initial){event.preventDefault();event.returnValue=''}})
+  window.addEventListener('beforeunload', event=>{if(!submitted && form.dataset.studentPhotoComplete!=='1' && snapshot()!==initial){event.preventDefault();event.returnValue=''}})
   form.addEventListener('submit',event=>{if(!event.defaultPrevented)submitted=true})
 }
 

@@ -5,7 +5,7 @@ const STUDENT_STATUS = require('../constants/studentStatus')
 const responses = require('../constants/messages/adminStudent')
 const { SEX_OPTIONS } = require('../constants/profileOptions')
 
-const { STUDENT_GRADE_OPTIONS, readStudentVersion } = require('../services/studentProfileRules')
+const { STUDENT_GRADE_OPTIONS, readStudentVersion, studentGradeLabel } = require('../services/studentProfileRules')
 const { discardUnusedProfileImage } = require('../services/profileImageService')
 const studentService = require('../services/studentService')
 // Lazy load keeps directory-only controller tests independent of database models.
@@ -30,6 +30,25 @@ function formContext(extra={}) {
   const selectedSex=SEX_OPTIONS.includes(values.sex)?values.sex:''
   const selectedGrade=STUDENT_GRADE_OPTIONS.find(g=>g.value===values.grade||g.label===values.grade)?.value??''
   return {sexList:SEX_OPTIONS,gradeList:STUDENT_GRADE_OPTIONS,today:getTaipeiDate(),...extra,selectedSex,selectedGrade}
+}
+
+
+// Optional same-origin response contract for an already selected photo. It does
+// not relax authentication, CSRF, input validation, or transaction checks.
+const wantsPhotoRetry = req => req.get?.('X-Student-Photo-Retry') === '1'
+function renderProfileRetry(req,res,status,context) {
+  if (!wantsPhotoRetry(req)) return res.status(status).render('admin/students/form', formContext(context))
+  return res.status(status).json({ studentPhotoRetry: true,
+    formError: context.formError ?? null, fieldErrors: context.fieldErrors ?? {},
+    reasonError: Boolean(context.reasonError), staleProfile: Boolean(context.staleProfile),
+    duplicateCandidates: (context.duplicateCandidates ?? []).map(c=>({id:c.id,name:c.name,studentNo:c.studentNo,grade:studentGradeLabel(c.grade),status:c.status,match:c.match})),
+    duplicateConfirmation: context.duplicateConfirmation ?? null,
+    latestUrl: context.staleProfile ? navigationUrl(res.locals?.workspaceNav, `/admin/students/${context.student.id}/edit`) : null
+  })
+}
+function redirectProfileSaved(req,res,url) {
+  if (wantsPhotoRetry(req)) return res.json({ studentPhotoSaved:true, redirect:url })
+  return res.redirect(url)
 }
 
 const adminStudentController = {
@@ -85,12 +104,12 @@ const adminStudentController = {
         if (result.reason === 'FORBIDDEN') return sendPageError(res, 403)
         if (['INVALID_PROFILE','POSSIBLE_DUPLICATE'].includes(result.reason)) {
           const formValues = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key => [key, typeof body[key] === 'string' ? body[key] : '']))
-          return res.status(result.reason === 'POSSIBLE_DUPLICATE' ? 409 : 400).render('admin/students/form', formContext({
+          return renderProfileRetry(req,res,result.reason === 'POSSIBLE_DUPLICATE' ? 409 : 400,{
             formValues, fieldErrors:profileFieldErrors(result.fields),
             duplicateCandidates: result.candidates, duplicateConfirmation: result.token,
             formError: result.reason === 'INVALID_PROFILE' ? '學生基本資料不完整或格式不正確。' : null,
             photoReselect: Boolean(req.file)
-          }))
+          })
         }
         if (result.reason === 'STUDENT_NUMBER_EXHAUSTED') {
           return sendPageError(res, 409, responses.createStudentInvalidStudent)
@@ -101,7 +120,7 @@ const adminStudentController = {
       createCompleted = true
 
       req.flash('success_messages', responses.createStudentSavedStudentProfile(result.studentNo))
-      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${result.studentId}`))
+      return redirectProfileSaved(req,res,navigationUrl(res.locals.workspaceNav, `/admin/students/${result.studentId}`))
     } finally {
       if (uploadedImage && !createCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)
@@ -225,11 +244,11 @@ const adminStudentController = {
           if (!current) return sendPageError(res,404)
           const staleProfile = result.reason === 'STALE_VERSION' || current.version !== version
           const values = Object.fromEntries(['name','sex','birth','school','grade','tel','address','teachingNote','administrativeNote'].map(key=>[key,typeof body[key]==='string'?body[key]:'']))
-          return res.status(staleProfile?409:400).render('admin/students/form',formContext({
+          return renderProfileRetry(req,res,staleProfile?409:400,{
             student:{...current,...values,version}, fieldErrors:staleProfile?{}:profileFieldErrors(result.fields), removeImageRequested:!staleProfile&&body.removeImage==='1', reasonError:!staleProfile&&result.reason==='REASON_REQUIRED',
             staleProfile, reason:typeof body.reason==='string'?body.reason:'',photoReselect:Boolean(req.file),
             formError:staleProfile?'資料已變更。下方保留本次輸入供核對，不能直接覆寫；請另開最新表單。':result.reason==='REASON_REQUIRED'?'更正離校學生資料須填寫原因。':'學生基本資料或版本不正確。'
-          }))
+          })
         }
         if (result.reason === 'LIFECYCLE_REQUIRED') return sendPageError(res, 400, '學籍異動請使用獨立操作。')
 
@@ -240,7 +259,7 @@ const adminStudentController = {
       updateCompleted = true
 
       req.flash('success_messages', responses.updateStudentSavedStudentProfile)
-      return res.redirect(navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}`))
+      return redirectProfileSaved(req,res,navigationUrl(res.locals.workspaceNav, `/admin/students/${studentId}`))
     } finally {
       if (uploadedImage && !updateCompleted) {
         await discardUnusedProfileImage(uploadedImage.url)

@@ -611,3 +611,8 @@
   .stu-scope .stu-detail-filters .stu-filter-field :is(input,select) { min-height: 44px; }
   .stu-scope .stu-detail-filters button { width: 100%; }
 }
+
+/* Local student photo retry: recovery notices and confirmation remain separate. */
+.stu-scope [data-student-retry-notice]:not(:empty), .stu-scope [data-student-duplicate] { margin-block-end: .75rem; }
+.stu-scope [data-student-retry-notice] .stu-notice { margin-block-end: .5rem; }
+.stu-scope [data-student-retry-notice]:focus { outline: 2px solid var(--accent); outline-offset: 2px; }

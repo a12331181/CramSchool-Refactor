@@ -2,18 +2,19 @@
 {{> workspace/page-heading}}
 <div class="ws-content">
 {{#if student}}
-<form class="ws-form stu-profile-form" data-student-dirty action="{{navHref @root "/admin/students/" student.id "?_method=PUT"}}" method="POST" enctype="multipart/form-data">
+<form class="ws-form stu-profile-form" data-student-dirty {{#unless staleProfile}}data-student-photo-retry{{/unless}} action="{{navHref @root "/admin/students/" student.id "?_method=PUT"}}" method="POST" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
   <input type="hidden" name="version" value="{{student.version}}">
 {{else}}
-<form class="ws-form stu-profile-form" data-student-dirty action="{{navHref @root "/admin/students"}}" method="POST" enctype="multipart/form-data">
+<form class="ws-form stu-profile-form" data-student-dirty {{#unless staleProfile}}data-student-photo-retry{{/unless}} action="{{navHref @root "/admin/students"}}" method="POST" enctype="multipart/form-data">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}">
 {{/if}}
-  {{#if formError}}<p role="alert" class="stu-notice">{{formError}}</p>{{/if}}
+  <div data-student-retry-notice aria-live="polite"></div>
+  {{#if formError}}<p data-student-original-error role="alert" class="stu-notice">{{formError}}</p>{{/if}}
   {{#if staleProfile}}<p><a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "/edit"}}" target="_blank" rel="noopener">另開最新資料核對</a></p>{{/if}}
-  {{#if photoReselect}}<p role="alert" class="stu-notice">未儲存的照片不會保留，請重新選取。原有照片不受影響。</p>{{/if}}
+  {{#if photoReselect}}<p data-student-original-error role="alert" class="stu-notice">未儲存的照片不會保留，請重新選取。原有照片不受影響。</p>{{/if}}
   {{#if duplicateCandidates}}
-  <section class="stu-notice" aria-label="可能重複建檔">
+  <section data-student-duplicate class="stu-notice" aria-label="可能重複建檔">
     <h2>可能重複建檔</h2><p>請先核對既有學生。若確認為不同學生，可繼續建立。</p>
     <ul class="stu-duplicate-list">{{#each duplicateCandidates}}<li><a href="{{navHref @root "/admin/students/" id}}" target="_blank" rel="noopener">{{name}}（{{studentNo}}）</a> · {{studentGradeLabel grade}} · {{#ifCond status 2}}離校{{else}}在學{{/ifCond}} · {{match}}</li>{{/each}}</ul>
     <label class="stu-check"><input type="checkbox" name="duplicateConfirmation" value="{{duplicateConfirmation}}" required> 已確認為不同學生</label>
