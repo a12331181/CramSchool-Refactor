@@ -54,3 +54,18 @@ test('student mobile date links preserve every validated filter and selected tea
  assert.equal(url.pathname,'/cramschool/timetable');assert.deepEqual(Object.fromEntries(url.searchParams),{date:'2026-12-12',mode:'day',viewScope:'classes',studentId:'21',courseId:'1',teacherId:'8',classroomId:'2',cancelled:'1'})
  const hidden=new URL(scheduleUrl({date:'2026-12-12',mode:'day',viewScope:'teaching',filters:{studentId:21}}),'https://example.invalid');assert.equal(hidden.searchParams.has('cancelled'),false)
 })
+
+
+test('teaching filter options exclude unrelated courses before fetching names; room and admin metadata remain available',async()=>{
+ const all=[1,2,3,5,8], queries=[]
+ const models={Calendar:{findAll:async q=>{assert.equal(q.where.TeacherId,7);return [{CourseId:1},{CourseId:2},{CourseId:8}]}},Course:{findAll:async q=>{queries.push(q);return all.filter(id=>!q.where||q.where.id.includes(id)).map(id=>({id}))}},Teacher:{findAll:async()=>[]},Classroom:{findAll:async()=>[]},Student:{findAll:async()=>[]}}
+ const service=loadService(models)
+ const ids=async(s,own,opts)=> (await service.filterOptions(s,own,opts)).courses.map(c=>c.id)
+ assert.deepEqual(await ids(scope,true,{}),[1,2,8])
+ assert.deepEqual(await ids(scope,true,{studentId:21}),[1,2])
+ assert.deepEqual(await ids(scope,false,{classOnly:true}),[1,5])
+ assert.deepEqual(await ids(scope,false,{}),all)
+ assert.deepEqual(await ids({admin:true},false,{}),all)
+ const before=queries.length
+ assert.deepEqual(await ids({admin:false,teacherId:null,pairs:[]},true,{}),[]);assert.equal(queries.length,before)
+})

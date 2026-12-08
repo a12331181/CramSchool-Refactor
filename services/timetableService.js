@@ -140,10 +140,16 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
 }
 
 async function filterOptions(scope, ownOnly = false, { classOnly = false, studentId } = {}) {
-  if (!scope) return { courses: [], teachers: [], rooms: [], students: [] }
+  if (!scope || (!scope.admin && (!Number.isSafeInteger(scope.teacherId) || scope.teacherId < 1))) return { courses: [], teachers: [], rooms: [], students: [] }
   const { studentIds, leftMakeupIds } = require('../policies/resourceScope')
   const studentCourses = !scope.admin && studentId !== undefined ? require('../policies/resourceScope').studentCourseIds(scope, studentId) : null
-  const allowedCourses = classOnly ? (scope.activeOwnedCourseIds || []).filter(id => !studentCourses || studentCourses.includes(id)) : studentCourses
+  let allowedCourses = classOnly ? (scope.activeOwnedCourseIds || []).filter(id => !studentCourses || studentCourses.includes(id)) : studentCourses
+  // In teaching mode the dropdown must not advertise unrelated course names.
+  // Keep room-only metadata and admin filters as before; actual rows retain the existing policy.
+  if (!scope.admin && ownOnly) {
+    const assignments = await Calendar.findAll({ attributes: ['CourseId'], where: { TeacherId: scope.teacherId }, group: ['CourseId'], raw: true })
+    allowedCourses = [...new Set(assignments.map(row => row.CourseId).filter(Number.isSafeInteger))].filter(id => !allowedCourses || allowedCourses.includes(id))
+  }
   const [courses, teachers, rooms, students] = await Promise.all(
     [Course, Teacher, Classroom, Student].map(model =>
       model.findAll({

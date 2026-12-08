@@ -15,9 +15,24 @@ const { allocateCourseNo, ReferenceNumberExhaustedError } = require('./reference
 const { getTeacherAccountInclude } = require('./teacherService')
 
 async function getCourseDirectoryPage({ limit, offset, scope }) {
+  if (!scope || (!scope.admin && (!Number.isSafeInteger(scope.teacherId) || scope.teacherId < 1))) return { courses: [], count: 0 }
+  // Scope before COUNT/LIMIT/OFFSET; action visibility alone is not a directory ACL.
+  const where = { isActive: true }
+  const assigned = !scope.admin ? await Calendar.findAll({
+    attributes: ['CourseId'], where: { TeacherId: scope.teacherId,
+      status: { [Op.in]: ['scheduled', 'completed', 'cancelled'] }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } },
+    group: ['CourseId'], raw: true
+  }) : []
+  const assignedIds = new Set(assigned.map(row => row.CourseId).filter(Number.isSafeInteger))
+  const diaryIds = !scope.admin ? await require('./diaryService').getReadableDiaryCourseIds(scope) : new Set()
+  if (!scope.admin) {
+    const ids = [...new Set([...scope.ownedCourseIds, ...scope.substituteCourseIds, ...assignedIds, ...diaryIds])]
+    if (!ids.length) return { courses: [], count: 0 }
+    where.id = { [Op.in]: ids }
+  }
   const { rows, count } = await Course.findAndCountAll({
     attributes: ['id', 'courseNo', 'name', 'time'],
-    where: { isActive: true },
+    where,
     include: [{ model: Teacher, attributes: ['id', 'name'], include: [getTeacherAccountInclude()] }],
     order: [['id', 'ASC']],
     limit,
@@ -25,20 +40,12 @@ async function getCourseDirectoryPage({ limit, offset, scope }) {
     raw: true,
     nest: true
   })
-
-  const assigned = scope?.teacherId && rows.length ? await Calendar.findAll({
-    attributes: ['CourseId'], where: { CourseId: rows.map(course => course.id), TeacherId: scope.teacherId,
-      status: { [Op.in]: ['scheduled', 'completed', 'cancelled'] }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } },
-    group: ['CourseId'], raw: true
-  }) : []
-  const diaryIds = await require('./diaryService').getReadableDiaryCourseIds(scope, rows.map(course => course.id))
-  const assignedIds = new Set(assigned.map(row => row.CourseId))
-  const canReadCourse = course => Boolean(scope?.admin || scope?.ownedCourseIds.includes(course.id) || assignedIds.has(course.id))
+  const canReadCourse = course => Boolean(scope.admin || scope.ownedCourseIds.includes(course.id) || assignedIds.has(course.id))
   return {
     courses: rows.map(course => ({
       ...course,
       canViewCalendar: canReadCourse(course),
-      canViewDiaries: diaryIds.has(course.id),
+      canViewDiaries: scope.admin || diaryIds.has(course.id),
       canViewRoster: Boolean(scope && require('../policies/resourceScope').canReadCourseRoster(scope, course.id))
     })),
     count

@@ -42,7 +42,7 @@ async function diaryCourseAccessWhere(scope, courseIds) {
 }
 
 async function getReadableDiaryCourseIds(scope, courseIds) {
-  if (!courseIds.length) return new Set()
+  if (courseIds?.length === 0) return new Set()
   const where = await diaryCourseAccessWhere(scope, courseIds)
   if (!where) return new Set()
   const rows = await Course.findAll({attributes:['id'],where,raw:true})

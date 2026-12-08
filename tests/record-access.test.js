@@ -198,8 +198,8 @@ test('course list diary actions share the directory access rules, not calendar a
  const models={sequelize:{where:(...a)=>a,col:x=>x,fn:(...a)=>a},Teacher:{},
   Diary:{findAll:async q=>{assert.equal(q.where.TeacherId,7);assert.equal(q.where.deletedAt,null);assert.deepEqual(q.where.CalendarId,{[Op.ne]:null});return own}},
   Calendar:{findAll:async q=>{if(q.where.endAt[Op.lte]){assert.deepEqual(q.where.status[Op.in],['scheduled','completed']);assert.ok(q.where[Op.and]);return ended}return [3,4,5].map(CourseId=>({CourseId}))}},
-  Course:{findAndCountAll:async()=>({rows:courses,count:courses.length}),findAll:async q=>{
-    const criteria=q.where[Op.or];return courses.filter(c=>q.where.id[Op.in].includes(c.id)&&criteria.some(rule=>Object.entries(rule).every(([k,v])=>typeof v==='object'?v[Op.in].includes(c[k]):c[k]===v)))
+  Course:{findAndCountAll:async q=>{const visible=courses.filter(c=>c.isActive&&(!q.where.id||q.where.id[Op.in].includes(c.id)));return {rows:visible.slice(q.offset,q.offset+q.limit),count:visible.length}},findAll:async q=>{
+    const criteria=q.where[Op.or];return courses.filter(c=>(!q.where.id||q.where.id[Op.in].includes(c.id))&&criteria.some(rule=>Object.entries(rule).every(([k,v])=>typeof v==='object'?v[Op.in].includes(c[k]):c[k]===v)))
   }}}
  const stubs={'../models':models,sequelize:{Op},'../policies/recordAccess':{recordWhere,getRecordScope:async()=>scope},'./teacherService':{getTeacherAccountInclude:()=>({})},'./recordAttachmentService':{}}
  const diaryService=loadService('../services/diaryService',stubs)
@@ -209,7 +209,10 @@ test('course list diary actions share the directory access rules, not calendar a
  try {
   Module._load=function(request,parent,...rest){if(request==='./diaryService'&&parent?.filename===require.resolve('../services/courseService'))return diaryService;return original.call(this,request,parent,...rest)}
   result=await service.getCourseDirectoryPage({limit:12,offset:0,scope})
+  const page=await service.getCourseDirectoryPage({limit:2,offset:4,scope});assert.deepEqual(page.courses.map(c=>c.id),[5]);assert.equal(page.count,5)
+  assert.deepEqual(await service.getCourseDirectoryPage({limit:12,offset:0,scope:{admin:false,teacherId:null,ownedCourseIds:[],substituteCourseIds:[]}}),{courses:[],count:0})
  } finally {Module._load=original}
+ assert.deepEqual(result.courses.map(c=>c.id),[1,2,3,4,5]);assert.equal(result.count,5)
  assert.deepEqual(result.courses.filter(c=>c.canViewDiaries).map(c=>c.id),[1,2,3])
  assert.equal(result.courses.find(c=>c.id===4).canViewCalendar,true)
  assert.equal(result.courses.find(c=>c.id===5).canViewCalendar,true)
