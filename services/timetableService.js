@@ -142,14 +142,15 @@ async function getSchedule({ day, mode, courseId, teacherId, classroomId, studen
 async function filterOptions(scope, ownOnly = false, { classOnly = false, studentId } = {}) {
   if (!scope) return { courses: [], teachers: [], rooms: [], students: [] }
   const { studentIds, leftMakeupIds } = require('../policies/resourceScope')
+  const studentCourses = !scope.admin && studentId !== undefined ? require('../policies/resourceScope').studentCourseIds(scope, studentId) : null
+  const allowedCourses = classOnly ? (scope.activeOwnedCourseIds || []).filter(id => !studentCourses || studentCourses.includes(id)) : studentCourses
   const [courses, teachers, rooms, students] = await Promise.all(
     [Course, Teacher, Classroom, Student].map(model =>
       model.findAll({
         attributes: ['id', 'name', ...(model === Student ? ['studentNo'] : model === Classroom ? ['isActive'] : [])],
         ...(model === Student && !scope.admin ? { where: { id: studentIds(scope), status: 1 } } : {}),
         ...(model === Teacher && ownOnly ? { where: { id: scope.teacherId || 0 } } : {}),
-        ...(model === Course && classOnly ? { where: { id: scope.activeOwnedCourseIds || [] } } : {}),
-        ...(model === Course && !scope.admin && studentId ? { where: { id: require('../policies/resourceScope').studentCourseIds(scope, studentId) } } : {}),
+        ...(model === Course && allowedCourses ? { where: { id: allowedCourses } } : {}),
         order: [
           ['name', 'ASC'],
           ['id', 'ASC']

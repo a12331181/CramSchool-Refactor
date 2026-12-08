@@ -5,7 +5,7 @@ const row=(id,CourseId,TeacherId)=>({id,CourseId,TeacherId,startAt:new Date('202
 test('student schedule intersection applies to all four display modes',()=>{
  for(const mode of ['day','week','month','rooms']){
   const q={mode,studentId:21}
-  assert.ok(canReadTimetableSession(scope,row(1,1,8),q))
+  assert.equal(canReadTimetableSession(scope,row(1,1,8),q),false)
   assert.ok(canReadTimetableSession(scope,row(12,2,7),q))
   assert.equal(canReadTimetableSession(scope,row(12,2,8),q),false)
   assert.equal(canReadTimetableSession(scope,row(13,2,7),q),false)
@@ -32,6 +32,18 @@ test('service returns only authorized matching student rows, including date-only
  const service=loadService({Calendar:{findAll:async q=>q.where.date?rows.map(r=>({...r,startAt:null,endAt:null,date:'2026-12-01'})):rows},Enrollment:{findAll:async()=>enrollments},SessionEnrollmentGrant:{findAll:async()=>[]},Course:{},Classroom:{},Teacher:{},User:{},Student:{}})
  for(const mode of ['day','week','month','rooms']){
   const result=await service.getSchedule({day:'2026-12-01',mode,studentId:21,accessScope:scope,metadataOnly:true})
-  assert.deepEqual(result.sessions.map(s=>s.id),[1,12]);assert.deepEqual(result.legacy.map(s=>s.id),[1])
+  assert.deepEqual(result.sessions.map(s=>s.id),[12]);assert.deepEqual(result.legacy.map(s=>s.id),[])
+  const classes=await service.getSchedule({day:'2026-12-01',mode,studentId:21,accessScope:scope,metadataOnly:true,viewScope:'classes'})
+  assert.deepEqual(classes.sessions.map(s=>s.id),[1]);assert.deepEqual(classes.legacy.map(s=>s.id),[1])
+ }
+})
+
+test('student filter never replaces selected teaching or class scope, including rooms',()=>{
+ for(const mode of ['day','week','month','rooms']){
+  const q={mode,studentId:21};
+  assert.equal(canReadTimetableSession(scope,row(1,1,8),{...q,viewScope:'teaching'}),false)
+  assert.equal(canReadTimetableSession(scope,row(12,2,7),{...q,viewScope:'teaching'}),true)
+  assert.equal(canReadTimetableSession(scope,row(1,1,8),{...q,viewScope:'classes'}),true)
+  assert.equal(canReadTimetableSession(scope,row(12,2,7),{...q,viewScope:'classes'}),false)
  }
 })

@@ -39,8 +39,9 @@ async function timetable(req, res) {
   if (!scope.admin && filters.studentId && !canReadStudent(scope, filters.studentId)) return sendPageError(res, 404)
   // Personal student views always intersect with owner pairs or exact assignment pairs,
   // even when mode=rooms, a teacher/course filter is present, or the result is printed.
-  const ownOnly = !scope.admin && mode !== 'rooms' && !filters.studentId && viewScope === 'teaching'
-  const classOnly = !scope.admin && mode !== 'rooms' && !filters.studentId && viewScope === 'classes'
+  const scopedView = !scope.admin && (mode !== 'rooms' || filters.studentId !== undefined)
+  const ownOnly = scopedView && viewScope === 'teaching'
+  const classOnly = scopedView && viewScope === 'classes'
   if (ownOnly && filters.teacherId && filters.teacherId !== scope.teacherId) return sendPageError(res, 404)
   if (classOnly && filters.courseId && !scope.activeOwnedCourseIds.includes(filters.courseId)) return sendPageError(res, 404)
   const [data, options] = await Promise.all([
