@@ -61,3 +61,12 @@ test('workspace billing uses SQL page bounds and preserves verified global issue
  calls.length=0;const page=await service.getStudentWorkspaceBilling({studentId:8,offset:20,limit:20,includeRows:true});assert.equal(page.balance,header.balance);assert.equal(page.count,207);assert.equal(page.rows.length,20);assert.equal(calls[3].offset,20);assert.equal(calls[3].limit,20);assert.deepEqual(calls[4],['ledger',20]);assert.equal(page.rows[0].bill.id,187)
  invalid=true;assert.equal((await service.getStudentWorkspaceBilling({studentId:8})).balance,null)
 })
+
+test('makeup groups preserve each paginated row exactly once, distinguish undecided and unknown states',()=>{
+ const file=require.resolve('../services/studentWorkspaceService'), original=Module._load
+ Module._load=function(request,parent,...rest){if(parent?.filename===file&&['../models','./studentService','./tuitionReportService','./makeupService'].includes(request))return {};return original.call(this,request,parent,...rest)}
+ let group;try{delete require.cache[file];group=require(file).groupMakeupRows}finally{Module._load=original;delete require.cache[file]}
+ const rows=[{id:1,state:''},{id:2,state:'pending'},{id:3,state:'scheduled'},{id:4,state:'completed'},{id:5,state:'closed'},{id:6,state:'unexpected'}]
+ assert.deepEqual(group(rows).flatMap(g=>g.rows.map(r=>r.id)),[1,2,3,4,5,6])
+ assert.deepEqual(group([rows[2]],'scheduled').map(g=>g.key),['scheduled'])
+})

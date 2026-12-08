@@ -517,3 +517,23 @@
   .stu-scope .stu-promotion-table td:nth-child(3),.stu-scope .stu-promotion-table td:nth-child(4) { grid-column:1/-1; }
   .stu-promotion-toolbar [data-promotion-count] { width:100%; }
 }
+
+/* Student detail: one identity, readable facts and bounded record cards. */
+.stu-profile-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;align-items:start}
+.stu-profile-columns>.ws-sheet{min-width:0;margin:0}
+.stu-task-links{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.65rem 0}
+.stu-task-links a{min-height:44px;display:inline-flex;align-items:center}
+.stu-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.5rem;margin:.85rem 0}
+.stu-summary-item{display:grid;gap:.2rem;padding:.65rem;border:1px solid var(--line);border-radius:8px;min-width:0}
+.stu-summary-item span,.stu-record-group h3 small{font-size:.8rem;color:var(--muted);font-weight:500}
+.stu-summary-item strong{font-size:1.15rem;overflow-wrap:anywhere}
+.stu-makeup-groups{display:grid;gap:.8rem;margin-top:1rem}
+.stu-record-group{min-width:0;border:1px solid var(--line);border-radius:9px;padding:.85rem}
+.stu-record-group h3{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:.4rem;font-size:1rem}
+.stu-record-card{min-width:0;padding:.8rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.stu-record-card p{margin:.25rem 0}
+.stu-facts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:.35rem .8rem;margin:.65rem 0}
+.stu-facts dt{font-size:.85rem;color:var(--muted);font-weight:500}.stu-facts dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.stu-balance{display:block;font-size:1.35rem;margin:.25rem 0;overflow-wrap:anywhere}
+.stu-audit-table details{max-width:32rem;overflow-wrap:anywhere}
+@media screen and (max-width:700px){.stu-profile-columns{grid-template-columns:minmax(0,1fr)}.stu-task-links{display:grid;gap:0}.stu-record-card .ws-tools>*{flex:1 1 8rem}.stu-audit-table details{max-width:100%}}

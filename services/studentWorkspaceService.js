@@ -32,7 +32,7 @@ async function readWorkspace(student, viewer, options) {
     MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
   ])
   const balance = billing.ok ? billing.balance : null
-  const result={currentCourses,history,pendingCount:attendancePage.pendingCount,pendingMakeups,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
+  const result={currentCourses,history,pendingCount:attendancePage.pendingCount,pendingMakeups,hasPending:attendancePage.pendingCount>0||pendingMakeups>0||balance!==0,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
   if(options.tab==='attendance'){
     result.rows=attendancePage.rows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,statusText:a.isCancelled?'課堂已取消':a.isOverdue?'逾期待點名':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')}))
     result.count=attendancePage.count
@@ -40,6 +40,7 @@ async function readWorkspace(student, viewer, options) {
   } else if(options.tab==='makeup'){
     const data=await listMakeups({studentId:student.id,date:getTaipeiDate(now),offset:options.offset,limit:pageSize,resolution:options.makeupResolution || undefined,readOnlySummary:true})
     result.rows=data.rows;result.count=data.count
+    result.makeupGroups=groupMakeupRows(data.rows,options.makeupResolution)
   } else if(options.tab==='billing'){
     result.billingUnavailable=!billing.ok
     result.rows=billing.ok?billing.rows.map(r=>({id:r.bill.id,number:r.bill.billNo||r.bill.draftNo,month:r.bill.billingMonth,status:({issued:'正式帳單',draft:'草稿',void:'已作廢'})[r.bill.status]||'待核對',total:amount(r.amount),paid:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.paidAmount:null):'—',remaining:r.bill.status==='issued'?amount(r.paymentStatus?.ok?r.paymentStatus.remainingAmount:null):'—',refund:r.bill.status==='issued'?amount(r.refunds?.ok?r.refunds.refundedAmount:null):'—'})):[]
@@ -53,4 +54,10 @@ async function readWorkspace(student, viewer, options) {
   }
   return result
 }
-module.exports={readWorkspace,tabs,pageSize}
+// Group only the SQL-paginated rows; labels explicitly describe this page, not global totals.
+function groupMakeupRows(rows,filter) {
+  const groups=[['unreviewed','尚未建立補課（含折抵）'],['pending','待安排'],['scheduled','已安排'],['completed','已完成'],['closed','已結案'],['review','狀態待核對']].map(([key,label])=>({key,label,rows:[]}))
+  for(const row of rows){const key=row.state||'unreviewed';(groups.find(g=>g.key===key)||groups[5]).rows.push(row)}
+  return groups.filter(g=>(!filter||g.key===filter||g.rows.length)&&(g.key!=='review'||g.rows.length))
+}
+module.exports={readWorkspace,tabs,pageSize,groupMakeupRows}
