@@ -1,6 +1,7 @@
 // Read-only projections of formal attendance and its linked compensation evidence.
 const { candidateEnrollments, getConfirmedSessionEnrollment, validInstant } = require('./courseSessionEnrollmentRules')
 const { mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
+const { classifyStudentAttendance, isOverdueAttendance } = require('./studentAttendanceState')
 const { validSession } = require('../policies/sessionAccess')
 const { validResolvedEvidence } = require('./makeupAttemptRules')
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
@@ -16,14 +17,14 @@ function index(items, field) {
   }
   return result
 }
-function buildRows({ sessions, enrollments, grants, attendance, makeups, attempts, targets, reviews, credits, targetMakeups = [] }) {
+function buildRows({ sessions, enrollments, grants, attendance, makeups, attempts, targets, reviews, credits, targetMakeups = [], now = new Date() }) {
   const rows = []
   const byCourse = index(enrollments, 'CourseId'), byCalendar = index(attendance, 'CalendarId')
   const byAttend = index(makeups, 'AttendId'), byLesson = index(attempts, 'MakeupLessonId')
   const byReview = index(reviews, 'AttendId'), byCredit = index(credits, 'ActiveLeaveAttendId')
   const targetMap = new Map(targets.map(t => [t.id, t])), targetAssignments = index(targetMakeups, 'TargetCalendarId')
   for (const session of sessions) {
-    if (session.sessionKind === 'standalone_makeup' || session.status === 'cancelled') continue
+    if (session.sessionKind === 'standalone_makeup' || session.status === 'cancelled' || (validInstant(session.endAt) && session.endAt > now)) continue
     const day = validInstant(session.startAt) ? getTaipeiDate(session.startAt) : session.date
     const instant = session.startAt || day
     const expected = index(candidateEnrollments(mergeSessionGrants(byCourse.get(session.CourseId) || [], grants, session), instant), 'StudentId')
@@ -34,7 +35,9 @@ function buildRows({ sessions, enrollments, grants, attendance, makeups, attempt
       // Dates-only and ambiguous historical records remain visible but do not inflate the denominator.
       const duplicateRole = (targetAssignments.get(session.id) || []).some(m => m.Attend?.StudentId === studentId)
       const eligible = Boolean(enrollment && !duplicateRole && validSession(session) && ['scheduled', 'completed'].includes(session.status))
-      const known = Boolean(eligible && !duplicateRole && session.status === 'completed' && a && a.EnrollmentId === enrollment.id && marked.has(a.status))
+      const status = eligible ? classifyStudentAttendance(session, records, enrollment, now.getTime()) : 'review'
+      const known = Boolean(eligible && session.status === 'completed' && marked.has(status))
+      const awaitingCompletion = eligible && session.status === 'scheduled' && marked.has(status)
       const absent = known && a.status !== 'present'
       const lessons = a ? byAttend.get(a.id) || [] : [], lesson = lessons.length === 1 ? lessons[0] : null
       const lessonAttempts = lesson ? byLesson.get(lesson.id) || [] : []
@@ -53,7 +56,7 @@ function buildRows({ sessions, enrollments, grants, attendance, makeups, attempt
       const otherClosed = Boolean(lesson?.state === 'closed' && !creditRows.length && !approvedReview)
       const closed = Boolean(absent && !conflict && (makeupComplete || issuedCredit || otherClosed))
       rows.push({ studentId, courseId: session.CourseId, calendarId: session.id, day, startAt: session.startAt,
-        status: known ? a.status : 'review', originalStatus: records.map(r => r.status ?? 'unknown').join(' / ') || null, known, eligible, absent, makeupComplete, issuedCredit, closed,
+        status, awaitingCompletion, overdueMark: isOverdueAttendance(session,status,now.getTime()), originalStatus: records.map(r => r.status ?? 'unknown').join(' / ') || null, known, eligible, absent, makeupComplete, issuedCredit, closed,
         compensationReview: Boolean(absent && (conflict || (lesson?.state === 'completed' && !makeupComplete))),
         makeupState: lesson?.state || null, attendId: a?.id || null,
         attempts: lessonAttempts.map(attempt => ({ id: attempt.id, calendarId: attempt.CalendarId, state: attempt.state,
@@ -70,7 +73,10 @@ function summarize(rows) {
   const excused = rows.filter(r => r.known && r.status === 'excused').length, unexcused = rows.filter(r => r.known && r.status === 'absent').length
   const makeup = rows.filter(r => r.makeupComplete).length, closed = rows.filter(r => r.closed).length
   const percent = (n, d) => d ? 100 * n / d : null
-  return { expected, known, absent, present, excused, unexcused, makeup, closed, review: expected - known, unknown: rows.length - expected,
+  const pendingMark = rows.filter(r=>r.eligible && r.status==='unmarked').length
+  const overdueMark = rows.filter(r=>r.eligible && r.status==='unmarked' && r.overdueMark).length
+  const awaitingCompletion = rows.filter(r=>r.eligible && r.awaitingCompletion).length
+  return { expected, known, absent, present, excused, unexcused, makeup, closed, pendingMark, overdueMark, awaitingCompletion, review: expected - known - pendingMark - awaitingCompletion, unknown: rows.length - expected,
     absenceRate: percent(absent, known), presentRate: percent(present, known), excusedRate: percent(excused, known), unexcusedRate: percent(unexcused, known),
     learningRate: percent(present + makeup, known), compensationRate: percent(closed, absent), completenessRate: percent(known, expected) }
 }

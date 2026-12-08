@@ -1,7 +1,7 @@
 {{#if schoolPending}}
 <section class="ws-panel mt-3 p-3">
   <header class="ws-panel-head"><h2>教務待辦（跨日期）</h2></header>
-  <p>已結束尚未完成課堂 {{schoolPending.uncompleted}} 堂；未有正式場次日誌 {{schoolPending.withoutDiary}} 堂（含舊日誌待核對）。</p>
+  <p>已結束尚未關課 {{schoolPending.uncompleted}} 堂（課堂數，非未點名學生數）；未有正式場次日誌 {{schoolPending.withoutDiary}} 堂（含舊日誌待核對）。</p>
   <h3>待完成課堂（最早 10 筆）</h3>
   <ul>{{#each schoolPending.sessions}}<li>{{time}} · {{courseName}} <a href="{{roster}}">查閱點名</a></li>{{else}}<li>沒有待完成課堂。</li>{{/each}}</ul>
   <h3>待日誌（最早 10 筆）</h3>

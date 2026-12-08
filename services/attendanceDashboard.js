@@ -15,7 +15,7 @@ function buildDashboard(rows, alerts, {month, periodStart, periodEnd}) {
     return [...byId.values()].sort(compareRisk)
   }
   const totals = summarize(rows)
-  return {month,periodStart,periodEnd,crossMonth,totals,pending:totals.review+totals.unknown,
+  return {month,periodStart,periodEnd,crossMonth,totals,pending:totals.review+totals.unknown+totals.pendingMark+totals.awaitingCompletion,
     riskCount:new Set(alerts.map(a=>a.studentId)).size,
     alerts:alerts.slice().sort((a,b)=>Number(b.consecutive)-Number(a.consecutive)||(b.absenceRate??-1)-(a.absenceRate??-1)||a.studentId-b.studentId||a.courseId-b.courseId),
     studentTotals:groups('studentId','studentName'),courseTotals:groups('courseId','courseName'),

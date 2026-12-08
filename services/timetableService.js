@@ -13,9 +13,9 @@ const labels = require('../constants/courseSessionStatusLabels')
 
 const { loadSessionGrantRows, mergeSessionGrants } = require('./sessionEnrollmentGrantRules')
 const { getStudentMakeupIds } = require('./makeupService')
+const { summarizeRegularAttendance } = require('./studentAttendanceState')
 const { isMakeupSource } = require('./makeupEligibility')
 const {
-  getCandidateEnrollmentWhere,
   getConfirmedSessionEnrollment
 } = require('./courseSessionEnrollmentRules')
 
@@ -170,7 +170,8 @@ async function filterOptions(scope, ownOnly = false, { classOnly = false, studen
 }
 
 async function getTodaySessions(user) {
-  const day = getTaipeiDate()
+  const now = new Date()
+  const day = getTaipeiDate(now)
   const scope = await require('../policies/resourceScope').resourceScope(user)
   if (!scope.admin && !scope.teacherId) return []
   const { sessions } = await getSchedule({
@@ -183,13 +184,12 @@ async function getTodaySessions(user) {
   const [enrollments, attendance, makeups, attempts, grants] = await Promise.all([
     Enrollment.findAll({
       where: {
-        CourseId: [...new Set(sessions.map(row => row.CourseId))],
-        [Op.or]: [...new Set(sessions.map(row => row.startDay))].map(day => getCandidateEnrollmentWhere(day, Op))
+        CourseId: [...new Set(sessions.map(row => row.CourseId))]
       },
       raw: true
     }),
     Attend.findAll({
-      attributes: ['CalendarId', 'StudentId'],
+      attributes: ['CalendarId', 'StudentId', 'EnrollmentId', 'status'],
       where: { CalendarId: sessions.map(row => row.id) },
       raw: true
     }),
@@ -198,30 +198,21 @@ async function getTodaySessions(user) {
     loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,sessions.map(row=>row.id))
   ])
   return sessions.map(row => {
-    const expected = new Map()
-    for (const entry of (isStandaloneMakeup(row) ? [] : mergeSessionGrants(enrollments.filter(entry => entry.CourseId === row.CourseId), grants, row))) {
-      if (!expected.has(entry.StudentId)) expected.set(entry.StudentId, [])
-      expected.get(entry.StudentId).push(entry)
-    }
-    const marked = new Set(
-      attendance.filter(entry => entry.CalendarId === row.id).map(entry => entry.StudentId)
-    )
-    const count = [...expected].filter(
-      ([id, rows]) => approvedOn(rows, row.startAt) && !marked.has(id)
-    ).length
     const assigned=makeups.filter(m=>m.TargetCalendarId===row.id)
+    const regular=summarizeRegularAttendance(row,mergeSessionGrants(enrollments.filter(entry=>entry.CourseId===row.CourseId),grants,row),attendance.filter(entry=>entry.CalendarId===row.id),now.getTime(),assigned)
     const completedCount=attempts.filter(a=>a.CalendarId===row.id&&['completed','missed'].includes(a.state)).length
     const makeupPending=assigned.filter(m=>!isMakeupSource(m)||!attempts.some(a=>a.CalendarId===row.id&&a.MakeupLessonId===m.id&&a.assignmentVersion===m.version&&a.activeMarker===1&&['present','excused','absent'].includes(a.attendanceStatus))).length
-    const pending=count+makeupPending
+    const parts=[]
+    if(regular.pending) parts.push(`待點名 ${regular.pending} 位${regular.overdue?`（逾期 ${regular.overdue}）`:''}`)
+    if(regular.review) parts.push(`待核對 ${regular.review} 位`)
+    if(regular.inProgress) parts.push(`授課中未點名 ${regular.inProgress} 位`)
+    if(regular.notStarted) parts.push(`尚未開始 ${regular.notStarted} 位`)
+    if(makeupPending) parts.push(`補課待點或核對 ${makeupPending} 筆`)
+    if(regular.marked) parts.push(`已點名 ${regular.marked} 位`)
+    if(completedCount) parts.push(`補課已記錄 ${completedCount} 筆`)
     return {
       ...row,
-      attendanceText: row.cancelled || row.status===STATUS.COMPLETED
-        ? row.label
-        : pending
-          ? '待點或核對 ' + pending + ' 位'
-          : marked.size || assigned.length || completedCount
-            ? '已點名'
-            : '尚無可點名學生'
+      attendanceText: row.cancelled ? row.label : [row.label,...(parts.length?parts:['尚無可點名學生'])].join(' · ')
     }
   })
 }

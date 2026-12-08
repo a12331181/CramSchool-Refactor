@@ -631,3 +631,11 @@
   .stu-scope .stu-reenroll-table thead th:nth-child(4) { width: 20%; }
   .stu-scope .stu-reenroll-table .ws-btn { max-width: 100%; }
 }
+
+/* Attendance status breakdown: keep status text readable at narrow widths. */
+.att-dashboard .att-status-breakdown { display:grid; grid-template-columns:minmax(0,1fr); gap:.25rem; overflow-wrap:anywhere; }
+.att-dashboard .att-status-breakdown strong { font-variant-numeric:tabular-nums; }
+.att-dashboard .att-filter>div,.att-dashboard .att-advanced>div,.att-dashboard .att-layout>section { min-width:0; }
+.ws-today li>span { min-width:0; overflow-wrap:anywhere; }
+.ws-today .ws-today-attendance { flex:1 1 12rem; }
+@media(max-width:650px) { .ws-today .ws-today-attendance { flex-basis:100%; } .att-dashboard .att-actions .ws-btn { min-height:44px; } }

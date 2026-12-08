@@ -69,3 +69,16 @@ test('teaching filter options exclude unrelated courses before fetching names; r
  const before=queries.length
  assert.deepEqual(await ids({admin:false,teacherId:null,pairs:[]},true,{}),[]);assert.equal(queries.length,before)
 })
+
+test('today regular attendance uses actual status, confirmed enrollment and time, not presence of an Attend row',()=>{
+ const {summarizeRegularAttendance}=require('../services/studentAttendanceState')
+ const session={id:1,CourseId:2,TeacherId:7,status:'scheduled',sessionKind:'regular',startAt:new Date('2026-12-01T00:00Z'),endAt:new Date('2026-12-01T01:00Z')}
+ const enrollments=[1,2,3,4,5].map(StudentId=>({id:StudentId,StudentId,CourseId:2,status:'active',startsOn:'2026-11-01'}))
+ const attendance=[{StudentId:1,EnrollmentId:1,status:'unmarked'},{StudentId:2,EnrollmentId:999,status:'present'},{StudentId:3,EnrollmentId:3,status:'present'},{StudentId:4,EnrollmentId:4,status:'present'},{StudentId:4,EnrollmentId:4,status:'present'},{StudentId:9,EnrollmentId:9,status:'present'}]
+ const summary=at=>summarizeRegularAttendance(session,enrollments,attendance,new Date(at).getTime())
+ assert.deepEqual(summary('2026-12-01T02:00Z'),{marked:1,pending:2,overdue:2,review:3,inProgress:0,notStarted:0})
+ assert.deepEqual(summary('2026-12-01T01:30Z'),{marked:1,pending:2,overdue:0,review:3,inProgress:0,notStarted:0})
+ assert.deepEqual(summary('2026-12-01T00:30Z'),{marked:1,pending:0,overdue:0,review:3,inProgress:2,notStarted:0})
+ assert.deepEqual(summary('2026-11-30T23:30Z'),{marked:0,pending:0,overdue:0,review:3,inProgress:0,notStarted:3})
+ assert.deepEqual(summarizeRegularAttendance(session,enrollments,attendance,new Date('2026-12-01T02:00Z').getTime(),[{Attend:{StudentId:3}}]),{marked:0,pending:2,overdue:2,review:4,inProgress:0,notStarted:0})
+})

@@ -45,7 +45,7 @@ function createAnalysisService(models, Op, now = () => new Date()) {
       ])
       const attempts = await models.MakeupAttempt.findAll({ ...q, where: { MakeupLessonId: makeups.map(m => m.id) } })
       const targets = await models.Calendar.findAll({ ...q, where: { id: [...new Set(attempts.map(a => a.CalendarId))] } })
-      let history = buildRows({ sessions, enrollments, grants, attendance, makeups, attempts, targets, reviews, targetMakeups, credits: creditRows.map(c => ({ ...c, billStatus: c.TuitionBill?.status })) })
+      let history = buildRows({ now: instant, sessions, enrollments, grants, attendance, makeups, attempts, targets, reviews, targetMakeups, credits: creditRows.map(c => ({ ...c, billStatus: c.TuitionBill?.status })) })
       if (allowedPairs) history = history.filter(row => allowedPairs.has(key(row.courseId, row.studentId)))
       const [students, courseRows] = await Promise.all([
         models.Student.findAll({ ...q, attributes: ['id', 'name'], where: { id: [...new Set(history.map(r => r.studentId))] } }),
