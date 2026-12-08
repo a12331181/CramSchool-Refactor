@@ -51,20 +51,25 @@ function createResourceScope({ Op, Teacher, Course, Calendar, Enrollment, Sessio
     if (valid.length) {
       const byId = new Map(valid.map(s => [s.id, s]))
       makeups = await MakeupLesson.findAll({ attributes: ['id','AttendId','TargetCalendarId','state','version','unexcusedApproved'], where: { TargetCalendarId: [...byId.keys()], state: 'scheduled' }, include: [{ model: Attend, attributes: ['id','StudentId','status','version','CalendarId','EnrollmentId'], where: { status: ['excused', 'absent'] }, required: true }], raw: true, nest: true })
-      for (const row of makeups) if (row.Attend?.StudentId && isMakeupSource(row) && byId.has(row.TargetCalendarId)) pairs.push({ CourseId: byId.get(row.TargetCalendarId).CourseId, StudentId: row.Attend.StudentId, access: 'session', calendarId: row.TargetCalendarId })
+
     }
-    const ids = [...new Set(pairs.map(p => p.StudentId))]
+    // A scheduled makeup alone is not proof of student eligibility. Validate
+    // source attendance, compensation, target roster and attempt for BOTH statuses.
+    const candidates = makeups.filter(m => isMakeupSource(m) && Number.isSafeInteger(m.Attend?.StudentId))
+    const ids = [...new Set([...pairs.map(p => p.StudentId), ...candidates.map(m => m.Attend.StudentId)])]
     const activeStudents = ids.length ? await Student.findAll({ attributes: ['id'], where: { id: ids, status: 1 }, raw: true }) : []
     const activeIds = new Set(activeStudents.map(s => s.id))
     scope.pairs = pairs.filter(p => activeIds.has(p.StudentId))
-    const candidates=makeups.filter(m=>isMakeupSource(m)&&m.Attend?.StudentId&&!activeIds.has(m.Attend.StudentId))
-    if(candidates.length){
-      const left=await Student.findAll({attributes:['id'],where:{id:[...new Set(candidates.map(m=>m.Attend.StudentId))],status:2},raw:true})
-      const leftIds=new Set(left.map(s=>s.id))
-      for(const lesson of candidates.filter(m=>leftIds.has(m.Attend.StudentId))){
-        const pair=await retainedMakeupPair({Calendar,Course,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBillItem},Op,scope,lesson,valid.find(s=>s.id===lesson.TargetCalendarId),now)
-        if(pair)scope.leftMakeupPairs.push(pair)
-      }
+    const remaining = [...new Set(candidates.map(m => m.Attend.StudentId).filter(id => !activeIds.has(id)))]
+    const left = remaining.length ? await Student.findAll({attributes:['id'],where:{id:remaining,status:2},raw:true}) : []
+    const leftIds = new Set(left.map(s => s.id))
+    for (const lesson of candidates) {
+      const id = lesson.Attend.StudentId
+      if (!activeIds.has(id) && !leftIds.has(id)) continue
+      const pair = await retainedMakeupPair({Calendar,Course,Attend,Enrollment,SessionEnrollmentGrant,MakeupLesson,MakeupAttempt,TuitionLeaveReview,TuitionBillItem},Op,scope,lesson,valid.find(s=>s.id===lesson.TargetCalendarId),now)
+      if (!pair) continue
+      if (activeIds.has(id)) scope.pairs.push({...pair,retainedMakeup:false,verifiedMakeup:true})
+      else scope.leftMakeupPairs.push(pair)
     }
     return scope
   }

@@ -1,4 +1,4 @@
-// A left student's personal data can be opened ONLY through one verified assigned makeup.
+// Makeup-only personal access requires verified evidence, regardless of student status.
 // Use the same source, target roster and attempt evidence as makeup attendance writes.
 const { validSession,hasSessionPersonalAccess }=require('./sessionAccess')
 const { isStandaloneMakeup }=require('../utils/sessionKind')
@@ -9,13 +9,13 @@ const { readCompensation }=require('../services/absenceCompensationRules')
 const { validEvidence,attemptData }=require('../services/makeupAttemptRules')
 async function retainedMakeupPair(models,Op,scope,lesson,expectedTarget,now) {
   const {Calendar,Course,Attend,MakeupAttempt}=models
-  if(!Number.isSafeInteger(lesson.id)||!Number.isSafeInteger(lesson.AttendId)||!expectedTarget)return null
+  if(!Number.isSafeInteger(lesson.id)||!Number.isSafeInteger(lesson.AttendId)||!expectedTarget||lesson.TargetCalendarId!==expectedTarget.id)return null
   const target=await Calendar.findByPk(expectedTarget.id,{raw:true})
   if(!target||target.version!==expectedTarget.version||target.CourseId!==expectedTarget.CourseId||!hasSessionPersonalAccess(scope,target,now))return null
   const targetCourse=await Course.findByPk(target.CourseId,{attributes:['id','isActive'],raw:true})
   if(Number(targetCourse?.isActive)!==1)return null
   const source=await Attend.findByPk(lesson.AttendId,{raw:true})
-  if(!source||source.StudentId!==lesson.Attend?.StudentId||!isMakeupSource({...lesson,Attend:source}))return null
+  if(!source||source.id!==lesson.AttendId||source.StudentId!==lesson.Attend?.StudentId||!isMakeupSource({...lesson,Attend:source}))return null
   const original=await Calendar.findByPk(source.CalendarId,{raw:true})
   if(!validSession(original)||isStandaloneMakeup(original)||!['scheduled','completed'].includes(original.status)||original.endAt>target.startAt||original.endAt>now)return null
   const originalCourse=await Course.findByPk(original.CourseId,{attributes:['id','isActive'],raw:true})

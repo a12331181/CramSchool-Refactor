@@ -79,3 +79,18 @@ test('admin workspace batches across courses without borrowing another course en
  const pending=await service.getAdminWorkspaceAttendance({...args,pendingOnly:true});assert.deepEqual(pending.map(r=>r.calendarId),[1,5]);assert.equal(reads.length,4);assert.ok(!reads[2][1].attributes.includes('content'));assert.ok(!reads[2][1].include[0].attributes.includes('reason'))
  assert.deepEqual(pending.map(r=>r.calendarId),full.filter(r=>r.status==='unmarked'&&!r.isCancelled).map(r=>r.calendarId))
 })
+
+test('active student makeup must pass the same evidence checks as retained makeup',async()=>{
+ const valid=await fixture({studentStatus:1}).get(viewer,now);assert.deepEqual(studentIds(valid),[21]);assert.deepEqual(leftMakeupIds(valid),[]);assert.equal(valid.pairs.find(p=>p.StudentId===21).calendarId,10)
+ for(const opts of [{sourceChanges:{EnrollmentId:99}},{credit:true},{duplicate:true},{attemptChanges:{assignmentVersion:99}},{originalActive:false}]){
+  const scope=await fixture({...opts,studentStatus:1}).get(viewer,now);assert.equal(canReadStudent(scope,21),false,JSON.stringify(opts))
+ }
+})
+
+test('active cross-class makeup profile exposes exact verified session without fabricating enrollment',async()=>{
+ const scope=await fixture({studentStatus:1}).get(viewer,now)
+ const service=loadStudent({Student:{findOne:async()=>({toJSON:()=>({id:21,name:'學生',EnrolledCourses:[],tel:'private'})})}})
+ const result=await service.getStudentDetails(21,scope)
+ assert.equal(result.ownerProfile,false);assert.deepEqual(result.enrolledCourses,[]);assert.equal(result.student.tel,undefined)
+ assert.deepEqual(result.makeupSessions.map(s=>[s.courseId,s.calendarId]),[[2,10]])
+})

@@ -19,14 +19,14 @@ function fixture({ standalone=false, teachers = [{ id: 7 }], sessions = [
     Calendar: { async findAll(q) { assert.equal(q.where.TeacherId, 7); assert.equal(q.where.status, 'scheduled'); assert.equal(q.where.endAt[Op.gt].getTime(), now.getTime()-30*60000); assert.equal(q.where.startAt[Op.lte].getTime(), now.getTime()+24*60*60000); assert.equal(q.include[0].where.isActive, true); return sessions } },
     Enrollment: { async findAll(q) { assert.deepEqual(q.where.CourseId.sort(), standalone?[1]:[1, 2]); return rows.filter(r => q.where.CourseId.includes(r.CourseId)) } },
     Attend: {}, MakeupLesson: { async findAll(q) { assert.deepEqual(q.where.TargetCalendarId, [11]); assert.equal(q.where.state, 'scheduled'); assert.deepEqual(q.include[0].where.status, ['excused','absent']); return [{ TargetCalendarId: 11, Attend: { StudentId: 33, status:'excused' } }, {TargetCalendarId:11, Attend:{StudentId:34,status:'absent'}}, {TargetCalendarId:11,unexcusedApproved:true,Attend:{StudentId:35,status:'absent'}}] } },
-    Student: { async findAll(q) { assert.equal(q.where.status, 1); return q.where.id.filter(id => id !== 32).map(id => ({ id })) } }
+    Student: { async findAll(q) { return q.where.status === 1 ? q.where.id.filter(id => id !== 32).map(id => ({ id })) : [] } }
   })
   return { get, calls }
 }
-test('teacher sees own current class and future/current substitute roster only, including scheduled makeup', async () => {
+test('teacher sees own current class and future/current substitute roster only, rejecting unverified scheduled makeup', async () => {
   const s = await fixture().get(viewer, now)
-  assert.deepEqual(studentIds(s), [21, 31, 33, 35]); assert.deepEqual(studentIds(s, 1), [21]); assert.deepEqual(studentIds(s, 2), [31, 33, 35])
-  assert.deepEqual(studentCourseIds(s, 33), [2]); assert.equal(canReadStudent(s, 41), false); assert.equal(canReadStudent(s, 32), false)
+  assert.deepEqual(studentIds(s), [21, 31]); assert.deepEqual(studentIds(s, 1), [21]); assert.deepEqual(studentIds(s, 2), [31])
+  assert.deepEqual(studentCourseIds(s, 33), []); assert.equal(canReadStudent(s, 41), false); assert.equal(canReadStudent(s, 32), false)
   assert.equal(require('../policies/studentAccess').studentAccess(s,21),'owner'); assert.equal(require('../policies/studentAccess').studentAccess(s,31),'session');
   assert.equal(canReadCourseRoster(s, 2), true); assert.equal(canReadCourseRoster(s, 3), false)
 })
@@ -71,6 +71,6 @@ test('authorized photo returns private no-store and rejects missing file/symlink
   await fs.writeFile(path.join(dir, 'other.png'), bytes); await fs.symlink(path.join(dir, 'other.png'), path.join(dir, filename)); const symlink = response(); await serve(req, symlink); assert.equal(symlink.code, 404)
 })
 
-test('standalone substitute gets only assigned makeup students, not anchor class roster',async()=>{
- const s=await fixture({standalone:true}).get(viewer,now);assert.deepEqual(studentIds(s),[21,33,35]);assert.equal(canReadCourseRoster(s,2),false);assert.equal(canReadStudent(s,31),false);assert.equal(canReadStudent(s,33),true)
+test('standalone substitute rejects unverified makeup and anchor class roster',async()=>{
+ const s=await fixture({standalone:true}).get(viewer,now);assert.deepEqual(studentIds(s),[21]);assert.equal(canReadCourseRoster(s,2),false);assert.equal(canReadStudent(s,31),false);assert.equal(canReadStudent(s,33),false)
 })

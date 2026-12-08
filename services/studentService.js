@@ -60,7 +60,8 @@ async function getStudentDetails(studentId, scope) {
   const currentIds = new Set(currentMemberships(periods).map(row => row.CourseId))
   const enrolledCourses = candidates.filter(c => currentIds.has(c.id))
   if (!scope.admin && typeof studentData.image === 'string' && !studentData.image.startsWith('/upload/')) studentData.image = null
-  return { student: projectStudent(studentData, access), enrolledCourses, ownerProfile: access === 'owner' || access === 'admin' }
+  const makeupSessions = (scope.pairs || []).filter(p=>p.StudentId===studentId&&p.verifiedMakeup).map(p=>({courseId:p.CourseId,calendarId:p.calendarId,start:require('../utils/date').formatTaipeiDateTime(p.startAt)}))
+  return { student: projectStudent(studentData, access), enrolledCourses, ownerProfile: access === 'owner' || access === 'admin', makeupSessions }
 }
 
 function studentSearch(query) {
