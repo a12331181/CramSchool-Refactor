@@ -469,9 +469,9 @@ async function getAdminWorkspaceAttendancePage({studentId,viewer,periods,courseI
     const batchSize=100
     for(;;){
       const calendars=await Calendar.findAll({
-        attributes:['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status',...(!pendingOnly?['content']:[])],
+        attributes:['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status'],
         where:{CourseId:{[Op.in]:courseIds},sessionKind:'regular',...(cursor!==null?{id:{[Op.lt]:cursor}}:{}),...(pendingOnly?{status:{[Op.in]:['scheduled','completed']},endAt:{[Op.lte]:now}}:{})},
-        include:[{model:Attend,attributes:['id','EnrollmentId','status',...(!pendingOnly?['reason']:[])],where:{StudentId:studentId},required:false}],
+        include:[{model:Attend,attributes:['id','EnrollmentId','status'],where:{StudentId:studentId},required:false}],
         limit:batchSize,subQuery:true,order:[['id','DESC']],transaction
       })
       if(!calendars.length)break
@@ -482,7 +482,24 @@ async function getAdminWorkspaceAttendancePage({studentId,viewer,periods,courseI
       cursor=next
       if(calendars.length<batchSize)break
     }
-    return page.result()
+    const result=page.result()
+    if (!result.rows.length) return result
+    // Large text columns are needed only for the requested page, not for
+    // every historical calendar used to establish eligibility and totals.
+    const details=await Calendar.findAll({
+      attributes:['id','content'],
+      where:{id:{[Op.in]:result.rows.map(row=>row.calendarId)},CourseId:{[Op.in]:courseIds},sessionKind:'regular'},
+      include:[{model:Attend,attributes:['id','reason'],where:{StudentId:studentId},required:false}],
+      transaction
+    })
+    const byId=new Map(details.map(row=>{const plain=row.get({plain:true});return [plain.id,plain]}))
+    for(const row of result.rows){
+      const detail=byId.get(row.calendarId)
+      if(!detail)throw new Error('Attendance page changed during snapshot read')
+      row.content=detail.content
+      row.reason=['review','cancelled'].includes(row.status)?'':detail.Attends?.[0]?.reason??''
+    }
+    return result
   })
 }
 
