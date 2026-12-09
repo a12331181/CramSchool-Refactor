@@ -10,82 +10,126 @@ const STUDENT_STATUS = require('../constants/studentStatus')
 
 const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
 const { inspectEnrollmentConflicts } = require('./studentEnrollmentConflictService')
-const { currentMembership, currentMemberships } = require('./currentEnrollmentRules')
+const { currentMembership, currentMemberships, historicalMembershipStates } = require('./currentEnrollmentRules')
 const { assertEnrollmentUtc } = require('./courseSessionEnrollmentRules')
 const { lockStudentActor } = require('./studentWriteAccess')
 const { isEffectiveAdmin, readReason } = require('../utils/accountLifecycle')
 const { readWithdrawalImpact } = require('./enrollmentWithdrawalService')
 const { withdrawalToken, acceptedToken } = require('./enrollmentWithdrawalRules')
 
-async function runAddEnrollment({ studentId, courseId, confirmation }, identity, write) {
+async function prepareAddEnrollment({studentId,courseId}, actor, transaction, startsAt, historyOnly=false) {
+  // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
+  const student = await Student.findByPk(studentId, {
+    attributes: ['id', 'status', 'version', 'name', 'studentNo'],
+    raw: true,
+    transaction,
+    lock: transaction.LOCK.UPDATE
+  })
+
+  if (!student || Number(student.status) !== STUDENT_STATUS.ACTIVE) {
+    return {
+      allowed: false,
+      created: false,
+      reason: 'STUDENT_UNAVAILABLE'
+    }
+  }
+
+  const course = await Course.findByPk(courseId, {
+    attributes: ['id', 'isActive', 'name', 'courseNo', 'type', 'price', 'TeacherId', 'time'],
+    raw: true,
+    transaction,
+    lock: transaction.LOCK.UPDATE
+  })
+
+  if (!course || !course.isActive) {
+    return {
+      allowed: false,
+      created: false,
+      reason: 'COURSE_UNAVAILABLE'
+    }
+  }
+
+  startsAt=startsAt??new Date()
+  const startsOn = getTaipeiDate(startsAt)
+  const rows = await Enrollment.findAll({ where: { StudentId: studentId, CourseId: courseId }, raw: true, transaction, order: [['id', 'ASC']] })
+  const membership = currentMembership(rows, startsAt)
+  if (membership.state === 'active') return { allowed: false, created: false, reason: 'ALREADY_ENROLLED' }
+  if (membership.state === 'review' || rows.some(row => row.endsAt > startsAt || row.endsOn > startsOn)) {
+    return { allowed: false, created: false, reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW' }
+  }
+
+  if (historyOnly && (!rows.some(row=>row.status===ENROLLMENT_STATUS.ENDED) || [...historicalMembershipStates(rows,startsAt).values()].some(state=>state!=='ended'))) {
+    return {allowed:false,created:false,reason:'HISTORY_REQUIRED'}
+  }
+  const impact = await inspectEnrollmentConflicts(studentId, courseId, startsAt, transaction)
+  const { evidence, ...summary } = impact
+  const token = withdrawalToken(actor.id, ['enrollment-add', student.id, student.version, student.status,
+    course.id, course.name, course.courseNo, course.type, course.price, course.isActive, course.TeacherId, course.time, rows, evidence])
+  const teacher = Number.isSafeInteger(course.TeacherId) ? await Teacher.findByPk(course.TeacherId,{attributes:['name'],raw:true,transaction}) : null
+  const preview = {student, course:{...course,teacherName:teacher?.name||'待核對'}, ...summary, token, allowed: !impact.review.length && !impact.conflicts.length}
+  return {ok:true,preview,startsAt,startsOn}
+}
+
+async function persistAddEnrollment({studentId,courseId,startsAt,startsOn},actor,transaction) {
+  const enrollment = await Enrollment.create({
+    StudentId: studentId,
+    CourseId: courseId,
+    startsOn,
+    startsAt,
+    endsOn: null,
+    endsAt: null,
+    status: ENROLLMENT_STATUS.ACTIVE
+  }, { transaction })
+
+  await AuditLog.create({actorId:actor.id,entityType:'Student',entityId:studentId,action:'enrollment_add',after:{enrollmentId:enrollment.id,courseId,startsOn,startsAt,status:ENROLLMENT_STATUS.ACTIVE}},{transaction})
+  return {allowed:true,created:true}
+}
+
+async function runAddEnrollment({studentId,courseId,confirmation},identity,write) {
   assertEnrollmentUtc(sequelize)
-  return sequelize.transaction({isolationLevel: "READ COMMITTED"}, async transaction => {
-    await lockScheduleWrites(sequelize, transaction)
+  return sequelize.transaction({isolationLevel:'READ COMMITTED'},async transaction=>{
+    await lockScheduleWrites(sequelize,transaction)
     const actor=await lockStudentActor(User,transaction,identity)
     if(!isEffectiveAdmin(actor))return {allowed:false,created:false,reason:'FORBIDDEN'}
-    // 選課異動統一先鎖學生，再鎖課程，最後讀寫選課紀錄。
-    const student = await Student.findByPk(studentId, {
-      attributes: ['id', 'status', 'version', 'name', 'studentNo'],
-      raw: true,
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
+    const plan=await prepareAddEnrollment({studentId,courseId},actor,transaction)
+    if(!plan.ok)return plan.reason==='ALREADY_ENROLLED' ? {...plan,allowed:write}:plan
+    const {preview,startsAt,startsOn}=plan
+    if(!write)return {ok:true,preview}
+    const {student,course,token,allowed,...summary}=preview
+    if(preview.review.length)return {allowed:false,created:false,reason:'SCHEDULE_REQUIRES_REVIEW',...summary}
+    if(preview.conflicts.length)return {allowed:false,created:false,reason:'STUDENT_SCHEDULE_CONFLICT',...summary}
+    if(!acceptedToken(confirmation,token))return {allowed:false,created:false,reason:'STALE_PREVIEW',preview}
+    return persistAddEnrollment({studentId,courseId,startsAt,startsOn},actor,transaction)
+  })
+}
 
-    if (!student || Number(student.status) !== STUDENT_STATUS.ACTIVE) {
-      return {
-        allowed: false,
-        created: false,
-        reason: 'STUDENT_UNAVAILABLE'
-      }
-    }
-
-    const course = await Course.findByPk(courseId, {
-      attributes: ['id', 'isActive', 'name', 'courseNo', 'type', 'price', 'TeacherId', 'time'],
-      raw: true,
-      transaction,
-      lock: transaction.LOCK.UPDATE
-    })
-
-    if (!course || !course.isActive) {
-      return {
-        allowed: false,
-        created: false,
-        reason: 'COURSE_UNAVAILABLE'
-      }
-    }
-
-    const startsAt = new Date()
-    const startsOn = getTaipeiDate(startsAt)
-    const rows = await Enrollment.findAll({ where: { StudentId: studentId, CourseId: courseId }, raw: true, transaction, order: [['id', 'ASC']] })
-    const membership = currentMembership(rows, startsAt)
-    if (membership.state === 'active') return { allowed: write, created: false, reason: 'ALREADY_ENROLLED' }
-    if (membership.state === 'review' || rows.some(row => row.endsAt > startsAt || row.endsOn > startsOn)) {
-      return { allowed: false, created: false, reason: 'ENROLLMENT_HISTORY_REQUIRES_REVIEW' }
-    }
-
-    const impact = await inspectEnrollmentConflicts(studentId, courseId, startsAt, transaction)
-    const { evidence, ...summary } = impact
-    const token = withdrawalToken(actor.id, ['enrollment-add', student.id, student.version, student.status,
-      course.id, course.name, course.courseNo, course.type, course.price, course.isActive, course.TeacherId, course.time, rows, evidence])
-    const teacher = Number.isSafeInteger(course.TeacherId) ? await Teacher.findByPk(course.TeacherId,{attributes:['name'],raw:true,transaction}) : null
-    const preview = {student, course:{...course,teacherName:teacher?.name||'待核對'}, ...summary, token, allowed: !impact.review.length && !impact.conflicts.length}
-    if (!write) return {ok:true, preview}
-    if (impact.review.length) return { allowed:false, created:false, reason:'SCHEDULE_REQUIRES_REVIEW', ...summary }
-    if (impact.conflicts.length) return { allowed:false, created:false, reason:'STUDENT_SCHEDULE_CONFLICT', ...summary }
-    if (!acceptedToken(confirmation, token)) return {allowed:false,created:false,reason:'STALE_PREVIEW',preview}
-
-    const enrollment = await Enrollment.create({
-      StudentId: studentId,
-      CourseId: courseId,
-      startsOn,
-      startsAt,
-      endsOn: null,
-      endsAt: null,
-      status: ENROLLMENT_STATUS.ACTIVE
-    }, { transaction })
-
-    await AuditLog.create({actorId:actor.id,entityType:'Student',entityId:studentId,action:'enrollment_add',after:{enrollmentId:enrollment.id,courseId,startsOn,startsAt,status:ENROLLMENT_STATUS.ACTIVE}},{transaction})
-    return { allowed: true, created: true }
+// All candidates are checked under the same schedule lock before any write.
+// A stale or blocked member rejects the entire batch. No historical row is updated.
+const REENROLL_BATCH_LIMIT=20
+async function runBatchReenrollment({courseId,studentIds,confirmation},identity,write=false) {
+  if(!Number.isSafeInteger(courseId)||courseId<1||!Array.isArray(studentIds)||!studentIds.length||studentIds.length>REENROLL_BATCH_LIMIT||studentIds.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(studentIds).size!==studentIds.length)return {ok:false,code:'INVALID_SELECTION'}
+  const ids=studentIds.slice().sort((a,b)=>a-b)
+  assertEnrollmentUtc(sequelize)
+  return sequelize.transaction({isolationLevel:'READ COMMITTED'},async transaction=>{
+    await lockScheduleWrites(sequelize,transaction)
+    const actor=await lockStudentActor(User,transaction,identity)
+    if(!isEffectiveAdmin(actor))return {ok:false,code:'FORBIDDEN'}
+    // Lock candidates in stable order before the course and the common effective instant.
+    for(const id of ids)await Student.findByPk(id,{attributes:['id'],transaction,lock:transaction.LOCK.UPDATE})
+    await Course.findByPk(courseId,{attributes:['id'],transaction,lock:transaction.LOCK.UPDATE})
+    const now=new Date(), plans=[]
+    for(const studentId of ids)plans.push(await prepareAddEnrollment({studentId,courseId},actor,transaction,now,true))
+    const rows=plans.map((plan,i)=>({studentId:ids[i],student:plan.preview?.student,allowed:plan.preview?.allowed===true,reason:plan.reason,review:plan.preview?.review??[],conflicts:plan.preview?.conflicts??[]}))
+    const allowed=rows.every(row=>row.allowed)
+    const course=plans.find(plan=>plan.ok)?.preview.course
+    const schedule=plans.find(plan=>plan.ok)?.preview
+    const token=allowed?withdrawalToken(actor.id,['batch-reenroll',courseId,ids,plans.map(p=>p.preview.token)]):null
+    const preview={courseId,course,rows,allowed,token,scheduledCount:schedule?.scheduledCount,upcomingSessions:schedule?.upcomingSessions??[],moreSessions:schedule?.moreSessions}
+    if(!write)return {ok:true,preview}
+    if(!allowed)return {ok:false,code:'BATCH_BLOCKED',preview}
+    if(!acceptedToken(confirmation,token))return {ok:false,code:'STALE_PREVIEW',preview}
+    for(let i=0;i<ids.length;i++)await persistAddEnrollment({studentId:ids[i],courseId,startsAt:plans[i].startsAt,startsOn:plans[i].startsOn},actor,transaction)
+    return {ok:true,created:ids.length}
   })
 }
 
@@ -172,6 +216,8 @@ async function getEnrollmentPage(studentId) {
 
 module.exports = {
   getAddEnrollmentPreview,
+  runBatchReenrollment,
+  REENROLL_BATCH_LIMIT,
   getWithdrawalPreview,
   addEnrollment,
   removeEnrollment,

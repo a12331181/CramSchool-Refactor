@@ -37,7 +37,12 @@ test('historical attendance shows roster link only when the server confirms curr
 test('historical student chooser links only eligible students to existing enrollment preview',()=>{
  const source=read('views/admin/courses/reenroll.handlebars')
  assert.match(source,/\{\{#if allowed\}\}[\s\S]*?enrolls\/add\?fromHistory=1[\s\S]*?\{\{\/if\}\}/)
- assert.doesNotMatch(source,/<form|method="post"/i)
+ assert.match(source,/name="action" value="preview"/)
+ assert.match(source,/\{\{#if allowed\}\}<label[^>]*><input type="checkbox" name="studentIds"/)
+ assert.doesNotMatch(source,/name="action" value="confirm"/)
+ const confirmation=read('views/admin/courses/reenroll-confirm.handlebars')
+ assert.match(confirmation,/\{\{#if allowed\}\}<form[^>]*>[\s\S]*?name="confirmation"[\s\S]*?確認整批加入[\s\S]*?\{\{\/if\}\}/)
+ assert.match(read('routes/adminCourseRoutes.js'),/router.post\('\/:courseId\/reenroll', authenticatedAdmin, adminCourseController.batchReenrollment\)/)
  assert.match(read('views/admin/students/enrollment-add.handlebars'),/name="fromHistory" value="1"/)
  assert.match(read('routes/adminCourseRoutes.js'),/router.get\('\/:courseId\/reenroll', authenticatedAdmin, adminCourseController.getReenrollmentPage\)/)
 })

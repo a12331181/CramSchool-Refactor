@@ -203,3 +203,36 @@ test('enrollment directory presents teacher and configured time without guessing
  },{'./studentEnrollmentConflictService':{},'./enrollmentWithdrawalService':{}})
  const result=await service.getEnrollmentPage(1);assert.equal(result.courses[0].teacherName,'老師甲');assert.equal(result.courses[0].time,'週一 16:00');assert.equal(result.courses[1].teacherName,'待核對')
 })
+
+// All-or-nothing batch reuses the single enrollment preview and write path.
+function batchFixture(){
+ const writes=[],tx={LOCK:{UPDATE:'UPDATE'}},identity={actorId:9,actorSessionVersion:1}
+ let admin=true,price=500,blocked=null,missingHistory=null,failAudit=false
+ const history=id=>[{id:100+id,StudentId:id,CourseId:7,status:'ended',startsOn:'2020-01-01',endsOn:'2020-02-01'}]
+ const service=load('enrollmentService',{
+  sequelize:{options:{timezone:'+00:00'},query:async(sql,o)=>{assert.equal(o.transaction,tx);return [[{id:1}]]},transaction:async(opts,fn)=>{const saved=writes.length;try{return await fn(tx)}catch(e){writes.splice(saved);throw e}}},
+  Student:{findByPk:async(id,o)=>{assert.equal(o.transaction,tx);return {id,status:1,version:0,name:`學生${id}`,studentNo:`S${id}`}}},
+  Course:{findByPk:async(id,o)=>{assert.equal(o.transaction,tx);return {id,isActive:true,price,type:'依堂數計費'}}},
+  Enrollment:{findAll:async q=>{assert.equal(q.transaction,tx);return q.where.StudentId===missingHistory?[]:history(q.where.StudentId)},create:async(v,o)=>{assert.equal(o.transaction,tx);writes.push(['create',v]);return {id:200+v.StudentId}}},
+  AuditLog:{create:async(v,o)=>{assert.equal(o.transaction,tx);if(failAudit&&v.entityId===2)throw new Error('audit failed');writes.push(['audit',v])}}
+ },{'./studentEnrollmentConflictService':{inspectEnrollmentConflicts:async id=>({review:[],conflicts:id===blocked?[{course:'衝堂課程'}]:[],evidence:['stable',id],scheduledCount:0})},'./studentWriteAccess':{lockStudentActor:async(_,t,i)=>{assert.equal(t,tx);assert.equal(i,identity);return {id:9,isActive:true,isAdmin:admin}}},'./enrollmentWithdrawalService':{}})
+ return {writes,run:(ids,confirmation,write=false)=>service.runBatchReenrollment({studentIds:ids,courseId:7,confirmation},identity,write),price:v=>price=v,block:v=>blocked=v,missing:v=>missingHistory=v,admin:v=>admin=v,fail:()=>failAudit=true}
+}
+test('batch reenrollment rejects invalid selection, nonadmin, missing history and conflicts without partial writes',async()=>{
+ const f=batchFixture()
+ for(const ids of [[],[1,1],Array.from({length:21},(_,i)=>i+1),[0]])assert.equal((await f.run(ids)).code,'INVALID_SELECTION')
+ f.admin(false);assert.equal((await f.run([1,2])).code,'FORBIDDEN');f.admin(true)
+ f.missing(2);let p=await f.run([1,2]);assert.equal(p.preview.allowed,false);assert.equal(p.preview.rows[1].reason,'HISTORY_REQUIRED');assert.equal((await f.run([1,2],null,true)).code,'BATCH_BLOCKED')
+ f.missing(null);f.block(2);p=await f.run([1,2]);assert.equal(p.preview.rows[1].conflicts.length,1);assert.equal(p.preview.token,null);assert.equal((await f.run([1,2],null,true)).code,'BATCH_BLOCKED');assert.deepEqual(f.writes,[])
+})
+test('batch reenrollment binds the entire selection and price to confirmation, creates fresh periods atomically',async()=>{
+ const f=batchFixture();let p=await f.run([2,1]);assert.equal(p.preview.allowed,true);assert.deepEqual(p.preview.rows.map(r=>r.studentId),[1,2]);assert.equal(f.writes.length,0)
+ assert.equal((await f.run([1],p.preview.token,true)).code,'STALE_PREVIEW')
+ f.price(600);let stale=await f.run([1,2],p.preview.token,true);assert.equal(stale.code,'STALE_PREVIEW');assert.equal(stale.preview.course.price,600);assert.equal(f.writes.length,0)
+ f.block(2);assert.equal((await f.run([1,2],stale.preview.token,true)).code,'BATCH_BLOCKED');assert.equal(f.writes.length,0);f.block(null)
+ p=await f.run([1,2]);assert.deepEqual(await f.run([2,1],p.preview.token,true),{ok:true,created:2});assert.deepEqual(f.writes.map(([k,v])=>[k,v.StudentId??v.entityId]),[['create',1],['audit',1],['create',2],['audit',2]])
+ assert.equal(f.writes[0][1].startsAt.getTime(),f.writes[2][1].startsAt.getTime());assert.equal(f.writes[0][1].endsAt,null)
+})
+test('batch reenrollment throws inside the same transaction on audit failure (mock rollback)',async()=>{
+ const f=batchFixture();const p=await f.run([1,2]);f.fail();await assert.rejects(f.run([1,2],p.preview.token,true),/audit failed/);assert.deepEqual(f.writes,[])
+})

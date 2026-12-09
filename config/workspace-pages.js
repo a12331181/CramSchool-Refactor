@@ -5,6 +5,7 @@ const pages = {
   'admin/classrooms/index': { tab: 'admin-classrooms', icon: 'calendar', title: '教室管理' },
   'admin/course-prefixes/index': { tab: 'admin-course-prefixes', icon: 'book', title: '課程編號設定' },
   'admin/courses/reenroll': { tab: 'admin-courses', icon: 'book', title: '歷史學生重新選課' },
+  'admin/courses/reenroll-confirm': { tab: 'admin-courses', icon: 'book', title: '批次重新選課確認' },
   'admin/courses/close-confirm': { tab: 'admin-courses', icon: 'book', title: '關課草稿確認' },
   'school/makeup-confirm': { tab: 'makeups', icon: 'calendar', title: '補課工作安排確認' },
   'admin/salary/agreements': { tab: 'admin-salary', icon: 'wallet', title: '薪資設定' },

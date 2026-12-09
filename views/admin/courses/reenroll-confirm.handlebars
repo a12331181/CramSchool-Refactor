@@ -1,0 +1,11 @@
+<div class="stu-scope">
+{{> workspace/page-heading}}
+<div class="ws-content"><section class="ws-sheet">
+<h2>批次重新選課確認（{{rows.length}} 位）</h2>
+{{#if course}}<div class="stu-confirm-context"><strong>{{referenceLabel course.courseNo course.name}}</strong><dl class="stu-facts"><dt>負責教師</dt><dd>{{course.teacherName}}</dd><dt>設定時段</dt><dd>{{course.time}}</dd><dt>目前標準定價</dt><dd>{{course.type}} NT$ {{course.price}}（非正式帳單）</dd></dl></div>{{/if}}
+{{#if formError}}<p role="alert">{{formError}}</p>{{/if}}
+<p class="stu-notice">全部學生皆通過資格與衝堂核對才可加入；任一筆異動或不合格，本批不寫入任何選課。原歷史及正式帳單不變。</p>
+<section class="stu-confirm-section"><h3>未來正式課堂（{{scheduledCount}} 堂）</h3>{{#each upcomingSessions}}<p>{{start}} 至 {{end}}</p>{{else}}<p>沒有可顯示的未來正式課堂。</p>{{/each}}{{#if moreSessions}}<p>顯示最近10堂，全部場次均已納入檢查。</p>{{/if}}</section>
+<div class="stu-records">{{#each rows}}<article><h3>{{#if student}}{{student.name}}（{{student.studentNo}}）{{else}}學生 #{{studentId}}{{/if}}</h3><p>{{reasonText}}</p>{{#each review}}<p>{{this}}</p>{{/each}}{{#each conflicts}}<p>{{course}} {{start}}–{{end}}（候選課堂 {{requested}}）</p>{{/each}}</article>{{/each}}</div>
+<div class="stu-confirm-actions">{{#if allowed}}<form method="post" action="/admin/courses/{{courseId}}/reenroll"><input type="hidden" name="_csrf" value="{{csrfToken}}"><input type="hidden" name="action" value="confirm"><input type="hidden" name="confirmation" value="{{token}}">{{#each rows}}<input type="hidden" name="studentIds" value="{{studentId}}">{{/each}}<button class="ws-btn ws-primary" type="submit">確認整批加入</button></form>{{/if}}<a class="ws-btn" href="/admin/courses/{{courseId}}/reenroll">返回歷史學生名單</a></div>
+</section></div></div>
