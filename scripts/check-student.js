@@ -23,6 +23,17 @@ function assertBillingPage(full,page,offset=0,limit=20) {
   assert.equal(new Set(full.rows.map(row=>row.bill.id)).size,full.rows.length,'Duplicate bill history')
   assert.deepEqual(page.rows.map(row=>row.bill.id),full.rows.slice(offset,offset+limit).map(row=>row.bill.id),'Billing page content and order')
 }
+// A successful empty deep page does not exercise the deep-page selection path.
+function missingFixtureCoverage({checked,attendanceBoundary,billingBoundary,issuedSeen,deepAttendanceBoundary,courseHistoryBoundary}) {
+  return [
+    [checked===2,'one active and one left student'],
+    [attendanceBoundary,'>20 attendance rows for one student'],
+    [billingBoundary,'>20 bills for one student'],
+    [issuedSeen,'at least one issued bill'],
+    [deepAttendanceBoundary,'>100 attendance rows for one student'],
+    [courseHistoryBoundary,'>20 attendance rows in one student/course history']
+  ].filter(([ok])=>!ok).map(([,description])=>description)
+}
 async function main() {
   if (getEnvironment() !== 'test') throw Error('Only isolated test environment is allowed.')
   const config = getDatabaseConfig()
@@ -46,7 +57,7 @@ async function main() {
     // This synthetic viewer exists only inside this local CLI; no HTTP session is created.
     const viewer={id:1,isAdmin:true,isActive:true}
     const {getStudentWorkspaceBilling,getStudentTuitionHistory}=require('../services/tuitionReportService')
-    let checked=0, attendanceBoundary=false, billingBoundary=false, issuedSeen=false
+    let checked=0, attendanceBoundary=false, billingBoundary=false, issuedSeen=false, deepAttendanceBoundary=false, courseHistoryBoundary=false
     // Use a fixed clock for comparisons. Run against a quiet, synthetic test DB.
     for(const status of [1,2]) {
       const student=await Student.findOne({where:{status},attributes:['id','status'],order:[['id','ASC']],raw:true})
@@ -64,6 +75,7 @@ async function main() {
         const history=await getStudentAttendanceHistory(query)
         assert.ok(history)
         prior.push(...history.attends)
+        courseHistoryBoundary ||= history.attends.length>20
         for(const offset of [0,20,100]){
           const page=await getStudentAttendanceHistory({...query,offset,limit:20})
           assert.equal(page.count,history.attends.length,'Course attendance history count')
@@ -75,14 +87,16 @@ async function main() {
       const month=full.map(displayTime).find(value=>/^\d{4}-\d{2}/.test(value))?.slice(0,7)
       if(month&&courses.length){const filters={month,courseId:courses[0].id};assertAttendancePage(full,await getAdminWorkspaceAttendancePage({...args,...filters}),filters)}
       attendanceBoundary ||= full.length>20
+      deepAttendanceBoundary ||= full.length>100
       const bills=await getStudentTuitionHistory({studentId:student.id})
       for(const offset of [0,20]) assertBillingPage(bills,await getStudentWorkspaceBilling({studentId:student.id,offset,includeRows:true}),offset)
       billingBoundary ||= bills.rows.length>20
       issuedSeen ||= bills.rows.some(row=>row.bill.status==='issued')
       checked++;console.log(`Student status ${status}: six workspace tabs, attendance and billing equivalence passed (attendance=${full.length}, bills=${bills.rows.length})`)
     }
-    if(checked!==2||!attendanceBoundary||!billingBoundary||!issuedSeen){console.error('Incomplete fixture coverage: first active/left students by ID must collectively include >20 attendance rows for one student, >20 bills for one student and at least one issued bill.');process.exitCode=1}
+    const missing=missingFixtureCoverage({checked,attendanceBoundary,billingBoundary,issuedSeen,deepAttendanceBoundary,courseHistoryBoundary})
+    if(missing.length){console.error('Incomplete fixture coverage for first active/left students by ID: '+missing.join('; '));process.exitCode=1}
   } finally { await sequelize.close() }
 }
 if(require.main===module)main().catch(()=>{console.error('Student database smoke failed. Check isolated test DB, migrations, dependencies and fixture data. No production DB should be used.');process.exitCode=1})
-module.exports={assertAttendancePage,assertBillingPage}
+module.exports={assertAttendancePage,assertBillingPage,missingFixtureCoverage}

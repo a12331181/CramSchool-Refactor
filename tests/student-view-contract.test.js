@@ -76,3 +76,15 @@ test('course roster and student profile use the canonical grade helper even for 
  assert.match(profile,/<th scope="row">年級<\/th><td>\{\{studentGradeLabel student.grade\}\}<\/td>/)
  for(const [value,label] of [['一年級','國小一年級'],['六年級','國小六年級'],['七年級','國中一年級'],['九年級','國中三年級'],['幼兒園大班','幼兒園大班'],['高中三年級','高中三年級'],['其他','其他'],['舊值','舊值（待核對）'],['','待核對'],[null,'待核對']])assert.equal(studentGradeLabel(value),label)
 })
+
+// A stale render assertion must not reject the legitimate historyPage URL.
+test('formal history render fixture checks the actual pagination URL without overwriting directory page',()=>{
+ const {cases}=require('../scripts/student-render-smoke')
+ const {navPage}=require('../config/handlebars-helpers')
+ const [, , fixture, required]=cases.find(([id])=>id==='16-history')
+ assert.match(read('controllers/studentController.js'),/attend\?historyPage=\$\{n\}/)
+ const target=navPage({},fixture.nextUrl)
+ assert.equal(target,'/cramschool/students/8/courses/7/attend?historyPage=3')
+ assert.ok(required.includes(target),'Render assertion must check the generated history URL')
+ assert.ok(!required.includes('attend?page=3'),'Stale directory-page assertion')
+})

@@ -123,3 +123,11 @@ test('deep attendance index reproduces the exact old page order without retainin
  const page=createAttendancePage({offset:1000,limit:20,includeRows:true,indexTimes:true});page.add(tie);const select=page.selectPage();select.add(tie)
  assert.deepEqual(select.rows().map(r=>r.calendarId),tie.slice(1000,1020).map(r=>r.calendarId))
 })
+
+test('database acceptance requires actual nonempty deep history and course pagination fixtures',()=>{
+ const {missingFixtureCoverage}=require('../scripts/check-student')
+ const base={checked:2,attendanceBoundary:true,billingBoundary:true,issuedSeen:true,deepAttendanceBoundary:false,courseHistoryBoundary:false}
+ assert.deepEqual(missingFixtureCoverage(base),['>100 attendance rows for one student','>20 attendance rows in one student/course history'])
+ assert.deepEqual(missingFixtureCoverage({...base,deepAttendanceBoundary:true,courseHistoryBoundary:true}),[])
+ assert.ok(missingFixtureCoverage({...base,checked:1,attendanceBoundary:false,billingBoundary:false,issuedSeen:false}).length===6)
+})
