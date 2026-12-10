@@ -1,10 +1,10 @@
-const { getDatabaseConfig } = require('../config/runtime')
+const { getDatabaseConfig, getMysqlCompatibilityFlags } = require('../config/runtime')
 const { inspectCoreRelationships } = require('../database/migrationHelpers/coreRelationships')
 
 async function main() {
   const config = getDatabaseConfig()
   const mysql = require('mysql2/promise')
-  const db = await mysql.createConnection({ host: config.host, port: config.port, database: config.database,
+  const db = await mysql.createConnection({ flags: getMysqlCompatibilityFlags(), host: config.host, port: config.port, database: config.database,
     user: config.username, password: config.password, timezone: config.timezone })
   try {
     // 本工具只執行 SELECT，異常僅列出最多 10 筆 ID/關聯 ID，不更改資料。

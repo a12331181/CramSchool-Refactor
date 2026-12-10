@@ -1,4 +1,4 @@
-const { getDatabaseConfig } = require('../config/runtime')
+const { getDatabaseConfig, getMysqlCompatibilityFlags } = require('../config/runtime')
 const { runWorker } = require('../jobs/runner')
 const { createJobLock } = require('../jobs/mysqlLock')
 const jobs = require('../jobs/registry')
@@ -9,7 +9,7 @@ async function main(args = process.argv.slice(2)) {
   const controller = new AbortController()
   const stop = () => controller.abort()
   const log = event => process.stdout.write(JSON.stringify({ component: 'worker', at: new Date().toISOString(), ...event }) + '\n')
-  const withLock = createJobLock({ database: config.database, connect: () => require('mysql2/promise').createConnection({
+  const withLock = createJobLock({ database: config.database, connect: () => require('mysql2/promise').createConnection({ flags: getMysqlCompatibilityFlags(),
     host: config.host, port: config.port, user: config.username, password: config.password, database: config.database,
     timezone: config.timezone, connectTimeout: 5000
   }) })

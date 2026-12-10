@@ -1,5 +1,5 @@
 const { createHash } = require('node:crypto')
-const { getDatabaseConfig } = require('../config/runtime')
+const { getDatabaseConfig, getMysqlCompatibilityFlags } = require('../config/runtime')
 const { validateBootstrapPassword, validateAdminIdentity } = require('../utils/bootstrapPolicy')
 
 async function initializeAdministrator({ connection, database, name, email, password, hashPassword }) {
@@ -59,7 +59,7 @@ async function main() {
   const password = await readPassword(process.stdin)
   const mysql = require('mysql2/promise')
   const bcrypt = require('bcryptjs')
-  const connection = await mysql.createConnection({ host: config.host, port: config.port, user: config.username,
+  const connection = await mysql.createConnection({ flags: getMysqlCompatibilityFlags(), host: config.host, port: config.port, user: config.username,
     password: config.password, database: config.database, timezone: config.timezone })
   try {
     const result = await initializeAdministrator({ connection, database: config.database, ...identity, password,

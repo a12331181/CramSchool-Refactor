@@ -15,6 +15,11 @@ function required(env, key) {
   return env[key]
 }
 
+// Keep standard packets for legacy MySQL compatibility.
+function getMysqlCompatibilityFlags() {
+  return ['-CLIENT_QUERY_ATTRIBUTES']
+}
+
 function getDatabaseConfig(env = process.env) {
   getEnvironment(env)
   const database = required(env, 'DB_NAME')
@@ -26,7 +31,10 @@ function getDatabaseConfig(env = process.env) {
   return {
     dialect: 'mysql', host: required(env, 'DB_HOST'), port: Number(port), database,
     username: required(env, 'DB_USER'), password: required(env, 'DB_PASSWORD'), timezone,
-    logging: false
+    logging: false,
+    dialectOptions: {
+      flags: ['-FOUND_ROWS', ...getMysqlCompatibilityFlags()]
+    }
   }
 }
 
@@ -65,4 +73,4 @@ function getAppConfig(env = process.env) {
   return { ...storage, secureCookie: name === 'production', trustProxy: Number(proxy), sessionSecret: getSessionSecret(env) }
 }
 
-module.exports = { getEnvironment, getDatabaseConfig, getStorageConfig, getCalendarConfig, getAppConfig }
+module.exports = { getEnvironment, getDatabaseConfig, getMysqlCompatibilityFlags, getStorageConfig, getCalendarConfig, getAppConfig }

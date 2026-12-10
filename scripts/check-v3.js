@@ -2,7 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { createRequire } = require('node:module')
-const { getDatabaseConfig, getEnvironment } = require('../config/runtime')
+const { getDatabaseConfig, getMysqlCompatibilityFlags, getEnvironment } = require('../config/runtime')
 const { getTaipeiDate } = require('../utils/date')
 const { payrollState } = require('../services/payrollLedgerRules')
 const { isPublished, canPublish } = require('../services/payrollPublicationRules')
@@ -64,7 +64,7 @@ async function main() {
   const config=getDatabaseConfig()
   const handlebars=createRequire(require.resolve('express-handlebars'))('handlebars')
   const templates=checkTemplates(handlebars)
-  const db=await require('mysql2/promise').createConnection({host:config.host,port:config.port,database:config.database,user:config.username,password:config.password,timezone:config.timezone,dateStrings:['DATE']})
+  const db=await require('mysql2/promise').createConnection({ flags: getMysqlCompatibilityFlags(),host:config.host,port:config.port,database:config.database,user:config.username,password:config.password,timezone:config.timezone,dateStrings:['DATE']})
   try {
     const database=await checkDatabase(db)
     process.stdout.write(JSON.stringify({templates,database},null,2)+'\n')
