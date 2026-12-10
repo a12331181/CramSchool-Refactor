@@ -96,9 +96,9 @@ test('retained makeup uses ended original period for actual teacher marking and 
 
 test('read-only student makeup summary skips schedule candidates, rooms, teachers and attempts but retains compensation labels',async()=>{
  const calendar={id:11,CourseId:4,startAt:new Date('2026-11-01T01:00Z'),Course:{name:'數學'},Teacher:{name:'教師'}}
- const attend={id:20,StudentId:30,CalendarId:11,Student:{name:'學生'},Calendar:calendar,version:2,status:'excused',MakeupLesson:{id:50,state:'scheduled',version:1,TargetCalendarId:12,target:{...calendar,id:12}}}
+ const attend={id:20,StudentId:30,CalendarId:11,Student:{name:'學生'},Calendar:calendar,version:2,status:'excused',compensationCategory:'scheduled',MakeupLesson:{id:50,state:'scheduled',version:1,TargetCalendarId:12,target:{...calendar,id:12}}}
  const reads=[];const impossible=async()=>{throw Error('unnecessary summary query')}
  const models={Attend:{findAndCountAll:async q=>{reads.push(q);return {count:1,rows:[{...attend,toJSON:()=>attend}]}}},Calendar:{findAll:impossible},Teacher:{findAll:impossible},Classroom:{findAll:impossible},MakeupAttempt:{findAll:impossible},TuitionBillItem:{findAll:async()=>[]},TuitionLeaveReview:{findAll:async()=>[]}}
  const makeup=load('makeupService',models);const result=await makeup.list({studentId:30,resolution:'scheduled',offset:20,limit:20,readOnlySummary:true})
- assert.equal(reads[0].where.StudentId,30);assert.equal(reads[0].where['$MakeupLesson.state$'],'scheduled');assert.equal(reads[0].offset,20);assert.equal(result.count,1);assert.equal(result.rows[0].label,'已安排');assert.equal(result.rows[0].credit,'尚無折抵紀錄');assert.deepEqual(result.targets,[]);assert.deepEqual(result.teachers,[])
+ assert.equal(reads[0].where.StudentId,30);assert.match(reads[0].where[Object.getOwnPropertySymbols(reads[0].where).find(s=>s.description==='and')][0],/='scheduled'$/);assert.equal(reads[0].attributes.include[0][1],'compensationCategory');assert.equal(reads[0].offset,20);assert.equal(result.count,1);assert.equal(result.rows[0].label,'已安排');assert.equal(result.rows[0].credit,'尚無折抵紀錄');assert.deepEqual(result.targets,[]);assert.deepEqual(result.teachers,[])
 })

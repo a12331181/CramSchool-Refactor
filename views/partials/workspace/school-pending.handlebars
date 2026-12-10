@@ -7,7 +7,7 @@
   <h3>待日誌（最早 10 筆）</h3>
   <ul>{{#each schoolPending.diaries}}<li>{{time}} · {{courseName}} <a href="{{diary}}">查閱日誌</a></li>{{else}}<li>沒有待補日誌。</li>{{/each}}</ul>
   {{#if schoolPending.admin}}
-  <p>未決定補償 {{schoolPending.absenceDecisions}} 筆 · 待安排或執行補課 {{schoolPending.makeupPending}} 筆。<a href="/cramschool/makeups">缺課與補課管理</a></p>
+  <p><a href="/cramschool/makeups?resolution=unreviewed">未決定補償 {{schoolPending.absenceDecisions}} 筆</a> · 待安排或執行補課 {{schoolPending.makeupPending}} 筆 · <a href="/cramschool/makeups?resolution=review">補償資料待核對 {{schoolPending.compensationReview}} 筆</a>。<a href="/cramschool/makeups">缺課與補課管理</a></p>
   <p>未正式出帳草稿 {{schoolPending.draftBills}} 張。<a href="/cramschool/tuition/students">學生帳務</a></p>
   {{/if}}
 </section>

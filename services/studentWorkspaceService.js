@@ -4,6 +4,7 @@ const { getTaipeiDate, formatTaipeiDateTime } = require('../utils/date')
 const { getAdminWorkspaceAttendancePage } = require('./studentService')
 const { getStudentWorkspaceBilling } = require('./tuitionReportService')
 const { list: listMakeups } = require('./makeupService')
+const { categories, readMakeupSummary } = require('./makeupReadRules')
 const { currentMemberships, historicalMembershipStates } = require('./currentEnrollmentRules')
 const { presentAudit } = require('./auditQueryService')
 const { accountLabel } = require('../utils/accountLabel')
@@ -15,7 +16,7 @@ const pageSize = 20
 const amount = n => Number.isSafeInteger(n) && n >= 0 ? `NT$ ${n.toLocaleString('en-US')}` : '待核對'
 async function readWorkspace(student, viewer, options) {
   if (!isEffectiveAdmin(viewer)) return null
-  const { Enrollment, Course, Attend, MakeupLesson, AuditLog, User } = models
+  const { Enrollment, Course, sequelize, AuditLog, User } = models
   const now = new Date()
   const periods = await Enrollment.findAll({where:{StudentId:student.id},raw:true,order:[['id','DESC']]})
   const ids = [...new Set(periods.map(p=>p.CourseId))]
@@ -27,13 +28,15 @@ async function readWorkspace(student, viewer, options) {
   const history = periods.filter(p=>!currentIds.has(p.id)).map(p=>({id:p.id,name:courseMap.get(p.CourseId)?.name||`課程 #${p.CourseId}`,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對',end:formatTaipeiDateTime(p.endsAt)||p.endsOn||'待核對',status:courseMap.has(p.CourseId)&&historicalStates.get(p.id)==='ended'?'已結束':'待核對'}))
   const currentCourses = current.map(p=>({...courseMap.get(p.CourseId),enrollmentId:p.id,start:formatTaipeiDateTime(p.startsAt)||p.startsOn||'待核對'}))
   // Include all known course histories for the pending count, not only currently enrolled courses.
-  const [attendancePage, billing, pendingMakeups] = await Promise.all([
+  const [attendancePage, billing, compensation] = await Promise.all([
     getAdminWorkspaceAttendancePage({studentId:student.id,viewer,periods,courseIds:courses.map(c=>c.id),now,pendingOnly:options.tab!=='attendance',offset:options.offset,limit:pageSize,month:options.attendMonth,courseId:options.attendCourse}),
     getStudentWorkspaceBilling({studentId:student.id,offset:options.offset,limit:pageSize,includeRows:options.tab==='billing'}),
-    MakeupLesson.count({where:{state:['pending','scheduled']},include:[{model:Attend,where:{StudentId:student.id},required:true}]})
+    readMakeupSummary(sequelize,student.id)
   ])
+  const pendingMakeups=compensation.pending+compensation.scheduled
+  const absenceDecisions=compensation.unreviewed, compensationReview=compensation.review
   const balance = billing.ok ? billing.balance : null
-  const result={currentCourses,history,pendingCount:attendancePage.pendingCount,pendingMakeups,hasPending:attendancePage.pendingCount>0||pendingMakeups>0||balance!==0,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
+  const result={currentCourses,history,pendingCount:attendancePage.pendingCount,pendingMakeups,absenceDecisions,compensationReview,hasPending:attendancePage.pendingCount>0||pendingMakeups>0||absenceDecisions>0||compensationReview>0||balance!==0,balanceText:amount(balance),hasBalance:balance!==0,courseOptions:courses.map(c=>({id:c.id,name:c.name,selected:c.id===options.attendCourse})),attendMonth:options.attendMonth,attendCourse:options.attendCourse}
   if(options.tab==='attendance'){
     result.rows=attendancePage.rows.map(a=>({...a,courseName:courseMap.get(a.courseId)?.name,statusText:a.isCancelled?'課堂已取消':a.isOverdue?'逾期待點名':(Object.hasOwn(labels,a.status)?labels[a.status]:'待核對')}))
     result.count=attendancePage.count
@@ -57,8 +60,8 @@ async function readWorkspace(student, viewer, options) {
 }
 // Group only the SQL-paginated rows; labels explicitly describe this page, not global totals.
 function groupMakeupRows(rows,filter) {
-  const groups=[['unreviewed','尚未建立補課（含折抵）'],['pending','待安排'],['scheduled','已安排'],['completed','已完成'],['closed','已結案'],['review','狀態待核對']].map(([key,label])=>({key,label,rows:[]}))
-  for(const row of rows){const key=row.state||'unreviewed';(groups.find(g=>g.key===key)||groups[5]).rows.push(row)}
-  return groups.filter(g=>(!filter||g.key===filter||g.rows.length)&&(g.key!=='review'||g.rows.length))
+  const groups=Object.entries(categories).map(([key,label])=>({key,label,rows:[]}))
+  for(const row of rows){(groups.find(g=>g.key===row.category)||groups.find(g=>g.key==='review')).rows.push(row)}
+  return groups.filter(g=>g.rows.length||g.key===filter)
 }
 module.exports={readWorkspace,tabs,pageSize,groupMakeupRows}

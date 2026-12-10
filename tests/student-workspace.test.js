@@ -1,10 +1,10 @@
 const test=require('node:test'), assert=require('node:assert/strict'), Module=require('node:module')
 const {presentAudit}=require('../services/auditQueryService')
 const admin={id:1,isAdmin:true,isActive:true}, teacher={id:2,isAdmin:false,isActive:true}
-function fixture({rows, bills, audit, periods, pending=2}={}) {
+function fixture({rows, bills, audit, periods, pending=2, compensation={pending}}={}) {
  const student={id:8,status:2}, calls=[]
  const period={id:1,StudentId:8,CourseId:7,startsAt:new Date('2025-01-01T00:00:00Z'),endsAt:new Date('2025-03-01T00:00:00Z'),startsOn:'2025-01-01',endsOn:'2025-03-01',status:'ended'}
- const models={Enrollment:{findAll:async q=>(calls.push(['period',q]),periods??[period])},Course:{findAll:async()=>[{id:7,name:'數學',isActive:true}]},Attend:{},MakeupLesson:{count:async q=>(calls.push(['makeup',q]),pending)},AuditLog:{findAndCountAll:async q=>(calls.push(['audit',q]),{rows:audit??[],count:audit?.length??0})},User:{findAll:async()=>[{id:1,name:'管理員'}]}}
+ const models={Enrollment:{findAll:async q=>(calls.push(['period',q]),periods??[period])},Course:{findAll:async()=>[{id:7,name:'數學',isActive:true}]},sequelize:{query:async(sql,q)=>(calls.push(['makeupSummary',q.replacements.studentId]),[Object.entries(compensation).map(([category,total])=>({category,total}))])},AuditLog:{findAndCountAll:async q=>(calls.push(['audit',q]),{rows:audit??[],count:audit?.length??0})},User:{findAll:async()=>[{id:1,name:'管理員'}]}}
  const issued={bill:{id:1,billNo:'B1',status:'issued',billingMonth:'2025-02'},amount:6400,paymentStatus:{ok:true,paidAmount:2000,remainingAmount:4400,totalAmount:6400},refunds:{ok:true,refundedAmount:0}}
  const draft={bill:{id:2,draftNo:'D1',status:'draft'},amount:10000}
  const deps={'../models':models,'./studentService':{getAdminWorkspaceAttendancePage:async q=>{calls.push(['history',q]);const page=require('../services/studentAttendancePageRules').createAttendancePage({offset:q.offset,limit:q.limit,month:q.month,courseId:q.courseId,includeRows:!q.pendingOnly});page.add((rows??[{calendarId:1,startAt:new Date('2025-02-01T00:00:00Z'),status:'unmarked'},{calendarId:2,startAt:new Date('2025-02-02T00:00:00Z'),status:'unmarked',isCancelled:true}]).map(r=>({...r,courseId:7})));return page.result()}},'./makeupService':{list:async q=>(calls.push(['makeupList',q]),{rows:[],count:0})},'./tuitionReportService':{getStudentWorkspaceBilling:async q=>{calls.push(['billing',q]);const all=bills??[issued,draft],states=all.filter(r=>r.bill.status==='issued').map(r=>r.paymentStatus);calls.push(['paymentStatuses',states]);return {ok:true,balance:states.some(x=>!x?.ok)?null:states.reduce((n,x)=>n+x.remainingAmount,0),rows:q.includeRows?all.slice(q.offset,q.offset+q.limit):[],count:q.includeRows?all.length:0}}}}
@@ -19,7 +19,10 @@ test('administrator workspace rejects teachers and disabled administrators befor
  const f=fixture();assert.equal(await f.read('billing',teacher),null);assert.equal(await f.read('audit',{...admin,isActive:false}),null);assert.deepEqual(f.calls,[])
 })
 test('left student retains history, excludes cancelled pending attendance and draft amounts',async()=>{
- const f=fixture(), result=await f.read('billing');assert.equal(result.currentCourses.length,0);assert.equal(result.history.length,1);assert.equal(result.pendingCount,1);assert.equal(result.pendingMakeups,2);assert.equal(result.balanceText,'NT$ 4,400');assert.equal(result.rows[1].remaining,'—');assert.deepEqual(f.calls.find(c=>c[0]==='paymentStatuses')[1],[f.issued.paymentStatus]);assert.equal(f.calls.find(c=>c[0]==='makeup')[1].include[0].where.StudentId,8)
+ const f=fixture(), result=await f.read('billing');assert.equal(result.currentCourses.length,0);assert.equal(result.history.length,1);assert.equal(result.pendingCount,1);assert.equal(result.pendingMakeups,2);assert.equal(result.balanceText,'NT$ 4,400');assert.equal(result.rows[1].remaining,'—');assert.deepEqual(f.calls.find(c=>c[0]==='paymentStatuses')[1],[f.issued.paymentStatus]);assert.equal(f.calls.find(c=>c[0]==='makeupSummary')[1],8)
+})
+test('workspace includes undecided compensation and review in global pending summary',async()=>{
+ const f=fixture({pending:0,bills:[],rows:[],compensation:{unreviewed:3,pending:0,scheduled:0,credit:4,review:2,awaiting:1}});const r=await f.read('profile');assert.equal(r.pendingMakeups,0);assert.equal(r.absenceDecisions,3);assert.equal(r.compensationReview,2);assert.equal(r.hasPending,true);assert.equal(f.calls.find(c=>c[0]==='makeupSummary')[1],8)
 })
 test('workspace attendance combines month/course filters and paginates after excluding cancellations from counts',async()=>{
  const rows=Array.from({length:21},(_,i)=>({calendarId:i+1,startAt:new Date('2025-02-01T00:00:00Z'),status:'present'}));rows.push({calendarId:22,startAt:new Date('2025-02-02T00:00:00Z'),status:'unmarked',isCancelled:true},{calendarId:23,startAt:new Date('2025-01-01T00:00:00Z'),status:'absent'})
@@ -66,8 +69,8 @@ test('makeup groups preserve each paginated row exactly once, distinguish undeci
  const file=require.resolve('../services/studentWorkspaceService'), original=Module._load
  Module._load=function(request,parent,...rest){if(parent?.filename===file&&['../models','./studentService','./tuitionReportService','./makeupService'].includes(request))return {};return original.call(this,request,parent,...rest)}
  let group;try{delete require.cache[file];group=require(file).groupMakeupRows}finally{Module._load=original;delete require.cache[file]}
- const rows=[{id:1,state:''},{id:2,state:'pending'},{id:3,state:'scheduled'},{id:4,state:'completed'},{id:5,state:'closed'},{id:6,state:'unexpected'}]
- assert.deepEqual(group(rows).flatMap(g=>g.rows.map(r=>r.id)),[1,2,3,4,5,6])
+ const rows=[{id:1,category:'unreviewed'},{id:2,category:'pending'},{id:3,category:'scheduled'},{id:4,category:'completed'},{id:5,category:'closed'},{id:6,category:'unexpected'},{id:7,category:'credit'},{id:8,category:'awaiting'}]
+ assert.deepEqual(group(rows).flatMap(g=>g.rows.map(r=>r.id)),[1,2,3,4,5,7,8,6])
  assert.deepEqual(group([rows[2]],'scheduled').map(g=>g.key),['scheduled'])
 })
 

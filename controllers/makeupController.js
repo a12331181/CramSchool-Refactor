@@ -4,6 +4,7 @@ const responses = require('../constants/messages/makeup')
 const { DIRECTORY_PAGE_SIZE } = require('../constants/pagination')
 
 const makeup = require('../services/makeupService')
+const { categories } = require('../services/makeupReadRules')
 
 const { getTaipeiDate, isTaipeiDateKey } = require('../utils/date')
 const { readPositiveId, readNonNegativeInt32 } = require('../utils/formNumbers')
@@ -24,7 +25,7 @@ async function list(req, res) {
       filters[key] = value
     }
   }
-  for (const [key, allowed] of Object.entries({ status: ['excused','absent'], resolution: ['unreviewed','pending','scheduled','completed','closed'] })) {
+  for (const [key, allowed] of Object.entries({ status: ['excused','absent'], resolution: Object.keys(categories) })) {
     if (req.query[key]) {
       if (!allowed.includes(req.query[key])) return sendPageError(res, 400, responses.listInvalidPageDate)
       filters[key] = req.query[key]
@@ -42,6 +43,7 @@ async function list(req, res) {
   return res.render('school/makeups', {
     ...data,
     ...filters,
+    resolutionOptions: Object.entries(categories).map(([value,label])=>({value,label,selected:filters.resolution===value})),
     date,
     attendId: id,
     ...getPaginationLinks(pagination, pageUrl)

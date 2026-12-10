@@ -19,6 +19,7 @@ const { readPositiveId } = require('../utils/formNumbers')
 const { isEffectiveAdmin } = require('../utils/accountLifecycle')
 const { getPageOffset,getPagination,getPaginationLinks } = require('../utils/pagination')
 const { getTaipeiMonthRange, getTaipeiDate } = require('../utils/date')
+const { categories: makeupCategories } = require('../services/makeupReadRules')
 const { readWorkspace,tabs,pageSize } = require('../services/studentWorkspaceService')
 const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
 const fieldMessages = Object.freeze({name:'請填寫姓名（最多50字元）。',sex:'請選擇性別。',birth:'請填寫有效生日，不可晚於今日。',school:'請填寫學校（最多100字元）；未入學可填「尚未入學」。',grade:'請選擇有效年級。',tel:'請填寫有效電話（最多30字元）。',address:'請填寫地址（最多255字元）。',teachingNote:'教學備註最多2000字元。',administrativeNote:'行政備註最多2000字元。'})
@@ -145,7 +146,7 @@ const adminStudentController = {
     const attendMonth = req.query.attendMonth ?? ''
     const attendCourse = req.query.attendCourse === undefined || req.query.attendCourse === '' ? undefined : readPositiveId(req.query.attendCourse)
     const makeupResolution = req.query.makeupResolution ?? ''
-    const makeupFilters = ['', 'unreviewed', 'pending', 'scheduled', 'completed', 'closed']
+    const makeupFilters = ['', ...Object.keys(makeupCategories)]
     if (!tabs.includes(tab) || !paging || (attendMonth !== '' && !getTaipeiMonthRange(attendMonth)) || (attendCourse !== undefined && !Number.isSafeInteger(attendCourse)) || !makeupFilters.includes(makeupResolution)) return sendPageError(res,400,'學生工作台篩選條件不正確。')
 
     const student = await studentService.getAdminStudentDetails(
@@ -160,11 +161,11 @@ const adminStudentController = {
     const workspace = await readWorkspace(student,req.user,{tab,offset:paging.offset,attendMonth,attendCourse,makeupResolution})
     if(!workspace)return sendPageError(res,403)
     const base=`/admin/students/${studentId}`
-    const url=(nextTab,detailPage)=>{
-      const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}if(nextTab==='makeup'&&makeupResolution)params.set('makeupResolution',makeupResolution)
+    const url=(nextTab,detailPage,resolution=makeupResolution)=>{
+      const params=new URLSearchParams({tab:nextTab});if(detailPage)params.set('detailPage',String(detailPage));if(nextTab==='attendance'){if(attendMonth)params.set('attendMonth',attendMonth);if(attendCourse)params.set('attendCourse',String(attendCourse))}if(nextTab==='makeup'&&resolution)params.set('makeupResolution',resolution)
       return navigationUrl(res.locals?.workspaceNav,`${base}?${params}`)
     }
-    const makeupOptions = makeupFilters.map((value,i)=>({value,label:['全部紀錄','未建立補課紀錄（含折抵）','待安排','已安排','已完成','已結案'][i],selected:value===makeupResolution}))
+    const makeupOptions = makeupFilters.map(value=>({value,label:makeupCategories[value]||'全部紀錄',selected:value===makeupResolution}))
     const labels=['基本資料','修課紀錄','出缺席','補課','帳務','異動紀錄']
     const tabLinks=tabs.map((key,i)=>({label:labels[i],url:url(key),selected:key===tab}))
     const pagination=getPagination({page:paging.page,pageSize,totalCount:workspace.count??0})
@@ -172,7 +173,7 @@ const adminStudentController = {
     const viewFlags=Object.fromEntries(tabs.map(key=>[key+'Tab',key===tab]))
     return res.render('admin/students/detail', {
       directoryQuery: studentDirectoryQuery(req.query), student, active, ownerProfile: true,
-      ...workspace,...viewFlags,tabLinks,makeupOptions, ...getPaginationLinks(pagination,n=>url(tab,n)),attendanceUrl:url('attendance'),courseUrl:url('courses'),makeupUrl:url('makeup'),billingUrl:url('billing'),
+      ...workspace,...viewFlags,tabLinks,makeupOptions, ...getPaginationLinks(pagination,n=>url(tab,n)),attendanceUrl:url('attendance'),courseUrl:url('courses'),makeupUrl:url('makeup',undefined,''),absenceDecisionUrl:url('makeup',undefined,'unreviewed'),compensationReviewUrl:url('makeup',undefined,'review'),billingUrl:url('billing'),
       filterNavFrom:res.locals?.workspaceNav?.root?.href
     })
   },

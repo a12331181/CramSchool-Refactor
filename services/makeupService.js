@@ -4,7 +4,8 @@ const { prepareStandalone } = require('./standaloneMakeupRules')
 
 const { lockScheduleWrites } = require('../utils/scheduleWriteLock')
 const { overlapWhere } = require('../utils/scheduleInterval')
-const { Op } = require('sequelize')
+const { Op, literal } = require('sequelize')
+const { categories, categorySql } = require('./makeupReadRules')
 
 const {
   sequelize,
@@ -28,7 +29,6 @@ const { resolveSessionRoster, loadSessionMakeups } = require('./sessionRosterRul
 const { loadSessionEnrollments } = require('./sessionEnrollmentGrantRules')
 const { validEvidence, attemptData, getActiveAttempt, validVersion, statuses, validResolvedEvidence, outcome } = require('./makeupAttemptRules')
 const { isMakeupSource } = require('./makeupEligibility')
-const { STATES } = require('../constants/makeup')
 
 const { formatTaipeiDateTime, parseTaipeiDateTime } = require('../utils/date')
 
@@ -51,10 +51,13 @@ function sessionLabel(session) {
 async function list({ offset, limit, attendId, date, studentId, courseId, originalDate, status, resolution, readOnlySummary = false }) {
   const scope = { ...(attendId && { id: attendId }), ...(studentId && { StudentId: studentId }), ...(status && { status }) }
   const originalScope = { ...(courseId && { CourseId: courseId }), ...(originalDate && { startAt: { [Op.gte]: parseTaipeiDateTime(originalDate + 'T00:00'), [Op.lt]: new Date(parseTaipeiDateTime(originalDate + 'T00:00').getTime() + 86400000) } }) }
-  if (resolution === 'unreviewed') scope['$MakeupLesson.id$'] = null
-  else if (resolution) scope['$MakeupLesson.state$'] = resolution
+  if (resolution) {
+    if (!Object.hasOwn(categories,resolution)) throw new Error('Invalid compensation category')
+    scope[Op.and]=[literal(`(${categorySql})='${resolution}'`)]
+  }
   const { count, rows } = await Attend.findAndCountAll({
     where: { ...scope, [Op.or]: [{ status: { [Op.in]: ['excused','absent'] } }, { '$MakeupLesson.id$': { [Op.ne]: null } }] },
+    attributes: { include: [[literal(categorySql), 'compensationCategory']] },
     include: [
       Student,
       { model: Calendar, where: originalScope, required: true, include: sessionIncludes() },
@@ -111,7 +114,8 @@ async function list({ offset, limit, attendId, date, studentId, courseId, origin
           a.StudentId,
         attempts: attempts.filter(attempt=>attempt.MakeupLessonId===m?.id).map(attempt=>({...attempt,stateLabel:({assigned:'已安排',cancelled:'取消',completed:'已完成',missed:'再次缺課'})[attempt.state],attendanceLabel:({present:'出席',excused:'請假',absent:'曠課'})[attempt.attendanceStatus]||'尚未點名',recordedAtText:formatTaipeiDateTime(attempt.recordedAt)})),
         state: m?.state || '',
-        label: m?.state === 'closed' && !compensation.creditReserved ? '不補課（折抵另行核對）' : STATES[m?.state] || (compensation.creditReserved ? '已有折抵' : '待管理員決定'),
+        category: Object.hasOwn(categories,a.compensationCategory) ? a.compensationCategory : 'review',
+        label: Object.hasOwn(categories,a.compensationCategory) ? categories[a.compensationCategory] : categories.review,
         attendVersion: a.version,
         unexcused: a.status === 'absent',
         originalStatus: a.status === 'absent' ? '曠課' : a.status === 'excused' ? '請假' : '已更正',

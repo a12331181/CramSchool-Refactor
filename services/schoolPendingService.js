@@ -1,4 +1,5 @@
 const { isEnabled, isEffectiveAdmin } = require('../utils/accountLifecycle')
+const { readMakeupSummary } = require('./makeupReadRules')
 const { formatTaipeiDateTime } = require('../utils/date')
 // 依業務狀態即時計算，不以日期重設；只有可查閱的場次會出現在清單。
 function createSchoolPendingService({ sequelize, Teacher, TuitionBill }, now = () => new Date()) {
@@ -22,12 +23,10 @@ function createSchoolPendingService({ sequelize, Teacher, TuitionBill }, now = (
     const result={admin,uncompleted:Number(uncompleted[0].total),withoutDiary:Number(withoutDiary[0].total),sessions:sessionRows.map(decorate),diaries:diaryRows.map(decorate)}
     if(admin){
       // 待決定與尚未完成的補課分開；核准延後折抵不是未審核。
-      const [absence,makeup,drafts]=await Promise.all([
-        query(`SELECT COUNT(*) AS total FROM Attends a JOIN Calendars c ON c.id=a.CalendarId WHERE c.status='completed' AND COALESCE(c.sessionKind,'regular')='regular' AND a.status IN ('excused','absent') AND NOT EXISTS (SELECT 1 FROM MakeupLessons m WHERE m.AttendId=a.id) AND NOT EXISTS (SELECT 1 FROM TuitionBillItems i WHERE i.ActiveLeaveAttendId=a.id) AND NOT EXISTS (SELECT 1 FROM TuitionLeaveReviews r WHERE r.AttendId=a.id AND r.id=(SELECT MAX(r2.id) FROM TuitionLeaveReviews r2 WHERE r2.AttendId=a.id) AND r.decision='approved' AND r.attendVersion=a.version)`,{}),
-        query(`SELECT COUNT(*) AS total FROM MakeupLessons WHERE state IN ('pending','scheduled')`,{}),
-        TuitionBill.count({where:{status:'draft'}})
+      const [compensation,drafts]=await Promise.all([
+        readMakeupSummary(sequelize), TuitionBill.count({where:{status:'draft'}})
       ])
-      Object.assign(result,{absenceDecisions:Number(absence[0].total),makeupPending:Number(makeup[0].total),draftBills:drafts})
+      Object.assign(result,{absenceDecisions:compensation.unreviewed,makeupPending:compensation.pending+compensation.scheduled,compensationReview:compensation.review,draftBills:drafts})
     }
     return result
   }
