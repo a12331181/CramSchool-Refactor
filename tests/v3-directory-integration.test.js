@@ -130,3 +130,17 @@ test('course attendance history validates page input, passes bounded window and 
  const deep=response();await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:'100'}},deep);assert.equal(deep.code,302);assert.match(deep.url,/attend\?historyPage=3$/)
  allowed=false;const denied={...response(),sendStatus(code){this.code=code;return this}};await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:'100'}},denied);assert.equal(denied.code,404);assert.equal(denied.url,undefined)
 })
+
+test('formal directory fixtures agree with actual admin and teacher directory controller query contracts',async()=>{
+ const {cases,common}=require('../scripts/student-render-smoke')
+ const result={rows:[{id:8}],count:1,courses:[],totals:{all:1,active:1,left:0}}
+ const c=load('studentDirectoryController',{'../services/studentService':{getAdminStudentsPage:async()=>result,getStudentsPage:async()=>result},'../policies/resourceScope':{resourceScope:async()=>({teacherId:2})}})
+ for(const [id,user,query,method] of [['01',admin,{status:'active'},'getAdminStudentListPage'],['15',teacher,{},'getStudentListPage']]){
+  const r=response();await c[method]({user,query},r)
+  const [,,overrides,required]=cases.find(([key])=>key===id)
+  const fixture={...common,...overrides}
+  for(const field of ['detailQuery','directoryPath','clearFilterUrl'])assert.equal(fixture[field],r.data[field],field)
+  assert.ok(required.includes(`${r.data.directoryPath}/8?${r.data.detailQuery}`))
+  if(id==='01')assert.equal(fixture.status,r.data.status)
+ }
+})

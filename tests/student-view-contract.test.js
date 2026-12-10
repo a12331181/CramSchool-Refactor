@@ -88,3 +88,15 @@ test('formal history render fixture checks the actual pagination URL without ove
  assert.ok(required.includes(target),'Render assertion must check the generated history URL')
  assert.ok(!required.includes('attend?page=3'),'Stale directory-page assertion')
 })
+
+test('render smoke compares escaped query URLs on real anchor attributes without decoding raw script checks',()=>{
+ const {hasMarker}=require('../scripts/student-render-smoke')
+ const url='/admin/students/8?page=1&status=active'
+ assert.equal(hasMarker('<a href="/admin/students/8?page&#x3D;1&amp;status&#x3D;active">student</a>',url),true)
+ assert.equal(hasMarker('<a href="/admin/students/8?page&#61;1&amp;status=active">student</a>',url),true)
+ assert.equal(hasMarker('<a href="/admin/students/8?page=1&amp;status=left">student</a>',url),false)
+ assert.equal(hasMarker('<p>'+url+'</p>',url),false)
+ assert.equal(hasMarker('<a data-href="'+url+'">student</a>',url),false)
+ assert.equal(hasMarker('<a href="/admin/students/8?page=1&amp;amp;status=active">student</a>',url),false)
+ assert.equal(hasMarker('&lt;script&gt;studentRenderSentinel()&lt;/script&gt;','<script>studentRenderSentinel()</script>'),false)
+})
