@@ -36,3 +36,38 @@ npm.cmd run db:test:status
 完成 Migration 後可執行 `db:test:check-core`、`db:test:check-v3`；學生 Fixture 建立成功後才執行 `db:test:check-student`。
 
 `test:env:templates` 僅檢查版本控制中的範本，不讀取私有 `.env.*`，也不連線資料庫。範本不是資料庫隔離的安全邊界；實際隔離仍須靠專用 MySQL 帳號及權限、實際連線身分驗證，以及獨立儲存目錄。不要把私有環境檔、密碼或 Secret 加入 Git。
+
+## ENV-02 初始化與集中驗收
+
+先停止本機測試 App、Worker 與其他初始化程序。命令僅支援本機專用測試資料庫，不可指向正式環境或透過 TCP tunnel 指向其他主機。
+
+已有 `.env.test` 時，直接執行（不需 MySQL 管理員密碼）：
+
+```powershell
+npm.cmd run env:test:inspect
+npm.cmd run env:test:init
+npm.cmd run env:test:verify
+```
+
+`inspect` 為唯讀，檢查設定、實際資料庫帳號、授權範圍及 Migration 數量。`init` 若已有 `.env.test`，只做 `inspect` 並退出，不補資料、不改密碼、不覆寫設定。`verify` 額外要求 Migration 檔案與 SequelizeMeta 紀錄一致，再依序執行 Prepared、Core、V3、Student 健檢。若授權範圍檢查失敗，請由管理員核對，不應關閉驗證或任意重設帳號。
+
+MySQL 8.0 的 schema 授權在 `partial_revokes=OFF` 時會將未跳脫的 `_` 解讀為萬用字元。因此初始化工具依實際設定授予精確 schema 權限，並拒絕全域授權、其他 schema、角色及 `WITH GRANT OPTION`。此處是 schema 範圍的 ALL PRIVILEGES（供測試 Migration 與 App 使用），不是全域 ALL PRIVILEGES，也不是正式 App 的最小操作權限配置。既有授權若不符合此保守規格，工具不自動修改；管理員應先評估再修正。不要把原始授權或含密碼的設定檔公開。
+
+**僅限全新本機 MySQL 8.0 測試環境**（尚無 `.env.test`、同名 DB 或任何 Host 的同名帳號）：
+
+```powershell
+$credential = Read-Host 'Local MySQL administrator password' -AsSecureString
+$env:CRAMSCHOOL_TEST_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $credential).Password
+try {
+    npm.cmd run env:test:init -- --confirm
+} finally {
+    Remove-Item Env:CRAMSCHOOL_TEST_ADMIN_PASSWORD -ErrorAction SilentlyContinue
+    Remove-Variable credential -ErrorAction SilentlyContinue
+}
+```
+
+預設管理帳號為 root，TCP `127.0.0.1:3306`；可在程序環境指定 `CRAMSCHOOL_TEST_ADMIN_USER`（不得使用測試帳號）。管理者密碼僅暫存在程序環境，不寫入檔案、不作命令參數，也不傳給 Migration、Seeder、健檢子程序。程序環境仍可能被有權限的本機使用者讀取，請在可信任的本機執行。
+
+工具會取得 MySQL Named Lock，拒絕任何同名既有 DB/帳號，獨占建立 `.env.test`（Unix mode 0600；Windows 請確認 NTFS ACL）、產生隨機測試帳號密碼與 Session Secret，在家目錄建立隨機命名的專用測試上傳/暫存目錄，建立 DB、帳號及 schema 專用授權，並驗證身分後執行現有 Migration、TEST-01 Seeder 和健康檢查。測試資料庫帳號不得取得其他 schema 的權限。外部日曆維持關閉。
+
+MySQL DDL 不具備整體交易回滾；若初始化中途失敗，工具不會 DROP、ALTER USER、刪除設定檔或自動回收已建立資源。已寫入的 `.env.test` 保留供復原使用。若帳號或 DB 尚未建立完成，請由管理員依失敗階段核對並完成缺少的步驟；若資料庫身分與授權都通過，確認無其他寫入後可沿用 `db:test:status`、`db:test:migrate` 和既有明確授權的 Seeder 流程，再執行 `env:test:verify`。若 Seeder 曾部分提交，先檢視資料，不要重複建立。初始化的 Migration/Seeder 保留原本執行時間規則，健康檢查沿用 DB-03 逾時保護。工具只能檢查可取得的本機環境設定，無法證明外部部署的儲存路徑或帳號不存在重疊。
