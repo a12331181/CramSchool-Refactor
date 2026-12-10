@@ -53,7 +53,8 @@
 
   <div class="mb-3">
     <label for="image">教師照片</label>
-    <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}">
+    <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" aria-describedby="teacher-image-help">
+    <small id="teacher-image-help" class="ws-muted">JPG、PNG、靜態 GIF 或 WebP，最大10 MB，不支援動畫。儲存時自動縮圖並轉為 WebP。</small>
   </div>
 
   <div class="ws-form-actions">

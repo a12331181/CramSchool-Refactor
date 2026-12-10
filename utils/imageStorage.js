@@ -5,8 +5,10 @@ const { randomUUID } = require('node:crypto')
 const { uploadDir } = require('../config/runtime').getStorageConfig()
 const { MAX_IMAGE_SIZE_MB } = require('../constants/imageUpload')
 const { imageExtension } = require('./imageStructure')
+const { normalizeProfileImage, UnsupportedImageError, ImageProcessingBusyError } = require('./profileImageDecoder')
 
-class UnsupportedImageError extends Error {}
+// Bound the entire read/decode/write path, with no unbounded in-process queue.
+let processing = false
 
 async function readValidatedImage(sourcePath) {
   const file = await fs.open(sourcePath,'r')
@@ -43,25 +45,24 @@ async function tryRemoveFile(filePath) {
 }
 
 async function saveImage({ sourcePath }) {
-  const {bytes,extension} = await readValidatedImage(sourcePath)
-  const filename = randomUUID() + extension
-  const destination = path.join(uploadDir, filename)
-
-  await fs.mkdir(uploadDir, {
-    recursive: true
-  })
-
+  if (processing) throw new ImageProcessingBusyError('Image processing busy')
+  processing = true
   try {
-    await fs.writeFile(destination, bytes, {flag:'wx'})
-  } catch (error) {
-    if (error.code !== 'EEXIST') await tryRemoveFile(destination)
-    throw error
-  }
-
-  return {
-    filename,
-    url: '/upload/' + filename
-  }
+    const {bytes,extension} = await readValidatedImage(sourcePath)
+    const normalized = await normalizeProfileImage(bytes, extension)
+    const filename = randomUUID() + '.webp'
+    const destination = path.join(uploadDir, filename)
+    await fs.mkdir(uploadDir, {recursive:true})
+    // Open exclusively, and only clean up a file created by this invocation.
+    const file = await fs.open(destination, 'wx')
+    try {
+      try { await file.writeFile(normalized) } finally { await file.close() }
+    } catch (error) {
+      await tryRemoveFile(destination)
+      throw error
+    }
+    return {filename,url:'/upload/' + filename}
+  } finally { processing = false }
 }
 
 async function discardImage(filename) {
@@ -80,6 +81,7 @@ async function discardTempFile(tempPath) {
 
 module.exports = {
   UnsupportedImageError,
+  ImageProcessingBusyError,
   saveImage,
   discardImage,
   discardTempFile

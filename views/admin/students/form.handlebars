@@ -24,7 +24,7 @@
     {{> workspace/student-avatar photo=student.image sex=selectedSex preview=true}}
     <div class="stu-field"><label for="image">照片（選填）</label>
       <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" aria-describedby="image-help">
-      <small id="image-help" class="ws-muted">JPG、PNG、GIF 或 WebP，最大10 MB。照片變更於儲存後生效。</small>
+      <small id="image-help" class="ws-muted">JPG、PNG、靜態 GIF 或 WebP，最大10 MB，不支援動畫。儲存時自動縮圖並轉為 WebP。照片變更於儲存後生效。</small>
       {{#if student.image}}<label class="stu-check"><input type="checkbox" name="removeImage" value="1" {{#if removeImageRequested}}checked{{/if}}> 移除目前照片</label>{{/if}}
       <small data-student-photo-message role="status" class="ws-muted"></small>
     </div>

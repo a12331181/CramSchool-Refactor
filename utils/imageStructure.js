@@ -1,5 +1,5 @@
-// Bounded container validation, NOT a substitute for a full raster decoder.
-// Keep malformed files out of permanent storage without adding an unpinned native dependency.
+// Bounded, static-only container validation before native raster decoding.
+// Reject animation before handing any bytes to a decoder.
 const MAX_SIDE = 8192
 const MAX_PIXELS = 25_000_000
 const pngSignature = Buffer.from('89504e470d0a1a0a', 'hex')
@@ -12,6 +12,7 @@ function png(b) {
   while(p+12<=b.length){
     const n=b.readUInt32BE(p),type=ascii(b,p+4,4),end=p+8+n
     if(end+4>b.length||crc32(b,p+4,end)!==b.readUInt32BE(end))return false
+    if(['acTL','fcTL','fdAT'].includes(type))return false
     if(!header){if(type!=='IHDR'||n!==13||!dimensions(b.readUInt32BE(p+8),b.readUInt32BE(p+12)))return false;header=true}
     else if(type==='IHDR')return false
     if(type==='IDAT'&&n)data=true
@@ -28,13 +29,13 @@ function gif(b) {
   const blocks=()=>{let bytes=0;while(p<b.length){const n=b[p++];if(!n)return bytes;if(p+n>b.length)return -1;p+=n;bytes+=n}return -1}
   while(p<b.length){
     const marker=b[p++]
-    if(marker===0x3b)return frames>0&&p===b.length
+    if(marker===0x3b)return frames===1&&p===b.length
     if(marker===0x21){if(p>=b.length)return false;p++;if(blocks()<0)return false;continue}
     if(marker!==0x2c||p+9>b.length)return false
     if(!dimensions(b.readUInt16LE(p+4),b.readUInt16LE(p+6)))return false
     p+=9+tableSize(b[p+8]);if(p>=b.length||b[p]<2||b[p]>8)return false;p++
     if(blocks()<=0)return false
-    frames++
+    if(++frames>1)return false
   }
   return false
 }
@@ -79,17 +80,12 @@ function webp(b){
   while(p+8<=b.length){
     const type=ascii(b,p,4),n=b.readUInt32LE(p+4),start=p+8,end=start+n,next=end+(n&1)
     if(next>b.length)return false
-    if(type==='VP8X'&&(n!==10||!dimensions(b.readUIntLE(start+4,3)+1,b.readUIntLE(start+7,3)+1)))return false
+    if(type==='ANIM'||type==='ANMF')return false
+    if(type==='VP8X'&&(n!==10||(b[start]&2)!==0||!dimensions(b.readUIntLE(start+4,3)+1,b.readUIntLE(start+7,3)+1)))return false
     if(type==='VP8 '||type==='VP8L'){if(!webpPayload(b,start,n,type))return false;images++}
-    if(type==='ANMF'){
-      if(n<24||!dimensions(b.readUIntLE(start+6,3)+1,b.readUIntLE(start+9,3)+1))return false
-      let q=start+16,frame=false
-      while(q+8<=end){const t=ascii(b,q,4),size=b.readUInt32LE(q+4),payload=q+8,after=payload+size+(size&1);if(after>end)return false;if(t==='VP8 '||t==='VP8L'){if(!webpPayload(b,payload,size,t))return false;frame=true}q=after}
-      if(q!==end||!frame)return false;images++
-    }
     p=next
   }
-  return p===b.length&&images>0
+  return p===b.length&&images===1
 }
 function imageExtension(b){
   if(!Buffer.isBuffer(b))return null
