@@ -148,3 +148,5 @@ if (require.main === module) main().catch(error => {
   console.error('[env:test] No automatic reset or deletion. Review existing state before retrying.')
   process.exitCode = 1
 })
+
+module.exports = { inspect }
