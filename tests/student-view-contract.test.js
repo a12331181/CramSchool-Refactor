@@ -68,3 +68,11 @@ test('student avatars choose only local fixed assets and preserve restricted sex
  assert.match(avatar,/data-student-avatar-image src="\{\{photo\}\}"/)
  assert.doesNotMatch(avatar,/\{\{\{|onerror=/)
 })
+
+test('course roster and student profile use the canonical grade helper even for empty historical values',()=>{
+ const {studentGradeLabel}=require('../config/handlebars-helpers')
+ const roster=read('views/courses/students.handlebars'),profile=read('views/partials/workspace/student-profile.handlebars')
+ assert.match(roster,/<td data-label="年級">\{\{studentGradeLabel grade\}\}<\/td>/)
+ assert.match(profile,/<th scope="row">年級<\/th><td>\{\{studentGradeLabel student.grade\}\}<\/td>/)
+ for(const [value,label] of [['一年級','國小一年級'],['六年級','國小六年級'],['七年級','國中一年級'],['九年級','國中三年級'],['幼兒園大班','幼兒園大班'],['高中三年級','高中三年級'],['其他','其他'],['舊值','舊值（待核對）'],['','待核對'],[null,'待核對']])assert.equal(studentGradeLabel(value),label)
+})

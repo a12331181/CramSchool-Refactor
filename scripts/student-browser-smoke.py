@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 repo = Path(__file__).resolve().parent.parent
 root = (repo / 'public/workspace').resolve()
 widths = (320, 375, 390, 430, 768, 1024, 1440)
-expected = ('01','01-empty','02','03','03-female','03-photo','03-unknown','03-courses','04','04-stale','05','05-add','05-blocked','06','07','07-empty','08','09','10','11','12','12-blocked','13','14','15','16','16-owner','16-note-error','16-note-stale','16-history','16-history-roster','17','17-day','course-close','course-reenroll','course-reenroll-confirm','course-reenroll-blocked')
+expected = ('01','01-empty','02','03','03-female','03-photo','03-unknown','03-courses','04','04-stale','05','05-add','05-blocked','06','07','07-empty','08','09','10','11','12','12-blocked','13','14','15','16','16-owner','16-note-error','16-note-stale','16-history','16-history-roster','course-roster-grade','17','17-day','course-close','course-reenroll','course-reenroll-confirm','course-reenroll-blocked')
 
 def main():
     if len(sys.argv) not in (2,3):
@@ -44,7 +44,7 @@ def main():
             on_error=lambda error: errors.append(str(error))
             page.on('pageerror',on_error)
             page.goto(f'http://student-fixture.test/{name}.html',wait_until='load')
-            if page.locator('main#workspace-main .stu-scope').count()!=1: failures.append((name,'full layout missing'))
+            if name!='course-roster-grade' and page.locator('main#workspace-main .stu-scope').count()!=1: failures.append((name,'full layout missing'))
             if page.locator('script').filter(has_text='studentRenderSentinel()').count(): failures.append((name,'unsafe script'))
             for width in widths:
                 page.set_viewport_size({'width':width,'height':900})
@@ -71,6 +71,9 @@ def main():
             if name=='16-history':
                 assert page.get_by_role('link',name='回課程學生名單',exact=True).count()==0
                 assert page.get_by_role('navigation',name='出缺席紀錄分頁').get_by_role('link',name='下一頁').count()==1
+            if name=='course-roster-grade':
+                for value in ('國中一年級','國小一年級','待核對','舊年級異常（待核對）'):
+                    assert page.locator('td[data-label=年級]').get_by_text(value,exact=True).count()==1
             if name=='16-history-roster': assert page.get_by_role('link',name='回課程學生名單',exact=True).count()==1
             if name=='17':
                 assert page.locator('.stu-mobile-date').first.is_visible()
