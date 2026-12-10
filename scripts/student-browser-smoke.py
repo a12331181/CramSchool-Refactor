@@ -44,7 +44,7 @@ def main():
             on_error=lambda error: errors.append(str(error))
             page.on('pageerror',on_error)
             page.goto(f'http://student-fixture.test/{name}.html',wait_until='load')
-            if name!='course-roster-grade' and page.locator('main#workspace-main .stu-scope').count()!=1: failures.append((name,'full layout missing'))
+            if page.locator('main#workspace-main .stu-scope').count()!=1: failures.append((name,'full layout missing'))
             if page.locator('script').filter(has_text='studentRenderSentinel()').count(): failures.append((name,'unsafe script'))
             for width in widths:
                 page.set_viewport_size({'width':width,'height':900})

@@ -100,3 +100,12 @@ test('render smoke compares escaped query URLs on real anchor attributes without
  assert.equal(hasMarker('<a href="/admin/students/8?page=1&amp;amp;status=active">student</a>',url),false)
  assert.equal(hasMarker('&lt;script&gt;studentRenderSentinel()&lt;/script&gt;','<script>studentRenderSentinel()</script>'),false)
 })
+
+test('course roster participates in student responsive scope including its context and heading',()=>{
+ const roster=read('views/courses/students.handlebars')
+ assert.match(roster,/^<div class="stu-scope">\s*\{\{> workspace\/page-heading\}\}/)
+ assert.match(roster,/<p class="ws-context">\{\{referenceLabel course.courseNo course.name\}\}<\/p>/)
+ assert.match(roster,/<\/div>\s*<\/div>\s*$/)
+ const browser=read('scripts/student-browser-smoke.py')
+ assert.doesNotMatch(browser,/name!='course-roster-grade'/)
+})
