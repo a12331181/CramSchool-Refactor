@@ -21,7 +21,8 @@ function loadLocalEnvironment(name, directory = root, inherited = process.env) {
   try {
     contents = fs.readFileSync(path.join(directory, filename), 'utf8')
   } catch {
-    throw Error(`Cannot read ${filename}. Copy .env.example and fill in the private settings first.`)
+    const example = name === 'test' ? '.env.test.example' : '.env.example'
+    throw Error(`Cannot read ${filename}. Copy ${example} and fill in the private settings first.`)
   }
   let file
   try { file = parseEnv(contents) } catch { throw Error(`Cannot parse ${filename}.`) }

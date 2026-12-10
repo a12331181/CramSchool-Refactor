@@ -13,6 +13,7 @@
     "db:test:migrate": "node scripts/local-env.js test migrate",
     "db:test:check-v3": "node scripts/local-env.js test check-v3",
     "db:test:check-prepared": "node scripts/check-mysql-prepared.js",
+    "test:env:templates": "node --test tests/local-env-templates.test.js",
     "test:db:health-runner": "node --test tests/health-check-runner.test.js",
     "db:test:check-core": "node scripts/local-env.js test check-core",
     "test:student": "node --test tests/input-validation.test.js tests/enrollment-effective-time.test.js tests/resource-scope.test.js tests/student-attendance-analysis.test.js tests/schedule-conflicts.test.js tests/substitute-access.test.js tests/tuition-course-claims.test.js tests/tuition-draft-rules.test.js tests/tuition-issued-snapshot.test.js tests/makeup-attempt.test.js tests/makeup-read-rules.test.js tests/standalone-makeup.test.js tests/student-schema.test.js tests/student-profile-rules.test.js tests/student-profile-service.test.js tests/v3-directory-integration.test.js tests/student-access.test.js tests/student-timetable-access.test.js tests/student-grade-promotion.test.js tests/current-enrollment.test.js tests/student-departure.test.js tests/student-retained-access.test.js tests/student-workspace.test.js tests/student-image-input.test.js tests/student-view-contract.test.js",
