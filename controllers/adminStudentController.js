@@ -22,7 +22,7 @@ const { getTaipeiMonthRange, getTaipeiDate } = require('../utils/date')
 const { categories: makeupCategories } = require('../services/makeupReadRules')
 const { readWorkspace,tabs,pageSize } = require('../services/studentWorkspaceService')
 const actorIdentity = req => ({ actorId: req.user.id, actorSessionVersion: req.user.sessionVersion })
-const fieldMessages = Object.freeze({name:'請填寫姓名（最多50字元）。',sex:'請選擇性別。',birth:'請填寫有效生日，不可晚於今日。',school:'請填寫學校（最多100字元）；未入學可填「尚未入學」。',grade:'請選擇有效年級。',tel:'請填寫有效電話（最多30字元）。',address:'請填寫地址（最多255字元）。',teachingNote:'教學備註最多2000字元。',administrativeNote:'行政備註最多2000字元。'})
+const fieldMessages = Object.freeze({name:'請填寫姓名（最多50字元）。',sex:'請選擇性別。',birth:'請填寫有效生日，不可晚於今日。',school:'請填寫學校（最多100字元）；未入學可填「尚未入學」。',grade:'請選擇有效年級。',tel:'請填寫有效電話（最多30字元）。',address:'請填寫地址（最多255字元）。',teachingNote:'共用備註最多2000字元。',administrativeNote:'行政備註最多2000字元。'})
 function profileFieldErrors(fields) {
   return Object.fromEntries((Array.isArray(fields)?fields:[]).filter(k=>Object.hasOwn(fieldMessages,k)).map(k=>[k,fieldMessages[k]]))
 }

@@ -117,7 +117,7 @@ test('teacher detail uses direct sections instead of misleading tabs and retains
  assert.match(detail,/\/teaching-note"\}\}\#teacher-note/)
  assert.match(detail,/\{\{#unless retainedMakeup\}\}\{\{> workspace\/student-courses\}\}\{\{\/unless\}\}/)
  assert.match(detail,/指定補課點名/)
- assert.match(detail,/學生課表/);assert.match(detail,/學生名單/)
+ assert.match(detail,/學生課表/);assert.doesNotMatch(detail,/學生名單/)
  assert.match(courses,/<h2>目前修課<\/h2>/)
  assert.match(courses,/\/calendar"\}\}">課程行事曆/)
  assert.match(courses,/\/attend"\}\}">出缺席紀錄/)
@@ -128,5 +128,46 @@ test('teacher detail uses direct sections instead of misleading tabs and retains
   assert.ok(required.includes('目前修課'))
   assert.ok(required.includes('/cramschool/students/8/courses/7/attend'))
   assert.ok(forbidden.includes('stu-teacher-tabs'))
+ }
+})
+
+test('shared student note uses consistent wording without changing existing field or scoped editing',()=>{
+ const form=read('views/admin/students/form.handlebars'), teacher=read('views/students/detail.handlebars')
+ for(const source of [detail,form,teacher]){
+  assert.match(source,/共用備註/)
+  assert.match(source,/同一學生的各課程共用/)
+  assert.doesNotMatch(source,/教學備註/)
+ }
+ assert.match(form,/id="teachingNote" name="teachingNote"/)
+ assert.match(teacher,/\{\{#if ownerProfile\}\}\{\{#unless @root.user.isAdmin\}\}/)
+ assert.match(teacher,/name="version" value="\{\{student.version\}\}"/)
+ assert.match(teacher,/name="teachingNote"/)
+ assert.match(teacher,/儲存共用備註/)
+ assert.match(read('controllers/studentController.js'),/已儲存共用備註/)
+ assert.match(read('controllers/adminStudentController.js'),/teachingNote:'共用備註最多2000字元。'/)
+ assert.match(read('services/auditQueryService.js'),/teachingNote:'共用備註（遮罩）'/)
+ const {cases}=require('../scripts/student-render-smoke')
+ for(const id of ['02','03','04','16','16-owner','16-note-error','16-note-stale']){
+  const [,,,required]=cases.find(([name])=>name===id)
+  assert.ok(required.includes('共用備註'),id)
+  assert.ok(required.includes('同一學生的各課程共用'),id)
+ }
+})
+
+
+test('teacher detail keeps only student timetable in heading and retains filtered breadcrumb return',()=>{
+ const teacher=read('views/students/detail.handlebars')
+ const heading=teacher.split('{{/workspace/page-heading}}')[0]
+ assert.equal((heading.match(/<a\b/g)||[]).length,1)
+ assert.match(heading,/href="\/cramschool\/timetable\?studentId=\{\{student.id\}\}"/)
+ assert.doesNotMatch(heading,/學生名單|#student-/)
+ const {navigationFor}=require('../utils/workspaceNavigation')
+ const page=require('../config/workspace-pages')('students/detail',{user:{isAdmin:false,isActive:true},workspaceNav:navigationFor('/cramschool/students/8?page=2',false,'GET')})
+ assert.ok(page.breadcrumbs.some(item=>item.label==='學生名單'&&item.href==='/cramschool/students?page=2'))
+ const {cases}=require('../scripts/student-render-smoke')
+ for(const id of ['16','16-owner','16-note-error','16-note-stale']){
+  const [,,,required,forbidden]=cases.find(([name])=>name===id)
+  assert.ok(required.includes('/cramschool/timetable?studentId=8'),id)
+  assert.ok(forbidden.includes('#student-8">學生名單</a>'),id)
  }
 })

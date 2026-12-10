@@ -66,6 +66,11 @@ def main():
                 assert page.locator('main input[name=confirmation], main input[name=confirm]').count()==0
             if name in ('16','16-owner','16-note-error','16-note-stale'):
                 assert page.locator('main .stu-teacher-tabs').count()==0
+                tools=page.locator('main .ws-page-heading .ws-tools')
+                assert tools.get_by_role('link',name='學生名單',exact=True).count()==0
+                assert tools.get_by_role('link',name='學生課表',exact=True).count()==1
+                assert tools.get_by_role('link',name='學生課表',exact=True).get_attribute('href')=='/cramschool/timetable?studentId=8'
+                assert page.get_by_role('navigation',name='目前位置').get_by_role('link',name='學生名單',exact=True).count()==1
                 assert page.get_by_role('heading',name='目前修課',exact=True).count()==1
                 assert page.locator('main').get_by_role('link',name='出缺席紀錄',exact=True).count()==1
                 assert page.locator('main').get_by_role('link',name='課程行事曆',exact=True).count()==1

@@ -31,7 +31,7 @@ test('workspace attendance combines month/course filters and paginates after exc
 })
 test('student audit is scoped to exact Student entity and masks old raw personal values',async()=>{
  const audit=[{id:3,actorId:1,entityId:8,entityType:'Student',action:'update',occurredAt:new Date(),before:{name:'secret name',tel:'secret tel',teachingNote:'set',fields:['teachingNote']},after:{name:'different secret',tel:'another secret',teachingNote:'set',fields:['teachingNote']},reason:'更正'}]
- const f=fixture({audit});const result=await f.read('audit');const q=f.calls.find(c=>c[0]==='audit')[1];assert.deepEqual(q.where,{entityType:'Student',entityId:8});assert.equal(q.limit,20);assert.equal(result.rows[0].title,'學生管理 #8');assert.doesNotMatch(JSON.stringify(result.rows),/secret/);assert.ok(result.rows[0].changes.some(c=>c.label.includes('教學備註')))
+ const f=fixture({audit});const result=await f.read('audit');const q=f.calls.find(c=>c[0]==='audit')[1];assert.deepEqual(q.where,{entityType:'Student',entityId:8});assert.equal(q.limit,20);assert.equal(result.rows[0].title,'學生管理 #8');assert.doesNotMatch(JSON.stringify(result.rows),/secret/);assert.ok(result.rows[0].changes.some(c=>c.label.includes('共用備註')))
  const direct=presentAudit({...audit[0],before:{name:'old'},after:{name:'new',fields:['name']}});assert.doesNotMatch(JSON.stringify(direct),/old|new/)
 })
 
@@ -44,7 +44,7 @@ test('workspace requests a lightweight makeup summary and preserves resolution f
 test('student audit displays promotion year and teaching-note operation without exposing the note',()=>{
  const row={id:1,actorId:1,entityType:'Student',entityId:8,occurredAt:new Date(),action:'grade_promotion',before:{grade:'六年級',lastGradePromotionSchoolYear:null},after:{grade:'七年級',lastGradePromotionSchoolYear:115}}
  const grade=presentAudit(row);assert.ok(grade.changes.some(c=>c.label==='最近批次升級學年度'&&c.after==='115'))
- const note=presentAudit({...row,action:'update_teaching_note',before:{teachingNote:'old secret'},after:{teachingNote:'new secret',fields:['teachingNote']}});assert.equal(note.action,'修改教學備註');assert.doesNotMatch(JSON.stringify(note),/secret/)
+ const note=presentAudit({...row,action:'update_teaching_note',before:{teachingNote:'old secret'},after:{teachingNote:'new secret',fields:['teachingNote']}});assert.equal(note.action,'修改共用備註');assert.doesNotMatch(JSON.stringify(note),/secret/)
 })
 
 // Exercise the actual report Service with mocked storage and financial readers.

@@ -1,21 +1,21 @@
 <div class="stu-scope">
 {{#> workspace/page-heading}}
   <a class="ws-btn" href="/cramschool/timetable?studentId={{student.id}}">{{> workspace/icon name="calendar"}}學生課表</a>
-<a class="ws-btn" href="{{navBack @root "/cramschool/students"}}#student-{{student.id}}">學生名單</a>
 {{/workspace/page-heading}}
 
 <div class="ws-content stu-workspace">
 <div id="teacher-profile">
 {{> workspace/student-profile}}</div>
-<section class="ws-sheet" id="teacher-note"><h2>教學備註</h2>
+<section class="ws-sheet" id="teacher-note"><h2>共用備註</h2>
+<p class="ws-muted">同一學生的各課程共用；有權限的負責教師可編輯，代課教師僅能查看。</p>
 {{#if ownerProfile}}{{#unless @root.user.isAdmin}}
-{{#if staleNote}}<p role="alert">資料已更新，以下保留未送出的文字。請核對目前備註後另開最新頁面。</p><p class="stu-note">目前備註：{{student.teachingNote}}</p><label for="noteDraft">未儲存文字</label><textarea id="noteDraft" class="form-control" rows="4" readonly>{{noteDraft}}</textarea><a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}" target="_blank" rel="noopener">另開最新資料</a>{{else}}<form method="post" data-student-dirty action="{{navHref @root "/cramschool/students/" student.id "/teaching-note"}}#teacher-note">
+{{#if staleNote}}<p role="alert">資料已更新，以下保留未送出的文字。請核對目前備註後另開最新頁面。</p><p class="stu-note">目前共用備註：{{student.teachingNote}}</p><label for="noteDraft">未儲存文字</label><textarea id="noteDraft" class="form-control" rows="4" readonly>{{noteDraft}}</textarea><a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}" target="_blank" rel="noopener">另開最新資料</a>{{else}}<form method="post" data-student-dirty action="{{navHref @root "/cramschool/students/" student.id "/teaching-note"}}#teacher-note">
   <input type="hidden" name="_csrf" value="{{@root.csrfToken}}"><input type="hidden" name="version" value="{{student.version}}">
-  {{#if noteError}}<p role="alert" class="stu-notice" id="teacher-note-error">教學備註未儲存。請核對格式及最多2,000字元的限制，原輸入已保留。</p>{{/if}}
-  <label for="teachingNote">教學備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="4000" data-student-note-limit="2000" {{#if noteError}}aria-invalid="true" aria-describedby="teacher-note-error"{{/if}}>{{#if noteError}}{{noteDraft}}{{else}}{{student.teachingNote}}{{/if}}</textarea>
-  <button type="submit" class="ws-btn">儲存教學備註</button>
+  {{#if noteError}}<p role="alert" class="stu-notice" id="teacher-note-error">共用備註未儲存。請核對格式及最多2,000字元的限制，原輸入已保留。</p>{{/if}}
+  <label for="teachingNote">共用備註</label><textarea class="form-control" id="teachingNote" name="teachingNote" rows="4" maxlength="4000" data-student-note-limit="2000" {{#if noteError}}aria-invalid="true" aria-describedby="teacher-note-error"{{/if}}>{{#if noteError}}{{noteDraft}}{{else}}{{student.teachingNote}}{{/if}}</textarea>
+  <button type="submit" class="ws-btn">儲存共用備註</button>
 </form>{{/if}}
-{{else}}<p class="text-break">{{student.teachingNote}}</p>{{/unless}}{{else}}<p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無教學備註{{/if}}</p>{{/if}}
+{{else}}<p class="text-break">{{student.teachingNote}}</p>{{/unless}}{{else}}<p class="text-break">{{#if student.teachingNote}}{{student.teachingNote}}{{else}}尚無共用備註{{/if}}</p>{{/if}}
 </section>
 
 <div id="teacher-courses">

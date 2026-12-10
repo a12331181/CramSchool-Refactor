@@ -43,9 +43,9 @@ const studentController = {
         const staleNote=result.reason!=='INVALID_PROFILE'||current.student.version!==version
         return res.status(staleNote?409:400).render('students/detail',{...current,restrictedProfile:!scope.admin,staleNote,noteError:!staleNote,noteDraft:body.teachingNote,directoryQuery:studentDirectoryQuery(req.query)})
       }
-      return sendPageError(res, 400, '教學備註或資料版本不正確。')
+      return sendPageError(res, 400, '共用備註或資料版本不正確。')
     }
-    req.flash('success_messages', '已儲存教學備註。')
+    req.flash('success_messages', '已儲存共用備註。')
     return res.redirect(303, navigationUrl(res.locals?.workspaceNav, `/cramschool/students/${studentId}`)+'#teacher-note')
   },
 
