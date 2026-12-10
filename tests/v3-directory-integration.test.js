@@ -115,8 +115,18 @@ test('teacher note recovery preserves draft only after current owner scope is re
 
 test('teacher history page carries current roster permission independently from historical attendance',async()=>{
  const scope={admin:false,teacherId:7};let canReadRoster=false
- const c=load('studentController',{'../services/studentService':{getStudentAttendanceHistory:async q=>{assert.equal(q.scope,scope);return {student:{id:7},course:{id:8},attends:[],canReadProfile:false,canReadRoster}}},'../policies/resourceScope':{resourceScope:async()=>scope}})
+ const c=load('studentController',{'../services/studentService':{getStudentAttendanceHistory:async q=>{assert.equal(q.scope,scope);return {student:{id:7},course:{id:8},attends:[],count:0,canReadProfile:false,canReadRoster}}},'../policies/resourceScope':{resourceScope:async()=>scope}})
  const req={user:teacher,params:{studentId:'7',courseId:'8'}}
  let x=response();await c.getStudentAttendanceHistoryPage(req,x);assert.equal(x.data.canReadRoster,false);assert.equal(x.data.canReadProfile,false)
  canReadRoster=true;x=response();await c.getStudentAttendanceHistoryPage(req,x);assert.equal(x.data.canReadRoster,true)
+})
+
+test('course attendance history validates page input, passes bounded window and redirects only after authorized count',async()=>{
+ const scope={admin:false,teacherId:7};const calls=[];let allowed=true
+ const c=load('studentController',{'../services/studentService':{getStudentAttendanceHistory:async q=>{calls.push(q);return allowed?{student:{id:7},course:{id:8},attends:[],count:45,canReadProfile:false,canReadRoster:false}:null}},'../policies/resourceScope':{resourceScope:async()=>scope}})
+ const req={user:teacher,params:{studentId:'7',courseId:'8'}}
+ const invalid={...response(),sendStatus(code){this.code=code;return this}};await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:['2']}},invalid);assert.equal(invalid.code,400);assert.equal(calls.length,0)
+ const r=response();await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:'2'}},r);assert.equal(calls[0].offset,20);assert.equal(calls[0].limit,20);assert.equal(r.data.totalCount,45);assert.match(r.data.nextUrl,/attend\?historyPage=3$/);assert.equal(returnUrl(navigationFor('/cramschool/students/7/courses/8/attend?historyPage=2',false),'/cramschool/students'),'/cramschool/students')
+ const deep=response();await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:'100'}},deep);assert.equal(deep.code,302);assert.match(deep.url,/attend\?historyPage=3$/)
+ allowed=false;const denied={...response(),sendStatus(code){this.code=code;return this}};await c.getStudentAttendanceHistoryPage({...req,query:{historyPage:'100'}},denied);assert.equal(denied.code,404);assert.equal(denied.url,undefined)
 })

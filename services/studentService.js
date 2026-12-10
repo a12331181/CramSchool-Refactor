@@ -350,58 +350,80 @@ async function deleteStudent(studentId, identity, rawReason, expectedVersion) {
   return result
 }
 
-async function getStudentAttendanceHistory({ courseId, studentId, scope }) {
+// The unpaged reader remains available only for independent DB acceptance checks.
+// HTTP callers supply a validated page; authorization is based on the full eligible
+// history, not on whether the requested page happens to contain a row.
+async function getStudentAttendanceHistory({ courseId, studentId, scope, offset, limit }) {
   if (!scope || (!scope.admin && !scope.teacherId)) return null
+  const paged = offset !== undefined || limit !== undefined
+  if (paged && (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1 || limit > 50)) return null
   const owner = studentAccess(scope, studentId, courseId) === 'owner'
-  const [course, student] = await Promise.all([
-    Course.findOne({
-      attributes: ['id', 'courseNo', 'name', 'isActive'],
-      where: { id: courseId },
-      raw: true
-    }),
-    Student.findOne({
-      attributes: ['id', 'studentNo', 'name'],
-      where: { id: studentId },
-      raw: true
-    })
-  ])
-
-  if (!course || !student) return null
-
-  const [calendars, enrollments] = await Promise.all([
-    Calendar.findAll({
-      attributes: ['id', 'CourseId', 'TeacherId', 'version', 'sessionKind', 'startAt', 'endAt', 'date', 'status', 'content'],
-      where: {
-        CourseId: courseId,
-        ...(!scope.admin && !owner ? { TeacherId: scope.teacherId } : {}),
-        sessionKind: 'regular',
-        ...(!scope.admin ? { status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } } : {})
-      },
-      include: [{
-        model: Attend,
-        attributes: ['id', 'EnrollmentId', 'status', 'reason'],
-        where: { StudentId: studentId },
-        required: false
-      }],
-      order: [['startAt', 'DESC'], ['id', 'DESC']]
-    }),
-    Enrollment.findAll({
+  const now = Date.now()
+  const where = {
+    CourseId: courseId,
+    ...(!scope.admin && !owner ? { TeacherId: scope.teacherId } : {}),
+    sessionKind: 'regular',
+    ...(!scope.admin ? { status: { [Op.in]: Object.values(COURSE_SESSION_STATUS) }, startAt: { [Op.ne]: null }, endAt: { [Op.ne]: null } } : {})
+  }
+  const query = (transaction, details) => ({
+    attributes: ['id', 'CourseId', 'TeacherId', 'version', 'sessionKind', 'startAt', 'endAt', 'date', 'status', ...(details ? ['content'] : [])],
+    where,
+    include: [{model: Attend, attributes: ['id', 'EnrollmentId', 'status', ...(details ? ['reason'] : [])], where: { StudentId: studentId }, required: false}],
+    order: [['startAt', 'DESC'], ['id', 'DESC']], transaction
+  })
+  async function read(transaction) {
+    const [course, student] = await Promise.all([
+      Course.findOne({attributes: ['id', 'courseNo', 'name', 'isActive'], where: { id: courseId }, raw: true, transaction}),
+      Student.findOne({attributes: ['id', 'studentNo', 'name'], where: { id: studentId }, raw: true, transaction})
+    ])
+    if (!course || !student) return null
+    const enrollments = await Enrollment.findAll({
       attributes: ['id', 'StudentId', 'CourseId', ...ENROLLMENT_PERIOD_FIELDS],
-      where: {
-        CourseId: courseId,
-        StudentId: studentId,
-        status: { [Op.in]: [ENROLLMENT_STATUS.ACTIVE, ENROLLMENT_STATUS.ENDED] }
-      },
-      raw: true
+      where: {CourseId: courseId, StudentId: studentId, status: { [Op.in]: [ENROLLMENT_STATUS.ACTIVE, ENROLLMENT_STATUS.ENDED] }},
+      raw: true, transaction
     })
-  ])
-
-  const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId})
-  const attends = collectAttendanceRows(calendars, enrollments, grants, { scope, owner, now: Date.now() })
-  if (!scope.admin && !owner && !attends.length) return null
-  const policy = require('../policies/resourceScope')
-  const canReadRoster = (course.isActive === true || course.isActive === 1) && policy.canReadCourseRoster(scope, courseId)
-  return { student, course, attends, canReadRoster, canReadProfile: policy.canReadStudent(scope,studentId) }
+    const attends = []
+    let count = 0
+    async function add(calendars) {
+      const grants = await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId,transaction})
+      for (const row of collectAttendanceRows(calendars,enrollments,grants,{scope,owner,now})) {
+        if (!paged || (count >= offset && attends.length < limit)) attends.push(row)
+        count++
+      }
+    }
+    if (!paged) await add(await Calendar.findAll(query(transaction,true)))
+    else {
+      // Preserve the existing DB ordering (startAt DESC, id DESC), including
+      // null legacy timestamps for administrators. Complete joined attendance
+      // rows are read before counting, so duplicate evidence is never truncated.
+      let cursor = null
+      const batchSize = 100
+      for (;;) {
+        const boundary = !cursor ? null : cursor.startAt === null
+          ? {startAt:null,id:{[Op.lt]:cursor.id}}
+          : {[Op.or]:[
+            {startAt:{[Op.lt]:cursor.startAt}},
+            {startAt:cursor.startAt,id:{[Op.lt]:cursor.id}},
+            ...(scope.admin?[{startAt:null}]:[])
+          ]}
+        const calendars = await Calendar.findAll({...query(transaction,false),where:boundary?{[Op.and]:[where,boundary]}:where,limit:batchSize,subQuery:true})
+        if (!calendars.length) break
+        await add(calendars)
+        const last = calendars.at(-1).get({plain:true})
+        const next = {startAt:last.startAt,id:last.id}
+        if (!Number.isSafeInteger(next.id) || next.id < 1 || (next.startAt !== null && !validInstant(next.startAt)) ||
+          (cursor && (cursor.startAt === null ? next.startAt !== null || next.id >= cursor.id : next.startAt !== null && (next.startAt > cursor.startAt || (+next.startAt === +cursor.startAt && next.id >= cursor.id))))) throw new Error('Invalid course attendance history cursor')
+        cursor = next
+        if (calendars.length < batchSize) break
+      }
+    }
+    if (!scope.admin && !owner && !count) return null
+    if (paged) await hydrateAttendanceRows(attends, studentId, where, transaction)
+    const policy = require('../policies/resourceScope')
+    const canReadRoster = (course.isActive === true || course.isActive === 1) && policy.canReadCourseRoster(scope, courseId)
+    return { student, course, attends, count, canReadRoster, canReadProfile: policy.canReadStudent(scope,studentId) }
+  }
+  return paged ? sequelize.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},read) : read()
 }
 
 // Use one projection for teacher history and the administrator's batched workspace.
@@ -461,46 +483,59 @@ async function getAdminWorkspaceAttendance({studentId, viewer, periods, courseId
 // with their full student attendance relation, preserving duplicate detection.
 async function getAdminWorkspaceAttendancePage({studentId,viewer,periods,courseIds,now=new Date(),pendingOnly=false,offset=0,limit=20,month='',courseId}={}) {
   if(!isEffectiveAdmin(viewer))return null
-  const page=require('./studentAttendancePageRules').createAttendancePage({offset,limit,month,courseId,includeRows:!pendingOnly})
+  const indexTimes=!pendingOnly&&offset>=100
+  const page=require('./studentAttendancePageRules').createAttendancePage({offset,limit,month,courseId,includeRows:!pendingOnly,indexTimes})
   if(!courseIds.length)return page.result()
   const eligiblePeriods=periods.filter(p=>p.StudentId===studentId&&courseIds.includes(p.CourseId)&&[ENROLLMENT_STATUS.ACTIVE,ENROLLMENT_STATUS.ENDED].includes(p.status))
   return sequelize.transaction({isolationLevel:'REPEATABLE READ',readOnly:true},async transaction=>{
-    let cursor=null
-    const batchSize=100
-    for(;;){
-      const calendars=await Calendar.findAll({
-        attributes:['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status'],
-        where:{CourseId:{[Op.in]:courseIds},sessionKind:'regular',...(cursor!==null?{id:{[Op.lt]:cursor}}:{}),...(pendingOnly?{status:{[Op.in]:['scheduled','completed']},endAt:{[Op.lte]:now}}:{})},
-        include:[{model:Attend,attributes:['id','EnrollmentId','status'],where:{StudentId:studentId},required:false}],
-        limit:batchSize,subQuery:true,order:[['id','DESC']],transaction
-      })
-      if(!calendars.length)break
-      const grants=await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId,transaction})
-      page.add(collectAttendanceRows(calendars,eligiblePeriods,grants,{scope:{admin:true},now:now.getTime(),pendingOnly}))
-      const next=calendars.at(-1).id
-      if(!Number.isSafeInteger(next)||next<1||(cursor!==null&&next>=cursor))throw new Error('Invalid attendance history cursor')
-      cursor=next
-      if(calendars.length<batchSize)break
+    async function scan(add,done=()=>false){
+      let cursor=null
+      const batchSize=100
+      for(;;){
+        const calendars=await Calendar.findAll({
+          attributes:['id','CourseId','TeacherId','version','sessionKind','startAt','endAt','date','status'],
+          where:{CourseId:{[Op.in]:courseIds},sessionKind:'regular',...(cursor!==null?{id:{[Op.lt]:cursor}}:{}),...(pendingOnly?{status:{[Op.in]:['scheduled','completed']},endAt:{[Op.lte]:now}}:{})},
+          include:[{model:Attend,attributes:['id','EnrollmentId','status'],where:{StudentId:studentId},required:false}],
+          limit:batchSize,subQuery:true,order:[['id','DESC']],transaction
+        })
+        if(!calendars.length)break
+        const grants=await loadSessionGrantRows({SessionEnrollmentGrant,Enrollment},Op,calendars.map(c=>c.id),{studentId,transaction})
+        add(collectAttendanceRows(calendars,eligiblePeriods,grants,{scope:{admin:true},now:now.getTime(),pendingOnly}))
+        const next=calendars.at(-1).id
+        if(!Number.isSafeInteger(next)||next<1||(cursor!==null&&next>=cursor))throw new Error('Invalid attendance history cursor')
+        cursor=next
+        if(done()||calendars.length<batchSize)break
+      }
     }
+    await scan(batch=>page.add(batch))
     const result=page.result()
-    if (!result.rows.length) return result
-    // Large text columns are needed only for the requested page, not for
-    // every historical calendar used to establish eligibility and totals.
-    const details=await Calendar.findAll({
-      attributes:['id','content'],
-      where:{id:{[Op.in]:result.rows.map(row=>row.calendarId)},CourseId:{[Op.in]:courseIds},sessionKind:'regular'},
-      include:[{model:Attend,attributes:['id','reason'],where:{StudentId:studentId},required:false}],
-      transaction
-    })
-    const byId=new Map(details.map(row=>{const plain=row.get({plain:true});return [plain.id,plain]}))
-    for(const row of result.rows){
-      const detail=byId.get(row.calendarId)
-      if(!detail)throw new Error('Attendance page changed during snapshot read')
-      row.content=detail.content
-      row.reason=['review','cancelled'].includes(row.status)?'':detail.Attends?.[0]?.reason??''
+    if(indexTimes){
+      const selection=page.selectPage()
+      if(!selection.done())await scan(batch=>selection.add(batch),()=>selection.done())
+      result.rows=selection.rows()
     }
+    if (!result.rows.length) return result
+    // Fetch text only for the selected page within the same snapshot.
+    await hydrateAttendanceRows(result.rows,studentId,{CourseId:{[Op.in]:courseIds},sessionKind:'regular'},transaction)
     return result
   })
+}
+
+async function hydrateAttendanceRows(rows,studentId,where,transaction) {
+  if(!rows.length)return
+  const details=await Calendar.findAll({
+    attributes:['id','content'],
+    where:{...where,id:{[Op.in]:rows.map(row=>row.calendarId)}},
+    include:[{model:Attend,attributes:['id','reason'],where:{StudentId:studentId},required:false}],
+    transaction
+  })
+  const byId=new Map(details.map(row=>{const plain=row.get({plain:true});return [plain.id,plain]}))
+  for(const row of rows){
+    const detail=byId.get(row.calendarId)
+    if(!detail)throw new Error('Attendance page changed during snapshot read')
+    row.content=detail.content
+    row.reason=['review','cancelled'].includes(row.status)?'':detail.Attends?.[0]?.reason??''
+  }
 }
 
 module.exports = {

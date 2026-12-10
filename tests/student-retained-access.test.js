@@ -130,7 +130,7 @@ test('workspace calendar scan keeps complete Attend rows, bounded query batches 
  const service=loadStudent({sequelize:{transaction:async(opts,fn)=>{assert.equal(opts.readOnly,true);return fn(tx)}},Calendar:{findAll:async q=>{assert.equal(q.transaction,tx);assert.equal(q.include[0].required,false);if(q.where.id?.[Op.in]){assert.deepEqual(q.attributes,['id','content']);detailReads.push(q.where.id[Op.in]);return records.filter(r=>q.where.id[Op.in].includes(r.id)).map(r=>({id:r.id,get:()=>({...r,content:`內容 ${r.id}`,Attends:r.Attends.map(a=>({...a,reason:'不應顯示'}))})}))}assert.equal(q.subQuery,true);assert.equal(q.limit,100);assert.ok(!q.attributes.includes('content'));assert.ok(!q.include[0].attributes.includes('reason'));const cursor=q.where.id?.[Op.lt]??Infinity;reads.push(cursor);return records.filter(r=>r.id<cursor).sort((a,b)=>b.id-a.id).slice(0,q.limit).map(r=>({id:r.id,get:()=>r}))}},SessionEnrollmentGrant:{findAll:async q=>{assert.equal(q.transaction,tx);assert.ok(q.where.CalendarId[Op.in].length<=100);return []}}})
  const args={studentId:21,viewer:{id:1,isActive:true,isAdmin:true},periods:[period],courseIds:[1],now}
  const page=await service.getAdminWorkspaceAttendancePage({...args,offset:100,limit:20,month:'2026-11'})
- assert.deepEqual(reads,[Infinity,106,6]);assert.equal(page.count,205);assert.equal(page.pendingCount,204);assert.equal(page.rows.length,20);assert.ok(page.rows.some(r=>r.calendarId===101&&r.status==='review'));assert.equal(page.attendanceSummary.find(r=>r.label==='待核對').count,1);assert.equal(detailReads.length,1);assert.equal(detailReads[0].length,20);assert.ok(page.rows.every(r=>r.content===`內容 ${r.calendarId}`));assert.equal(page.rows.find(r=>r.calendarId===101).reason,'')
+ assert.deepEqual(reads,[Infinity,106,6,Infinity,106]);assert.equal(page.count,205);assert.equal(page.pendingCount,204);assert.equal(page.rows.length,20);assert.ok(page.rows.some(r=>r.calendarId===101&&r.status==='review'));assert.equal(page.attendanceSummary.find(r=>r.label==='待核對').count,1);assert.equal(detailReads.length,1);assert.equal(detailReads[0].length,20);assert.ok(page.rows.every(r=>r.content===`內容 ${r.calendarId}`));assert.equal(page.rows.find(r=>r.calendarId===101).reason,'')
  const filtered=await service.getAdminWorkspaceAttendancePage({...args,month:'2025-01'});assert.equal(filtered.count,0);assert.equal(filtered.pendingCount,204);assert.equal(detailReads.length,1)
 })
 
@@ -141,5 +141,44 @@ test('historical attendance does not imply current roster access; active course 
  const base={admin:false,teacherId:7,pairs:[],leftMakeupPairs:[],ownedCourseIds:[],substituteCourseIds:[]}
  for(const [active,scope,allowed] of [[true,base,false],[true,{...base,ownedCourseIds:[1]},true],[true,{...base,substituteCourseIds:[1]},true],[false,{...base,ownedCourseIds:[1]},false],[false,{...base,admin:true},false]]){
   isActive=active;const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope});assert.equal(result.canReadRoster,allowed);assert.equal(result.attends.length,1)
+ }
+})
+
+test('paged course history scans complete ordered calendars, keeps former-teacher authorization on empty deep pages and reads text only for selected rows',async()=>{
+ const records=Array.from({length:205},(_,i)=>({...original,id:i+1,TeacherId:7,startAt:new Date(Date.UTC(2026,10,15,1,Math.floor(i/20))),endAt:new Date(Date.UTC(2026,10,15,2,Math.floor(i/20))),Attends:i===100?[{id:3,EnrollmentId:99,status:'present'}]:[{id:i+1,EnrollmentId:9,status:'excused',reason:`原因 ${i+1}`}],content:`內容 ${i+1}`}))
+ records.push({...original,id:999,TeacherId:8,Attends:[{id:999,EnrollmentId:9,status:'present'}]})
+ const tx={}, reads=[], texts=[]
+ const service=loadStudent({sequelize:{transaction:async(opts,fn)=>{assert.equal(opts.readOnly,true);assert.equal(opts.isolationLevel,'REPEATABLE READ');return fn(tx)}},Course:{findOne:async()=>({id:1,name:'A',isActive:true})},Student:{findOne:async()=>({id:21,name:'學生'})},Enrollment:{findAll:async()=>[period]},SessionEnrollmentGrant:{findAll:async q=>{assert.equal(q.transaction,tx);assert.ok(q.where.CalendarId[Op.in].length<=100);return []}},Calendar:{findAll:async q=>{
+  assert.equal(q.transaction,tx);assert.equal(q.include[0].required,false)
+  if(q.where.id?.[Op.in]){assert.equal(q.where.TeacherId,7);texts.push(q.where.id[Op.in]);return records.filter(r=>q.where.id[Op.in].includes(r.id)).map(r=>({id:r.id,get:()=>r}))}
+  assert.equal(q.limit,100);assert.equal(q.subQuery,true);assert.ok(!q.attributes.includes('content'));assert.ok(!q.include[0].attributes.includes('reason'))
+  const base=q.where[Op.and]?.[0]??q.where;assert.equal(base.TeacherId,7)
+  const terms=q.where[Op.and]?.[1]?.[Op.or];const last=terms?.[1];const time=last?.startAt, id=last?.id[Op.lt]
+  reads.push(id??Infinity)
+  return records.filter(r=>r.TeacherId===7&&(!last||r.startAt<time||(+r.startAt===+time&&r.id<id))).sort((a,b)=>b.startAt-a.startAt||b.id-a.id).slice(0,q.limit).map(r=>({id:r.id,get:()=>r}))
+ }}})
+ const args={studentId:21,courseId:1,scope:{admin:false,teacherId:7,pairs:[],leftMakeupPairs:[],ownedCourseIds:[],substituteCourseIds:[]},offset:100,limit:20}
+ const result=await service.getStudentAttendanceHistory(args)
+ const expected=records.filter(r=>r.TeacherId===7&&r.id!==101).sort((a,b)=>b.startAt-a.startAt||b.id-a.id).slice(100,120)
+ assert.equal(result.count,204);assert.equal(result.canReadRoster,false);assert.equal(result.canReadProfile,false);assert.deepEqual(result.attends.map(r=>r.calendarId),expected.map(r=>r.id));assert.deepEqual(result.attends.map(r=>r.reason),expected.map(r=>r.Attends[0].reason));assert.equal(texts.length,1);assert.equal(texts[0].length,20);assert.equal(reads.length,3)
+ const empty=await service.getStudentAttendanceHistory({...args,offset:1000});assert.equal(empty.count,204);assert.deepEqual(empty.attends,[]);assert.equal(texts.length,1)
+})
+
+test('paged administrator course history preserves null legacy dates after dated rows and the ID tie-break',async()=>{
+ for(const timedCount of [84,105]){
+ const records=Array.from({length:205},(_,i)=>({...original,id:i+1,startAt:i<timedCount?original.startAt:null,endAt:i<timedCount?original.endAt:null,date:'2026-11-15',Attends:[{id:i+1,EnrollmentId:9,status:'excused',reason:'請假'}],content:`內容 ${i+1}`}))
+ const tx={},boundaries=[]
+ const service=loadStudent({sequelize:{transaction:async(opts,fn)=>fn(tx)},Course:{findOne:async()=>({id:1,name:'A'})},Student:{findOne:async()=>({id:21})},Enrollment:{findAll:async()=>[period]},SessionEnrollmentGrant:{findAll:async()=>[]},Calendar:{findAll:async q=>{
+  if(q.where.id?.[Op.in])return records.filter(r=>q.where.id[Op.in].includes(r.id)).map(r=>({id:r.id,get:()=>r}))
+  const boundary=q.where[Op.and]?.[1];boundaries.push(boundary)
+  let eligible=records
+  if(boundary?.startAt===null)eligible=records.filter(r=>r.startAt===null&&r.id<boundary.id[Op.lt])
+  else if(boundary?.[Op.or]){const tie=boundary[Op.or][1];eligible=records.filter(r=>r.startAt===null||r.startAt<tie.startAt||(+r.startAt===+tie.startAt&&r.id<tie.id[Op.lt]))}
+  return eligible.slice().sort((a,b)=>Number(b.startAt)-Number(a.startAt)||b.id-a.id).slice(0,q.limit).map(r=>({id:r.id,get:()=>r}))
+ }}})
+ const result=await service.getStudentAttendanceHistory({studentId:21,courseId:1,scope:{admin:true},offset:80,limit:20})
+ const expected=records.slice().sort((a,b)=>Number(b.startAt)-Number(a.startAt)||b.id-a.id).slice(80,100)
+ assert.equal(result.count,205);assert.deepEqual(result.attends.map(r=>r.calendarId),expected.map(r=>r.id));if(timedCount<100)assert.equal(boundaries[1].startAt,null);else assert.ok(boundaries[1][Op.or].some(term=>term.startAt===null));assert.equal(boundaries[2].startAt,null)
+ assert.ok(result.attends.filter(r=>r.startAt===null).every(r=>r.status==='review'&&r.reason===''))
  }
 })

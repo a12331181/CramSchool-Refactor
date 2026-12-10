@@ -19,7 +19,7 @@ test('administrator workspace rejects teachers and disabled administrators befor
  const f=fixture();assert.equal(await f.read('billing',teacher),null);assert.equal(await f.read('audit',{...admin,isActive:false}),null);assert.deepEqual(f.calls,[])
 })
 test('left student retains history, excludes cancelled pending attendance and draft amounts',async()=>{
- const f=fixture(), result=await f.read('billing');assert.equal(result.currentCourses.length,0);assert.equal(result.history.length,1);assert.equal(result.pendingCount,1);assert.equal(result.pendingMakeups,2);assert.equal(result.balanceText,'NT$ 4,400');assert.equal(result.rows[1].remaining,'—');assert.deepEqual(f.calls.find(c=>c[0]==='paymentStatuses')[1],[f.issued.paymentStatus]);assert.equal(f.calls.find(c=>c[0]==='makeupSummary')[1],8)
+ const f=fixture(), result=await f.read('billing');assert.equal(result.currentCourses.length,0);assert.equal(result.history.length,0);assert.equal((await f.read('courses')).history.length,1);assert.equal(result.pendingCount,1);assert.equal(result.pendingMakeups,2);assert.equal(result.balanceText,'NT$ 4,400');assert.equal(result.rows[1].remaining,'—');assert.deepEqual(f.calls.find(c=>c[0]==='paymentStatuses')[1],[f.issued.paymentStatus]);assert.equal(f.calls.find(c=>c[0]==='makeupSummary')[1],8)
 })
 test('workspace includes undecided compensation and review in global pending summary',async()=>{
  const f=fixture({pending:0,bills:[],rows:[],compensation:{unreviewed:3,pending:0,scheduled:0,credit:4,review:2,awaiting:1}});const r=await f.read('profile');assert.equal(r.pendingMakeups,0);assert.equal(r.absenceDecisions,3);assert.equal(r.compensationReview,2);assert.equal(r.hasPending,true);assert.equal(f.calls.find(c=>c[0]==='makeupSummary')[1],8)
@@ -105,4 +105,21 @@ test('database acceptance comparator excludes draft from global issued balance a
  const full={ok:true,rows},page={ok:true,rows:[rows[1]],count:2,balance:500}
  assert.doesNotThrow(()=>assertBillingPage(full,page,1,1));assert.throws(()=>assertBillingPage(full,{...page,balance:1499},1,1),/Global issued balance/)
  assert.throws(()=>assertBillingPage(full,{...page,rows:[rows[0]]},1,1),/Billing page/)
+})
+
+test('deep attendance index reproduces the exact old page order without retaining preceding rows',()=>{
+ const {createAttendancePage}=require('../services/studentAttendancePageRules')
+ const rows=Array.from({length:1205},(_,i)=>({calendarId:i+1,courseId:i%7===0?8:7,startAt:i%9===0?null:new Date(Date.UTC(2025,1+(i%3),i%11+1,2,Math.floor(i%6),i%60)),legacyDate:i%9===0&&i%2===0?'2025-02-05':null,status:i%11===0?'unmarked':i%13===0?'review':'present',isCancelled:i%17===0}))
+ const scan=fn=>{const ordered=rows.slice().reverse();for(let i=0;i<ordered.length;i+=100)fn(ordered.slice(i,i+100))}
+ for(const options of [{offset:100,limit:20},{offset:600,limit:20},{offset:1100,limit:20},{offset:2000,limit:20},{offset:100,limit:20,month:'2025-02',courseId:7}]){
+  const old=createAttendancePage({...options,includeRows:true});scan(batch=>old.add(batch))
+  const compact=createAttendancePage({...options,includeRows:true,indexTimes:true});scan(batch=>compact.add(batch));const result=compact.result()
+  assert.deepEqual(result.rows,[])
+  const selection=compact.selectPage();scan(batch=>{if(!selection.done())selection.add(batch)})
+  assert.deepEqual({...result,rows:selection.rows()},old.result())
+ }
+ // All records share the same displayed minute, so the ID tie-break matters.
+ const tie=rows.map(r=>({...r,startAt:new Date('2025-02-01T00:00:00Z')})).reverse()
+ const page=createAttendancePage({offset:1000,limit:20,includeRows:true,indexTimes:true});page.add(tie);const select=page.selectPage();select.add(tie)
+ assert.deepEqual(select.rows().map(r=>r.calendarId),tie.slice(1000,1020).map(r=>r.calendarId))
 })

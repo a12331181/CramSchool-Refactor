@@ -34,9 +34,9 @@
   </tbody>
 </table>
 </div>
-{{#if attends.length}}
-<p class="text-muted">共 {{attends.length}} 筆出缺席紀錄。</p>
-{{/if}}
+<p class="text-muted">本頁 {{attends.length}} 筆，共 {{totalCount}} 筆出缺席紀錄。</p>
+{{#if prevUrl}}<div class="ws-pager">{{> pagination ariaLabel="出缺席紀錄分頁"}}</div>
+{{else if nextUrl}}<div class="ws-pager">{{> pagination ariaLabel="出缺席紀錄分頁"}}</div>{{/if}}
 
 <div class="ws-tools stu-history-actions">
 {{#if user.isAdmin}}<a class="ws-btn" href="{{navHref @root "/admin/students/" student.id "?tab=attendance"}}">回學生出缺席</a>{{else}}{{#if canReadProfile}}<a class="ws-btn" href="{{navHref @root "/cramschool/students/" student.id}}">回學生資料</a>{{else}}<a class="ws-btn" href="/cramschool/attend/courses/{{course.id}}/sessions">回本人課堂紀錄</a>{{/if}}{{/if}}

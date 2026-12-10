@@ -10,8 +10,9 @@ const { formatTaipeiDateTime } = require('../utils/date')
 const { readPositiveId } = require('../utils/formNumbers')
 const { readStudentVersion } = require('../services/studentProfileRules')
 const { sendPageError } = require('../utils/pageError')
+const {getPageOffset,getPagination,getPaginationLinks}=require('../utils/pagination')
 const { studentDirectoryQuery } = require('../utils/studentDirectory')
-const { navigationUrl } = require('../utils/workspaceNavigation')
+const { navigationUrl, paginationUrl } = require('../utils/workspaceNavigation')
 
 const studentController = {
   getStudentDetailsPage: async (req, res) => {
@@ -55,10 +56,16 @@ const studentController = {
        return sendPageError(res, 400, responses.getStudentAttendanceHistoryPageInvalidStudentCourse)
     }
 
-    const result = await studentService.getStudentAttendanceHistory({ courseId, studentId, scope: await resourceScope(req.user) })
+    const pageSize=20, paging=getPageOffset(req.query?.historyPage,pageSize)
+    if(!paging)return sendPageError(res,400)
+    const result = await studentService.getStudentAttendanceHistory({ courseId, studentId, scope: await resourceScope(req.user), offset:paging.offset,limit:pageSize })
     if (!result) return sendPageError(res, 404)
 
+    const pagination=getPagination({page:paging.page,pageSize,totalCount:result.count})
+    const pageUrl=n=>`/cramschool/students/${studentId}/courses/${courseId}/attend?historyPage=${n}`
+    if(paging.page>pagination.totalPages)return res.redirect(302,paginationUrl(res.locals?.workspaceNav,pageUrl(pagination.totalPages)))
     return res.render('students/attendance', {
+      totalCount:result.count,...getPaginationLinks(pagination,pageUrl),
       student: result.student,
       canReadProfile: result.canReadProfile,
       canReadRoster: result.canReadRoster,

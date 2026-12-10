@@ -58,9 +58,20 @@ async function main() {
       const full=await getAdminWorkspaceAttendance(args), pending=await getAdminWorkspaceAttendance({...args,pendingOnly:true})
       const keys=rows=>rows.map(key).sort()
       assert.deepEqual(keys(pending),keys(full.filter(a=>!a.isCancelled&&a.status==='unmarked')))
-      const prior=(await Promise.all(courses.map(c=>getStudentAttendanceHistory({courseId:c.id,studentId:student.id,scope:{admin:true}})))).filter(Boolean).flatMap(h=>h.attends)
+      const prior=[]
+      for(const course of courses){
+        const query={courseId:course.id,studentId:student.id,scope:{admin:true}}
+        const history=await getStudentAttendanceHistory(query)
+        assert.ok(history)
+        prior.push(...history.attends)
+        for(const offset of [0,20,100]){
+          const page=await getStudentAttendanceHistory({...query,offset,limit:20})
+          assert.equal(page.count,history.attends.length,'Course attendance history count')
+          assert.deepEqual(page.attends,history.attends.slice(offset,offset+20),'Course attendance page content and order')
+        }
+      }
       assert.deepEqual(keys(full),keys(prior),'Batched and individual course history must agree')
-      for(const offset of [0,20]) assertAttendancePage(full,await getAdminWorkspaceAttendancePage({...args,offset}),{offset})
+      for(const offset of [0,20,100]) assertAttendancePage(full,await getAdminWorkspaceAttendancePage({...args,offset}),{offset})
       const month=full.map(displayTime).find(value=>/^\d{4}-\d{2}/.test(value))?.slice(0,7)
       if(month&&courses.length){const filters={month,courseId:courses[0].id};assertAttendancePage(full,await getAdminWorkspaceAttendancePage({...args,...filters}),filters)}
       attendanceBoundary ||= full.length>20

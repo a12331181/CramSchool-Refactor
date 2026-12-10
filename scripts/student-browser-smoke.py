@@ -68,7 +68,9 @@ def main():
             if name=='16-owner': assert page.locator('main textarea[name=teachingNote]').count()==1
             if name=='16-note-error': assert page.locator('main textarea[name=teachingNote]').input_value()=='NOTE_DRAFT_SENTINEL'
             if name=='16-note-stale': assert page.locator('main textarea[name=teachingNote]').count()==0
-            if name=='16-history': assert page.get_by_role('link',name='回課程學生名單',exact=True).count()==0
+            if name=='16-history':
+                assert page.get_by_role('link',name='回課程學生名單',exact=True).count()==0
+                assert page.get_by_role('navigation',name='出缺席紀錄分頁').get_by_role('link',name='下一頁').count()==1
             if name=='16-history-roster': assert page.get_by_role('link',name='回課程學生名單',exact=True).count()==1
             if name=='17':
                 assert page.locator('.stu-mobile-date').first.is_visible()
