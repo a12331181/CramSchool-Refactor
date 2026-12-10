@@ -64,6 +64,12 @@ def main():
                 assert page.get_by_text('MAKEUP_ROW_SENTINEL',exact=True).count()==1
             if name in ('05-blocked','12-blocked'):
                 assert page.locator('main input[name=confirmation], main input[name=confirm]').count()==0
+            if name in ('16','16-owner','16-note-error','16-note-stale'):
+                assert page.locator('main .stu-teacher-tabs').count()==0
+                assert page.get_by_role('heading',name='目前修課',exact=True).count()==1
+                assert page.locator('main').get_by_role('link',name='出缺席紀錄',exact=True).count()==1
+                assert page.locator('main').get_by_role('link',name='課程行事曆',exact=True).count()==1
+                assert page.locator('main #teacher-note').count()==1
             if name=='16': assert page.locator('main textarea[name=teachingNote]').count()==0
             if name=='16-owner': assert page.locator('main textarea[name=teachingNote]').count()==1
             if name=='16-note-error': assert page.locator('main textarea[name=teachingNote]').input_value()=='NOTE_DRAFT_SENTINEL'

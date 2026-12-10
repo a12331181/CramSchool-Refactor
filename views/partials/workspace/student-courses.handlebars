@@ -1,4 +1,4 @@
-<section class="ws-sheet ws-course-section"><h2>目前正式修課（依授權）</h2>
+<section class="ws-sheet ws-course-section"><h2>目前修課</h2>
 <div class="table-responsive"><table class="table ws-mobile-cards stu-teacher-course-table"><thead><tr><th>課程名稱／課號</th><th>操作</th></tr></thead>
 <tbody>{{#each enrolledCourses}}<tr><th scope="row" class="ws-cell-title">{{name}}{{#if courseNo}}<small class="d-block ws-muted">{{courseNo}}</small>{{/if}}</th><td class="ws-cell-actions"><div class="ws-tools"><a class="ws-btn" href="{{navHref @root "/cramschool/courses/" id "/calendar"}}">課程行事曆</a><a class="ws-btn" href="{{navHref @root "/cramschool/students/" ../student.id "/courses/" id "/attend"}}">出缺席紀錄</a></div></td></tr>
-{{else}}<tr><td colspan="2">沒有本教師可查閱的目前正式修課。</td></tr>{{/each}}</tbody></table></div></section>
+{{else}}<tr><td colspan="2">目前沒有可查閱的修課紀錄。</td></tr>{{/each}}</tbody></table></div></section>

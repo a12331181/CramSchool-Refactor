@@ -109,3 +109,24 @@ test('course roster participates in student responsive scope including its conte
  const browser=read('scripts/student-browser-smoke.py')
  assert.doesNotMatch(browser,/name!='course-roster-grade'/)
 })
+
+test('teacher detail uses direct sections instead of misleading tabs and retains scoped actions',()=>{
+ const detail=read('views/students/detail.handlebars'),courses=read('views/partials/workspace/student-courses.handlebars'),directory=read('views/students/index.handlebars')
+ assert.doesNotMatch(detail,/stu-teacher-tabs|合法課程|本人歷史紀錄/)
+ assert.match(detail,/id="teacher-note"/)
+ assert.match(detail,/\/teaching-note"\}\}\#teacher-note/)
+ assert.match(detail,/\{\{#unless retainedMakeup\}\}\{\{> workspace\/student-courses\}\}\{\{\/unless\}\}/)
+ assert.match(detail,/指定補課點名/)
+ assert.match(detail,/學生課表/);assert.match(detail,/學生名單/)
+ assert.match(courses,/<h2>目前修課<\/h2>/)
+ assert.match(courses,/\/calendar"\}\}">課程行事曆/)
+ assert.match(courses,/\/attend"\}\}">出缺席紀錄/)
+ assert.match(directory,/href="\/cramschool\/attend">本人授課及歷史紀錄/)
+ const {cases}=require('../scripts/student-render-smoke')
+ for(const id of ['16','16-owner','16-note-error','16-note-stale']){
+  const [, , , required, forbidden]=cases.find(([name])=>name===id)
+  assert.ok(required.includes('目前修課'))
+  assert.ok(required.includes('/cramschool/students/8/courses/7/attend'))
+  assert.ok(forbidden.includes('stu-teacher-tabs'))
+ }
+})

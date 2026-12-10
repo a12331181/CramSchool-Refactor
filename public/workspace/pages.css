@@ -553,7 +553,6 @@
 
 /* Teacher student directory and student-specific calendar; desktop/print unchanged. */
 .stu-teacher-directory small{display:block;color:var(--muted);font-weight:500;font-size:.8rem;overflow-wrap:anywhere}
-.stu-teacher-tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
 .stu-teacher-course-table .ws-tools{flex-wrap:wrap}
 .stu-mobile-date,.stu-mobile-schedule{display:none}
 @media screen and (max-width:840px){
@@ -572,7 +571,6 @@
   .stu-student-timetable .ws-schedule-paging{display:flex;flex-wrap:wrap;gap:.35rem}
 }
 @media screen and (max-width:700px){
-  .stu-teacher-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
   .stu-scope .stu-teacher-directory tbody tr{grid-template-columns:minmax(0,1fr) auto;gap:.55rem}
   .stu-teacher-directory .ws-name{grid-column:1;grid-row:1}
   .stu-teacher-directory .stu-directory-status{grid-column:2;grid-row:1}
