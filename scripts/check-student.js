@@ -1,5 +1,6 @@
 // Read-only integration smoke against the explicitly configured isolated test DB.
 const assert = require('node:assert/strict')
+const { stage: logStage, failure } = require('./health-check-runner')
 const { getEnvironment, getDatabaseConfig } = require('../config/runtime')
 const {displayTime}=require('../services/studentAttendancePageRules')
 const key=row=>`${row.courseId}:${row.calendarId}:${row.status}`
@@ -34,13 +35,17 @@ function missingFixtureCoverage({checked,attendanceBoundary,billingBoundary,issu
     [courseHistoryBoundary,'>20 attendance rows in one student/course history']
   ].filter(([ok])=>!ok).map(([,description])=>description)
 }
+let currentStage = 'environment'
+function enter(name) { currentStage = name; logStage('check-student', name) }
 async function main() {
+  enter('environment')
   if (getEnvironment() !== 'test') throw Error('Only isolated test environment is allowed.')
   const config = getDatabaseConfig()
   assert.equal(config.timezone,'+00:00','Student effective-time checks require UTC database timezone')
   const { sequelize, Student, Enrollment, Course } = require('../models')
   const { QueryTypes } = require('sequelize')
   try {
+    enter('connection and migration schema')
     const columns = await sequelize.query('SELECT COLUMN_NAME AS name, COLUMN_TYPE AS type, IS_NULLABLE AS nullable, COLUMN_DEFAULT AS defaultValue FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :table AND COLUMN_NAME IN (:columns)', { replacements:{table:'Students',columns:['teachingNote','administrativeNote','version','lastGradePromotionSchoolYear']},type:QueryTypes.SELECT })
     const map = new Map(columns.map(row=>[row.name,row]))
     for (const name of ['teachingNote','administrativeNote']) {
@@ -60,12 +65,14 @@ async function main() {
     let checked=0, attendanceBoundary=false, billingBoundary=false, issuedSeen=false, deepAttendanceBoundary=false, courseHistoryBoundary=false
     // Use a fixed clock for comparisons. Run against a quiet, synthetic test DB.
     for(const status of [1,2]) {
+      enter(`student status ${status}: workspace`)
       const student=await Student.findOne({where:{status},attributes:['id','status'],order:[['id','ASC']],raw:true})
       if(!student){console.log(`Student status ${status}: no fixture, not checked`);continue}
       for(const tab of tabs)assert.ok(await readWorkspace(student,viewer,{tab,offset:0,attendMonth:''}))
       const periods=await Enrollment.findAll({where:{StudentId:student.id},raw:true})
       const courses=periods.length?await Course.findAll({where:{id:[...new Set(periods.map(p=>p.CourseId))]},attributes:['id'],raw:true}):[]
       const args={studentId:student.id,viewer,periods,courseIds:courses.map(c=>c.id),now:new Date()}
+      enter(`student status ${status}: attendance`)
       const full=await getAdminWorkspaceAttendance(args), pending=await getAdminWorkspaceAttendance({...args,pendingOnly:true})
       const keys=rows=>rows.map(key).sort()
       assert.deepEqual(keys(pending),keys(full.filter(a=>!a.isCancelled&&a.status==='unmarked')))
@@ -88,15 +95,17 @@ async function main() {
       if(month&&courses.length){const filters={month,courseId:courses[0].id};assertAttendancePage(full,await getAdminWorkspaceAttendancePage({...args,...filters}),filters)}
       attendanceBoundary ||= full.length>20
       deepAttendanceBoundary ||= full.length>100
+      enter(`student status ${status}: billing`)
       const bills=await getStudentTuitionHistory({studentId:student.id})
       for(const offset of [0,20]) assertBillingPage(bills,await getStudentWorkspaceBilling({studentId:student.id,offset,includeRows:true}),offset)
       billingBoundary ||= bills.rows.length>20
       issuedSeen ||= bills.rows.some(row=>row.bill.status==='issued')
       checked++;console.log(`Student status ${status}: six workspace tabs, attendance and billing equivalence passed (attendance=${full.length}, bills=${bills.rows.length})`)
     }
+    enter('fixture coverage')
     const missing=missingFixtureCoverage({checked,attendanceBoundary,billingBoundary,issuedSeen,deepAttendanceBoundary,courseHistoryBoundary})
     if(missing.length){console.error('Incomplete fixture coverage for first active/left students by ID: '+missing.join('; '));process.exitCode=1}
-  } finally { await sequelize.close() }
+  } finally { logStage('check-student', 'connection cleanup'); await sequelize.close() }
 }
-if(require.main===module)main().catch(()=>{console.error('Student database smoke failed. Check isolated test DB, migrations, dependencies and fixture data. No production DB should be used.');process.exitCode=1})
+if(require.main===module)main().catch(error=>{failure('check-student',currentStage,error);process.exitCode=1})
 module.exports={assertAttendancePage,assertBillingPage,missingFixtureCoverage}

@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { parseEnv } = require('node:util')
 const { spawnSync } = require('node:child_process')
+const { isHealthCheck, runHealthCheck } = require('./health-check-runner')
 const { getDatabaseConfig, getAppConfig } = require('../config/runtime')
 
 const root = path.resolve(__dirname, '..')
@@ -64,7 +65,9 @@ function main(args = process.argv.slice(2)) {
   if (args.length !== 2) throw Error('Expected an environment and one supported command; extra arguments are not allowed.')
   const [name, action] = args
   const env = loadLocalEnvironment(name)
-  const result = spawnSync(process.execPath, commandArgs(name, action), { cwd: root, env, stdio: 'inherit', shell: false })
+  const childArgs = commandArgs(name, action)
+  if (isHealthCheck(action)) return runHealthCheck(action, childArgs, { cwd: root, env })
+  const result = spawnSync(process.execPath, childArgs, { cwd: root, env, stdio: 'inherit', shell: false })
   if (result.error) throw Error('Unable to start the local command.')
   return result.status ?? 1
 }
