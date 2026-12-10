@@ -46,3 +46,25 @@ test('historical student chooser links only eligible students to existing enroll
  assert.match(read('views/admin/students/enrollment-add.handlebars'),/name="fromHistory" value="1"/)
  assert.match(read('routes/adminCourseRoutes.js'),/router.get\('\/:courseId\/reenroll', authenticatedAdmin, adminCourseController.getReenrollmentPage\)/)
 })
+
+
+test('student avatars choose only local fixed assets and preserve restricted sex projection',()=>{
+ const {studentAvatar}=require('../config/handlebars-helpers')
+ for(const [sex,variant] of [['男','male'],['女','female'],[null,'neutral'],[undefined,'neutral'],['','neutral'],['<script>','neutral']]){
+   assert.equal(studentAvatar(sex),`/assets/workspace/avatars/${variant}.png`)
+   const asset=fs.readFileSync(path.join(__dirname,'..',`public/workspace/avatars/${variant}.png`))
+   assert.equal(asset.subarray(0,8).toString('hex'),'89504e470d0a1a0a')
+   assert.equal(asset.readUInt32BE(16),320)
+   assert.equal(asset.readUInt32BE(20),320)
+   assert.equal(asset[25],6) // RGBA, transparent exterior
+ }
+ const {studentFields}=require('../policies/studentAccess')
+ assert.ok(!studentFields('owner').includes('sex')&&!studentFields('session').includes('sex'))
+ assert.match(read('views/partials/workspace/student-profile.handlebars'),/\{\{#if @root.restrictedProfile\}\}\s*\{\{> workspace\/student-avatar photo=student.image sex=null\}\}/)
+ assert.match(detail,/workspace\/student-avatar photo=student.image sex=student.sex/)
+ assert.match(read('views/admin/students/form.handlebars'),/workspace\/student-avatar photo=student.image sex=selectedSex preview=true/)
+ const avatar=read('views/partials/workspace/student-avatar.handlebars')
+ assert.match(avatar,/src="\{\{studentAvatar sex\}\}"/)
+ assert.match(avatar,/data-student-avatar-image src="\{\{photo\}\}"/)
+ assert.doesNotMatch(avatar,/\{\{\{|onerror=/)
+})

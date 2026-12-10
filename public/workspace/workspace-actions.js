@@ -80,12 +80,23 @@ document.addEventListener('input',event=>{
 })
 for(const field of document.querySelectorAll('textarea[data-student-note-limit]'))validateStudentNote(field)
 
+// A missing or unreadable stored photo must not leave a broken image in the detail view.
+for (const img of document.querySelectorAll('[data-student-avatar-image]')) {
+  const fallback=()=>{img.hidden=true}
+  img.addEventListener('error',fallback)
+  if(img.complete&&!img.naturalWidth)fallback()
+}
+
 // Temporary local preview only. Server validation remains authoritative.
 for (const panel of document.querySelectorAll('[data-student-photo]')) {
   const field=panel.querySelector('input[type=file]'), remove=panel.querySelector('input[name=removeImage]')
   const img=panel.querySelector('[data-student-photo-image]'), placeholder=panel.querySelector('[data-student-photo-placeholder]'), message=panel.querySelector('[data-student-photo-message]')
   const original=img.getAttribute('src'); let generation=0
-  const show=(src)=>{if(src){img.src=src;img.hidden=false;placeholder.hidden=true}else{img.removeAttribute('src');img.hidden=true;placeholder.hidden=false}}
+  const sex=panel.closest('form').querySelector('select[name=sex]')
+  const syncAvatar=()=>{placeholder.src=`/assets/workspace/avatars/${sex?.value==='女'?'female':sex?.value==='男'?'male':'neutral'}.png`}
+  sex?.addEventListener('change',syncAvatar);syncAvatar()
+  img.addEventListener('error',()=>{img.hidden=true;placeholder.hidden=false})
+  const show=(src)=>{if(src){img.src=src;img.hidden=false;placeholder.hidden=true;if(img.complete&&!img.naturalWidth){img.hidden=true;placeholder.hidden=false}}else{img.removeAttribute('src');img.hidden=true;placeholder.hidden=false}}
   const sync=()=>{
     const current=++generation, file=field.files[0]
     field.setCustomValidity('');message.textContent=''

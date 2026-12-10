@@ -15,6 +15,7 @@ module.exports = {
   workspaceSection: require('./workspace-menu').workspaceSection,
   referenceLabel: formatReferenceLabel,
   studentGradeLabel: require('../services/studentProfileRules').studentGradeLabel,
+  studentAvatar: sex => `/assets/workspace/avatars/${sex === '女' ? 'female' : sex === '男' ? 'male' : 'neutral'}.png`,
   initial: value => Array.from(String(value ?? '').trim())[0] ?? '・',
   ifCond: function (a, b, options) {
     if (a === b) {

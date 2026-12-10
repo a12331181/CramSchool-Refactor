@@ -21,7 +21,7 @@
   </section>
   {{/if}}
   <div class="stu-photo-panel" data-student-photo>
-    <div class="stu-photo-frame"><img data-student-photo-image {{#if student.image}}src="{{student.image}}"{{else}}hidden{{/if}} alt="學生照片預覽"><span data-student-photo-placeholder {{#if student.image}}hidden{{/if}}>照</span></div>
+    {{> workspace/student-avatar photo=student.image sex=selectedSex preview=true}}
     <div class="stu-field"><label for="image">照片（選填）</label>
       <input type="file" class="form-control" id="image" name="image" accept="{{imageAccept}}" aria-describedby="image-help">
       <small id="image-help" class="ws-muted">JPG、PNG、GIF 或 WebP，最大10 MB。照片變更於儲存後生效。</small>

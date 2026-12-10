@@ -1,9 +1,9 @@
 <section class="ws-sheet {{#unless hideProfileIdentity}}ws-profile{{/unless}}" aria-labelledby="profile-name">
   {{#unless hideProfileIdentity}}
-  {{#if student.image}}
-  <img src="{{student.image}}" alt="{{student.name}}的照片">
+  {{#if @root.restrictedProfile}}
+  {{> workspace/student-avatar photo=student.image sex=null}}
   {{else}}
-  <span class="ws-monogram" aria-hidden="true">{{initial student.name}}</span>
+  {{> workspace/student-avatar photo=student.image sex=student.sex}}
   {{/if}}
   {{/unless}}
   <div><h2 id="profile-name">{{#if hideProfileIdentity}}基本資料{{else}}{{referenceLabel student.studentNo student.name}}{{/if}}</h2>

@@ -1,0 +1,8 @@
+<div class="stu-avatar{{#if preview}} stu-photo-frame{{/if}}" {{#unless preview}}data-student-avatar{{/unless}}>
+  <img class="stu-avatar-default" {{#if preview}}data-student-photo-placeholder {{#if photo}}hidden{{/if}}{{/if}} src="{{studentAvatar sex}}" alt="" aria-hidden="true">
+  {{#if preview}}
+  <img class="stu-avatar-photo" data-student-photo-image {{#if photo}}src="{{photo}}"{{else}}hidden{{/if}} alt="學生照片預覽">
+  {{else}}
+  {{#if photo}}<img class="stu-avatar-photo" data-student-avatar-image src="{{photo}}" alt="學生照片">{{/if}}
+  {{/if}}
+</div>
