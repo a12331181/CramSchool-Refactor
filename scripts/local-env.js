@@ -54,6 +54,7 @@ function commandArgs(name, action) {
   }
   if (action === 'worker' || action === 'worker-once') return [path.join(root, 'scripts', 'worker.js'), ...(action === 'worker-once' ? ['--once'] : [])]
   if (action === 'check-student' && name === 'test') return [path.join(root, 'scripts', 'check-student.js')]
+  if (action === 'seed-student' && name === 'test') return [path.join(root, 'scripts', 'seed-student-test.js')]
   if (action === 'check-v3' && name === 'test') return [path.join(root, 'scripts', 'check-v3.js')]
   if (action === 'check-core') return [path.join(root, 'scripts', 'check-core-relationships.js')]
   throw Error('Unsupported local command.')
